@@ -3,6 +3,7 @@
 #include <string.h>
 #include "accountdlg.h"
 #include "probe.h"
+#include "imap.h"
 
 /* ====================================================================
  * Formulario de cuenta (compartido por el asistente y el editor)
@@ -296,10 +297,102 @@ start_test(AccountForm *f, GtkWidget *label, GtkWidget *server, GtkWidget *port)
     probe_one(host, p, form_cancel(f), test_done, label);
 }
 
+/* ---- prueba IMAP real: conecta, negocia TLS y sale ---- */
+
+typedef struct {
+    char            *host;
+    int              port;
+    AccountSecurity  sec, used;
+    gboolean         ok, cert_untrusted;
+    char            *error;
+    AccountForm     *f;
+    GtkWidget       *label;
+} ImapTest;
+
+static void
+imap_test_thread(GTask *task, gpointer src, gpointer data, GCancellable *cancel)
+{
+    ImapTest *t = data;
+    GError   *e = NULL;
+    char     *fpr = NULL, *info = NULL;
+
+    t->used = t->sec;
+    t->ok = imap_test(t->host, t->port, t->sec, NULL, cancel, &fpr, &info, &t->used, &e);
+    if (!t->ok && g_error_matches(e, IMAP_ERROR, IMAP_ERROR_CERT)) {
+        /* TLS anduvo; solo falta aceptar el certificado (se pregunta al conectar) */
+        t->ok = TRUE;
+        t->cert_untrusted = TRUE;
+    } else if (!t->ok) {
+        t->error = g_strdup(e ? e->message : "error desconocido");
+    }
+    g_clear_error(&e);
+    g_free(fpr);
+    g_free(info);
+    g_task_return_boolean(task, TRUE);
+}
+
+static void
+imap_test_done(GObject *src, GAsyncResult *res, gpointer data)
+{
+    ImapTest *t = g_task_get_task_data(G_TASK(res));
+    char     *m;
+
+    if (g_cancellable_is_cancelled(g_task_get_cancellable(G_TASK(res))))
+        return;   /* el formulario ya se cerró */
+    if (!t->ok) {
+        m = g_markup_printf_escaped("<b>✗</b> %s:%d: %s", t->host, t->port, t->error);
+    } else if (t->used != t->sec) {
+        gtk_combo_box_set_active(GTK_COMBO_BOX(t->f->in_sec), t->used);
+        m = g_markup_printf_escaped("<b>✓</b> %s:%d responde, pero usa %s: ya lo corregí.",
+                                    t->host, t->port,
+                                    t->used == SEC_SSL ? "SSL/TLS" : "STARTTLS");
+    } else if (t->cert_untrusted) {
+        m = g_markup_printf_escaped("<b>✓</b> %s:%d cifra bien. Su certificado no está "
+                                    "firmado por una autoridad conocida: se te va a "
+                                    "pedir que lo aceptes al conectar.", t->host, t->port);
+    } else {
+        m = g_markup_printf_escaped("<b>✓</b> %s:%d responde y la conexión cifrada "
+                                    "funciona.", t->host, t->port);
+    }
+    gtk_label_set_markup(GTK_LABEL(t->label), m);
+    g_free(m);
+}
+
+static void
+imap_test_free(gpointer data)
+{
+    ImapTest *t = data;
+    g_free(t->host);
+    g_free(t->error);
+    g_free(t);
+}
+
 static void
 on_test_in(GtkButton *b, AccountForm *f)
 {
-    start_test(f, f->detect_label, f->in_server, f->in_port);
+    AccountSecurity sec = gtk_combo_box_get_active(GTK_COMBO_BOX(f->in_sec));
+    ImapTest       *t;
+    GTask          *task;
+
+    if (gtk_combo_box_get_active(GTK_COMBO_BOX(f->proto)) != PROTO_IMAP || sec == SEC_NONE) {
+        start_test(f, f->detect_label, f->in_server, f->in_port);
+        return;
+    }
+    if (!*entry_text(f->in_server)) {
+        gtk_label_set_text(GTK_LABEL(f->detect_label), "Falta el servidor.");
+        return;
+    }
+    t = g_new0(ImapTest, 1);
+    t->host = g_strdup(entry_text(f->in_server));
+    t->port = gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(f->in_port));
+    t->sec = sec;
+    t->f = f;
+    t->label = f->detect_label;
+    gtk_label_set_text(GTK_LABEL(f->detect_label), "Probando la conexión cifrada…");
+    task = g_task_new(NULL, form_cancel(f), imap_test_done, NULL);
+    g_task_set_task_data(task, t, imap_test_free);
+    g_task_run_in_thread(task, imap_test_thread);
+    g_object_unref(task);
 }
 
 static void
