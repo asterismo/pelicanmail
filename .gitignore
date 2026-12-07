@@ -1,0 +1,3 @@
+pelicanmail
+src/*.o
+tests/samples/

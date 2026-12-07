@@ -1,0 +1,58 @@
+/* main.c - PelicanMail: cliente de correo en GTK2
+ *
+ * Copyright (C) 2026 Sculptor Astro Soft
+ *
+ * Este programa es software libre: podés redistribuirlo y/o modificarlo
+ * bajo los términos de la Licencia Pública General GNU publicada por la
+ * Free Software Foundation, versión 3 o (a tu elección) cualquier
+ * versión posterior. Se distribuye SIN NINGUNA GARANTÍA. Ver COPYING.
+ */
+#include <locale.h>
+#include <gtk/gtk.h>
+#include <gmime/gmime.h>
+#include "mainwin.h"
+#include "attach.h"
+
+static void
+usage(const char *prog)
+{
+    g_print("Uso: %s [CARPETA | MENSAJE.eml ...]\n\n"
+            "  CARPETA       carpeta de correo (Maildir o con archivos .eml)\n"
+            "  MENSAJE.eml   uno o más mensajes sueltos\n\n"
+            "Sin argumentos abre ~/Mail si existe.\n", prog);
+}
+
+int
+main(int argc, char **argv)
+{
+    MainWin *mw;
+    char    *def;
+
+    setlocale(LC_ALL, "");
+    gtk_init(&argc, &argv);
+    g_mime_init();
+    g_set_application_name("PelicanMail");
+    attach_cleanup_stale();
+
+    if (argc > 1 && (g_str_equal(argv[1], "-h") || g_str_equal(argv[1], "--help"))) {
+        usage(argv[0]);
+        return 0;
+    }
+
+    mw = mainwin_new();
+
+    if (argc == 2 && g_file_test(argv[1], G_FILE_TEST_IS_DIR)) {
+        mainwin_set_root(mw, argv[1]);
+    } else if (argc > 1) {
+        mainwin_add_files(mw, argv + 1);
+    } else {
+        def = g_build_filename(g_get_home_dir(), "Mail", NULL);
+        if (g_file_test(def, G_FILE_TEST_IS_DIR))
+            mainwin_set_root(mw, def);
+        g_free(def);
+    }
+
+    gtk_main();
+    g_mime_shutdown();
+    return 0;
+}

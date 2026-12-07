@@ -1,0 +1,887 @@
+/* msgview.c - vista de un mensaje
+ * PelicanMail - GPLv3 o posterior */
+#include <string.h>
+#include "msgview.h"
+#include "message.h"
+#include "attach.h"
+
+/* cabeceras del panel desplegable */
+enum { H_FROM, H_TO, H_CC, H_DATE, H_N };
+static const char *hdr_names[H_N] = { "De:", "Para:", "Cc:", "Fecha:" };
+
+/* columnas de la lista de adjuntos */
+enum { AT_ICON, AT_NAME, AT_TYPE, AT_SIZESTR, AT_SIZE, AT_INDEX, AT_MARKUP, AT_N };
+
+struct _MsgView {
+    GtkWidget     *box;
+    GtkWidget     *crypto_bar, *crypto_img, *crypto_label;
+    /* encabezado compacto: asunto + remitente + fecha + botón (+) */
+    GtkWidget     *c_subject, *c_from, *c_date, *expand_btn, *expand_img;
+    GtkWidget     *hdr_table;
+    GtkWidget     *hdr_key[H_N], *hdr_val[H_N];
+    gboolean       expanded;
+    /* cuerpo y barra lateral de adjuntos */
+    GtkWidget     *paned;
+    GtkWidget     *text;
+    GtkTextBuffer *buf;
+    GtkWidget     *attach_pane, *attach_title, *attach_sw, *attach_view;
+    GtkListStore  *attach_store;
+    GMimeMessage  *msg;
+    GPtrArray     *atts;
+};
+
+/* ---------- diálogos de error ---------- */
+
+static void
+show_error(GtkWidget *w, const char *what, GError *err)
+{
+    GtkWidget *dlg = gtk_message_dialog_new(
+        GTK_WINDOW(gtk_widget_get_toplevel(w)), GTK_DIALOG_MODAL,
+        GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "%s", what);
+    if (err)
+        gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dlg),
+                                                 "%s", err->message);
+    gtk_dialog_run(GTK_DIALOG(dlg));
+    gtk_widget_destroy(dlg);
+}
+
+/* ---------- acciones sobre adjuntos ---------- */
+
+static GMimePart *
+att_part(MsgView *mv, guint i)
+{
+    return (mv->atts && i < mv->atts->len) ? g_ptr_array_index(mv->atts, i) : NULL;
+}
+
+static void
+do_open(MsgView *mv, guint i, GAppInfo *app)
+{
+    GError    *err = NULL;
+    GMimePart *part = att_part(mv, i);
+
+    if (part && !attach_open(part, i, app, mv->box, &err)) {
+        show_error(mv->box, "No se pudo abrir el adjunto", err);
+        g_clear_error(&err);
+    }
+}
+
+static void
+do_save_as(MsgView *mv, guint i)
+{
+    GMimePart *part = att_part(mv, i);
+    GtkWidget *dlg;
+    char      *name;
+
+    if (!part)
+        return;
+    name = attach_filename(part, i);
+    dlg = gtk_file_chooser_dialog_new("Guardar adjunto",
+              GTK_WINDOW(gtk_widget_get_toplevel(mv->box)),
+              GTK_FILE_CHOOSER_ACTION_SAVE,
+              GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
+              GTK_STOCK_SAVE, GTK_RESPONSE_ACCEPT, NULL);
+    gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(dlg), TRUE);
+    gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dlg), name);
+    gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(dlg),
+        g_get_user_special_dir(G_USER_DIRECTORY_DOWNLOAD)
+            ? g_get_user_special_dir(G_USER_DIRECTORY_DOWNLOAD) : g_get_home_dir());
+
+    if (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_ACCEPT) {
+        char   *path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dlg));
+        GError *err = NULL;
+        if (!attach_save(part, path, &err)) {
+            show_error(mv->box, "No se pudo guardar el adjunto", err);
+            g_clear_error(&err);
+        }
+        g_free(path);
+    }
+    gtk_widget_destroy(dlg);
+    g_free(name);
+}
+
+static char *
+unique_path(const char *dir, const char *name)
+{
+    char *path = g_build_filename(dir, name, NULL);
+    int   n = 1;
+
+    while (g_file_test(path, G_FILE_TEST_EXISTS)) {
+        const char *dot = strrchr(name, '.');
+        char       *alt;
+        g_free(path);
+        if (dot && dot != name)
+            alt = g_strdup_printf("%.*s (%d)%s", (int) (dot - name), name, n++, dot);
+        else
+            alt = g_strdup_printf("%s (%d)", name, n++);
+        path = g_build_filename(dir, alt, NULL);
+        g_free(alt);
+    }
+    return path;
+}
+
+static void
+on_save_all(GtkButton *b, MsgView *mv)
+{
+    GtkWidget *dlg;
+    guint      i;
+
+    if (!mv->atts || mv->atts->len == 0)
+        return;
+    dlg = gtk_file_chooser_dialog_new("Guardar todos los adjuntos en…",
+              GTK_WINDOW(gtk_widget_get_toplevel(mv->box)),
+              GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER,
+              GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
+              GTK_STOCK_SAVE, GTK_RESPONSE_ACCEPT, NULL);
+    gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(dlg),
+        g_get_user_special_dir(G_USER_DIRECTORY_DOWNLOAD)
+            ? g_get_user_special_dir(G_USER_DIRECTORY_DOWNLOAD) : g_get_home_dir());
+
+    if (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_ACCEPT) {
+        char *dir = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dlg));
+        for (i = 0; i < mv->atts->len; i++) {
+            GMimePart *part = att_part(mv, i);
+            char      *name = attach_filename(part, i);
+            char      *path = unique_path(dir, name);
+            GError    *err = NULL;
+            if (!attach_save(part, path, &err)) {
+                show_error(mv->box, "No se pudo guardar un adjunto", err);
+                g_clear_error(&err);
+            }
+            g_free(path);
+            g_free(name);
+        }
+        g_free(dir);
+    }
+    gtk_widget_destroy(dlg);
+}
+
+/* ---------- elegir aplicación (GTK2 no trae GtkAppChooser) ---------- */
+
+enum { A_ICON, A_NAME, A_APP, A_N };
+
+static gint
+cmp_apps(gconstpointer a, gconstpointer b)
+{
+    return g_utf8_collate(g_app_info_get_name((GAppInfo *) a),
+                          g_app_info_get_name((GAppInfo *) b));
+}
+
+static void
+on_app_row_activated(GtkTreeView *tv, GtkTreePath *p, GtkTreeViewColumn *c, GtkDialog *dlg)
+{
+    gtk_dialog_response(dlg, GTK_RESPONSE_ACCEPT);
+}
+
+/* Devuelve la aplicación elegida (nueva referencia) o NULL. */
+static GAppInfo *
+choose_app(GtkWidget *parent, const char *filename, const char *mime,
+           gboolean *remember)
+{
+    GtkWidget    *dlg, *sw, *tv, *chk, *lbl, *area;
+    GtkListStore *store = gtk_list_store_new(A_N, G_TYPE_ICON, G_TYPE_STRING, G_TYPE_APP_INFO);
+    GtkCellRenderer   *r;
+    GtkTreeViewColumn *col;
+    GList        *all = g_list_sort(g_app_info_get_all(), cmp_apps), *l;
+    GAppInfo     *chosen = NULL;
+    char         *msg;
+
+    for (l = all; l; l = l->next) {
+        GAppInfo   *app = l->data;
+        GtkTreeIter it;
+        if (!g_app_info_should_show(app))
+            continue;
+        gtk_list_store_append(store, &it);
+        gtk_list_store_set(store, &it, A_ICON, g_app_info_get_icon(app),
+                           A_NAME, g_app_info_get_name(app), A_APP, app, -1);
+    }
+    g_list_free_full(all, g_object_unref);
+
+    dlg = gtk_dialog_new_with_buttons("Abrir con…",
+              GTK_WINDOW(gtk_widget_get_toplevel(parent)), GTK_DIALOG_MODAL,
+              GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
+              GTK_STOCK_OPEN, GTK_RESPONSE_ACCEPT, NULL);
+    gtk_dialog_set_default_response(GTK_DIALOG(dlg), GTK_RESPONSE_ACCEPT);
+    gtk_window_set_default_size(GTK_WINDOW(dlg), 380, 440);
+    area = gtk_dialog_get_content_area(GTK_DIALOG(dlg));
+    gtk_container_set_border_width(GTK_CONTAINER(area), 6);
+    gtk_box_set_spacing(GTK_BOX(area), 6);
+
+    msg = g_markup_printf_escaped("Elegí la aplicación para abrir <b>%s</b>\n<small>(%s)</small>",
+                                  filename, mime);
+    lbl = gtk_label_new(NULL);
+    gtk_label_set_markup(GTK_LABEL(lbl), msg);
+    gtk_misc_set_alignment(GTK_MISC(lbl), 0, 0.5);
+    g_free(msg);
+    gtk_box_pack_start(GTK_BOX(area), lbl, FALSE, FALSE, 0);
+
+    tv = gtk_tree_view_new_with_model(GTK_TREE_MODEL(store));
+    g_object_unref(store);
+    gtk_tree_view_set_headers_visible(GTK_TREE_VIEW(tv), FALSE);
+    gtk_tree_view_set_search_column(GTK_TREE_VIEW(tv), A_NAME);
+    col = gtk_tree_view_column_new();
+    r = gtk_cell_renderer_pixbuf_new();
+    g_object_set(r, "stock-size", GTK_ICON_SIZE_LARGE_TOOLBAR, NULL);
+    gtk_tree_view_column_pack_start(col, r, FALSE);
+    gtk_tree_view_column_add_attribute(col, r, "gicon", A_ICON);
+    r = gtk_cell_renderer_text_new();
+    gtk_tree_view_column_pack_start(col, r, TRUE);
+    gtk_tree_view_column_add_attribute(col, r, "text", A_NAME);
+    gtk_tree_view_append_column(GTK_TREE_VIEW(tv), col);
+    g_signal_connect(tv, "row-activated", G_CALLBACK(on_app_row_activated), dlg);
+
+    sw = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw),
+                                   GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_shadow_type(GTK_SCROLLED_WINDOW(sw), GTK_SHADOW_IN);
+    gtk_container_add(GTK_CONTAINER(sw), tv);
+    gtk_box_pack_start(GTK_BOX(area), sw, TRUE, TRUE, 0);
+
+    msg = g_strdup_printf("_Usar siempre para %s", mime);
+    chk = gtk_check_button_new_with_mnemonic(msg);
+    g_free(msg);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk), TRUE);
+    gtk_box_pack_start(GTK_BOX(area), chk, FALSE, FALSE, 0);
+
+    gtk_widget_show_all(dlg);
+    if (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_ACCEPT) {
+        GtkTreeModel *model;
+        GtkTreeIter   it;
+        if (gtk_tree_selection_get_selected(
+                gtk_tree_view_get_selection(GTK_TREE_VIEW(tv)), &model, &it))
+            gtk_tree_model_get(model, &it, A_APP, &chosen, -1);
+        *remember = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(chk));
+    }
+    gtk_widget_destroy(dlg);
+    return chosen;
+}
+
+static void
+do_open_choose(MsgView *mv, guint i)
+{
+    GMimePart *part = att_part(mv, i);
+    char      *name, *mime, *ctype;
+    GAppInfo  *app;
+    gboolean   remember = FALSE;
+
+    if (!part)
+        return;
+    name = attach_filename(part, i);
+    mime = attach_content_type(part, name);
+    ctype = g_content_type_from_mime_type(mime);
+    app = choose_app(mv->box, name, mime, &remember);
+    if (app) {
+        if (remember && ctype) {
+            GError *err = NULL;
+            /* queda en ~/.config/mimeapps.list: la próxima vez basta un clic */
+            if (!g_app_info_set_as_default_for_type(app, ctype, &err)) {
+                g_warning("No se pudo guardar la asociación: %s", err->message);
+                g_clear_error(&err);
+            }
+        }
+        do_open(mv, i, app);
+        g_object_unref(app);
+    }
+    g_free(ctype);
+    g_free(mime);
+    g_free(name);
+}
+
+/* ---------- menú contextual ---------- */
+
+static guint
+widget_index(GtkWidget *w)
+{
+    return GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(w), "att-index"));
+}
+
+static void
+on_menu_open(GtkMenuItem *item, MsgView *mv)
+{
+    do_open(mv, widget_index(GTK_WIDGET(item)), NULL);
+}
+
+static void
+on_menu_open_with(GtkMenuItem *item, MsgView *mv)
+{
+    GAppInfo *app = g_object_get_data(G_OBJECT(item), "app");
+    do_open(mv, widget_index(GTK_WIDGET(item)), app);
+}
+
+static void
+on_menu_choose_app(GtkMenuItem *item, MsgView *mv)
+{
+    do_open_choose(mv, widget_index(GTK_WIDGET(item)));
+}
+
+static void
+on_menu_save(GtkMenuItem *item, MsgView *mv)
+{
+    do_save_as(mv, widget_index(GTK_WIDGET(item)));
+}
+
+static GtkWidget *
+menu_item(GtkWidget *menu, const char *stock, const char *label, guint idx,
+          GCallback cb, MsgView *mv)
+{
+    GtkWidget *item;
+
+    if (stock) {
+        item = gtk_image_menu_item_new_with_mnemonic(label);
+        gtk_image_menu_item_set_image(GTK_IMAGE_MENU_ITEM(item),
+            gtk_image_new_from_stock(stock, GTK_ICON_SIZE_MENU));
+    } else {
+        item = gtk_menu_item_new_with_mnemonic(label);
+    }
+    g_object_set_data(G_OBJECT(item), "att-index", GUINT_TO_POINTER(idx));
+    if (cb)
+        g_signal_connect(item, "activate", cb, mv);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+    return item;
+}
+
+static void
+popup_attach_menu(MsgView *mv, guint idx, GdkEventButton *ev)
+{
+    GMimePart *part = att_part(mv, idx);
+    GtkWidget *menu = gtk_menu_new();
+    GtkWidget *with, *sub;
+    char      *name = attach_filename(part, idx);
+    char      *mime = attach_content_type(part, name);
+    char      *ctype = g_content_type_from_mime_type(mime);
+    GList     *apps = ctype ? g_app_info_get_all_for_type(ctype) : NULL;
+    GAppInfo  *def = ctype ? g_app_info_get_default_for_type(ctype, FALSE) : NULL;
+    GList     *l;
+
+    menu_item(menu, GTK_STOCK_OPEN, "_Abrir", idx, G_CALLBACK(on_menu_open), mv);
+
+    /* la aplicación por defecto siempre primero, aunque falte en la caché */
+    if (def) {
+        for (l = apps; l; l = l->next)
+            if (g_app_info_equal(l->data, def))
+                break;
+        if (l) {
+            apps = g_list_remove_link(apps, l);
+            g_list_free_full(l, g_object_unref);
+        }
+        apps = g_list_prepend(apps, def);
+    }
+
+    with = menu_item(menu, NULL, "Abrir _con", idx, NULL, mv);
+    sub = gtk_menu_new();
+    for (l = apps; l; l = l->next) {
+        GAppInfo  *app = l->data;
+        GtkWidget *it = gtk_image_menu_item_new_with_label(g_app_info_get_name(app));
+        GIcon     *icon = g_app_info_get_icon(app);
+        if (icon)
+            gtk_image_menu_item_set_image(GTK_IMAGE_MENU_ITEM(it),
+                gtk_image_new_from_gicon(icon, GTK_ICON_SIZE_MENU));
+        g_object_set_data(G_OBJECT(it), "att-index", GUINT_TO_POINTER(idx));
+        g_object_set_data_full(G_OBJECT(it), "app", g_object_ref(app), g_object_unref);
+        g_signal_connect(it, "activate", G_CALLBACK(on_menu_open_with), mv);
+        gtk_menu_shell_append(GTK_MENU_SHELL(sub), it);
+    }
+    if (apps)
+        gtk_menu_shell_append(GTK_MENU_SHELL(sub), gtk_separator_menu_item_new());
+    menu_item(sub, NULL, "_Otra aplicación…", idx, G_CALLBACK(on_menu_choose_app), mv);
+    gtk_menu_item_set_submenu(GTK_MENU_ITEM(with), sub);
+
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+    menu_item(menu, GTK_STOCK_SAVE_AS, "_Guardar como…", idx, G_CALLBACK(on_menu_save), mv);
+
+    gtk_widget_show_all(menu);
+    gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL,
+                   ev ? ev->button : 0, ev ? ev->time : gtk_get_current_event_time());
+
+    g_list_free_full(apps, g_object_unref);
+    g_free(ctype);
+    g_free(mime);
+    g_free(name);
+}
+
+/* ---------- lista de adjuntos ---------- */
+
+static gboolean
+selected_attach(MsgView *mv, guint *idx)
+{
+    GtkTreeModel *model;
+    GtkTreeIter   it;
+
+    if (!gtk_tree_selection_get_selected(
+            gtk_tree_view_get_selection(GTK_TREE_VIEW(mv->attach_view)), &model, &it))
+        return FALSE;
+    gtk_tree_model_get(model, &it, AT_INDEX, idx, -1);
+    return TRUE;
+}
+
+/* Con aplicación asociada: se abre directo. Sin ella: se pregunta una vez
+ * (y se recuerda), en lugar de pedir que se escriba un comando. */
+static void
+open_default_or_choose(MsgView *mv, guint i)
+{
+    GMimePart *part = att_part(mv, i);
+    char      *name, *mime, *ctype;
+    GAppInfo  *def = NULL;
+
+    if (!part)
+        return;
+    name = attach_filename(part, i);
+    mime = attach_content_type(part, name);
+    ctype = g_content_type_from_mime_type(mime);
+    if (ctype)
+        def = g_app_info_get_default_for_type(ctype, FALSE);
+    if (def) {
+        do_open(mv, i, def);
+        g_object_unref(def);
+    } else {
+        do_open_choose(mv, i);
+    }
+    g_free(ctype);
+    g_free(mime);
+    g_free(name);
+}
+
+static void
+on_attach_row_activated(GtkTreeView *tv, GtkTreePath *p, GtkTreeViewColumn *c, MsgView *mv)
+{
+    guint i;
+    if (selected_attach(mv, &i))
+        open_default_or_choose(mv, i);
+}
+
+static gboolean
+on_attach_view_press(GtkWidget *w, GdkEventButton *ev, MsgView *mv)
+{
+    GtkTreePath *path;
+    guint        i;
+
+    if (ev->type != GDK_BUTTON_PRESS || ev->button != 3)
+        return FALSE;
+    if (gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(w), (gint) ev->x, (gint) ev->y,
+                                      &path, NULL, NULL, NULL)) {
+        gtk_tree_selection_select_path(gtk_tree_view_get_selection(GTK_TREE_VIEW(w)), path);
+        gtk_tree_path_free(path);
+    }
+    if (selected_attach(mv, &i))
+        popup_attach_menu(mv, i, ev);
+    return TRUE;
+}
+
+static gboolean
+on_attach_popup_menu(GtkWidget *w, MsgView *mv)   /* Shift+F10 / tecla menú */
+{
+    guint i;
+    if (selected_attach(mv, &i))
+        popup_attach_menu(mv, i, NULL);
+    return TRUE;
+}
+
+static void
+on_attach_open_btn(GtkButton *b, MsgView *mv)
+{
+    guint i;
+    if (selected_attach(mv, &i))
+        open_default_or_choose(mv, i);
+}
+
+static void
+on_attach_save_btn(GtkButton *b, MsgView *mv)
+{
+    guint i;
+    if (selected_attach(mv, &i))
+        do_save_as(mv, i);
+}
+
+static void
+rebuild_attach_list(MsgView *mv)
+{
+    guint  i;
+    gint64 total = 0;
+    char  *title, *tsize;
+    GtkTreeIter it;
+
+    gtk_list_store_clear(mv->attach_store);
+    if (!mv->atts || mv->atts->len == 0) {
+        gtk_widget_hide(mv->attach_pane);
+        return;
+    }
+    for (i = 0; i < mv->atts->len; i++) {
+        GMimePart *part = att_part(mv, i);
+        char      *name = attach_filename(part, i);
+        char      *mime = attach_content_type(part, name);
+        char      *ctype = g_content_type_from_mime_type(mime);
+        GIcon     *icon = ctype ? g_content_type_get_icon(ctype) : NULL;
+        char      *desc = ctype ? g_content_type_get_description(ctype) : g_strdup(mime);
+        gssize     size = attach_size(part);
+        char      *ssize = g_format_size(size);
+
+        total += size;
+        gtk_list_store_append(mv->attach_store, &it);
+        char      *markup = g_markup_printf_escaped(
+            "%s\n<small><span foreground=\"#666666\">%s · %s</span></small>",
+            name, ssize, desc);
+        gtk_list_store_set(mv->attach_store, &it, AT_ICON, icon, AT_NAME, name,
+                           AT_TYPE, desc, AT_SIZESTR, ssize, AT_SIZE, (gint64) size,
+                           AT_INDEX, i, AT_MARKUP, markup, -1);
+        g_free(markup);
+        if (icon) g_object_unref(icon);
+        g_free(ssize); g_free(desc); g_free(ctype); g_free(mime); g_free(name);
+    }
+
+    tsize = g_format_size(total);
+    title = g_strdup_printf(mv->atts->len == 1 ? "%u adjunto\n%s" : "%u adjuntos\n%s",
+                            mv->atts->len, tsize);
+    gtk_label_set_text(GTK_LABEL(mv->attach_title), title);
+    g_free(title);
+    g_free(tsize);
+
+    gtk_widget_show(mv->attach_pane);
+}
+
+/* ---------- encabezado compacto / desplegado ---------- */
+
+static void
+apply_expanded(MsgView *mv)
+{
+    gtk_widget_set_visible(mv->hdr_table, mv->expanded);
+    gtk_widget_set_visible(mv->c_from, !mv->expanded);
+    gtk_image_set_from_stock(GTK_IMAGE(mv->expand_img),
+                             mv->expanded ? GTK_STOCK_REMOVE : GTK_STOCK_ADD,
+                             GTK_ICON_SIZE_MENU);
+    gtk_widget_set_tooltip_text(mv->expand_btn, mv->expanded
+                                ? "Ocultar detalles del encabezado"
+                                : "Mostrar todos los detalles del encabezado");
+}
+
+static void
+on_expand_clicked(GtkButton *b, MsgView *mv)
+{
+    mv->expanded = !mv->expanded;   /* se mantiene al cambiar de mensaje */
+    apply_expanded(mv);
+}
+
+/* ---------- barra de estado criptográfico ---------- */
+
+static void
+update_crypto_bar(MsgView *mv, CryptoKind k)
+{
+    const char *stock = NULL, *text = NULL;
+
+    switch (k) {
+    case CRYPTO_NONE:
+        gtk_widget_hide(mv->crypto_bar);
+        return;
+    case CRYPTO_SIGNED:
+    case CRYPTO_INLINE_SIGNED:
+        stock = GTK_STOCK_DIALOG_INFO;
+        text = "Mensaje firmado digitalmente. "
+               "(La verificación de firmas llega en la etapa 2.)";
+        break;
+    case CRYPTO_ENCRYPTED:
+    case CRYPTO_INLINE_ENCRYPTED:
+        stock = GTK_STOCK_DIALOG_AUTHENTICATION;
+        text = "Mensaje cifrado con OpenPGP. "
+               "(El descifrado con GnuPG llega en la etapa 2.)";
+        break;
+    }
+    gtk_image_set_from_stock(GTK_IMAGE(mv->crypto_img), stock, GTK_ICON_SIZE_MENU);
+    gtk_label_set_text(GTK_LABEL(mv->crypto_label), text);
+    gtk_widget_show(mv->crypto_bar);
+}
+
+/* ---------- API ---------- */
+
+void
+msgview_clear(MsgView *mv)
+{
+    int i;
+
+    if (mv->atts) {
+        g_ptr_array_free(mv->atts, TRUE);
+        mv->atts = NULL;
+    }
+    if (mv->msg) {
+        g_object_unref(mv->msg);
+        mv->msg = NULL;
+    }
+    for (i = 0; i < H_N; i++)
+        gtk_label_set_text(GTK_LABEL(mv->hdr_val[i]), "");
+    gtk_label_set_text(GTK_LABEL(mv->c_subject), "");
+    gtk_label_set_text(GTK_LABEL(mv->c_from), "");
+    gtk_label_set_text(GTK_LABEL(mv->c_date), "");
+    gtk_widget_set_sensitive(mv->expand_btn, FALSE);
+    gtk_text_buffer_set_text(mv->buf, "", -1);
+    gtk_widget_hide(mv->crypto_bar);
+    rebuild_attach_list(mv);
+}
+
+static void
+set_hdr(MsgView *mv, int h, const char *val)
+{
+    gboolean show = (h != H_CC) || (val && *val);
+    gtk_label_set_text(GTK_LABEL(mv->hdr_val[h]), val ? val : "");
+    gtk_widget_set_visible(mv->hdr_key[h], show);
+    gtk_widget_set_visible(mv->hdr_val[h], show);
+}
+
+gboolean
+msgview_show_file(MsgView *mv, const char *path, GError **err)
+{
+    GMimeMessage *msg = msg_load(path, err);
+    char         *s, *m;
+    GtkTextIter   start;
+
+    if (!msg)
+        return FALSE;
+    msgview_clear(mv);
+    mv->msg = msg;
+
+    s = msg_addr_list(g_mime_message_get_from(msg));
+    set_hdr(mv, H_FROM, s); g_free(s);
+    s = msg_addr_list(g_mime_message_get_to(msg));
+    set_hdr(mv, H_TO, s); g_free(s);
+    s = msg_addr_list(g_mime_message_get_cc(msg));
+    set_hdr(mv, H_CC, s); g_free(s);
+    s = msg_date_string(msg);
+    set_hdr(mv, H_DATE, s);
+    gtk_label_set_text(GTK_LABEL(mv->c_date), s);
+    g_free(s);
+
+    {
+        const char *subj = g_mime_message_get_subject(msg);
+        s = (subj && *subj) ? g_utf8_make_valid(subj, -1) : g_strdup("(sin asunto)");
+        gtk_label_set_text(GTK_LABEL(mv->c_subject), s);
+        g_free(s);
+    }
+    s = msg_from_display(msg);
+    m = g_markup_printf_escaped("<small>%s</small>", s);
+    gtk_label_set_markup(GTK_LABEL(mv->c_from), m);
+    g_free(m); g_free(s);
+    gtk_widget_set_sensitive(mv->expand_btn, TRUE);
+    apply_expanded(mv);
+
+    s = msg_body_text(msg);
+    gtk_text_buffer_set_text(mv->buf, s, -1);
+    g_free(s);
+    gtk_text_buffer_get_start_iter(mv->buf, &start);
+    gtk_text_buffer_place_cursor(mv->buf, &start);
+    gtk_text_view_scroll_to_iter(GTK_TEXT_VIEW(mv->text), &start, 0, FALSE, 0, 0);
+
+    update_crypto_bar(mv, msg_crypto_kind(msg));
+    mv->atts = msg_attachments(msg);
+    rebuild_attach_list(mv);
+    return TRUE;
+}
+
+GtkWidget *
+msgview_widget(MsgView *mv)
+{
+    return mv->box;
+}
+
+static GtkWidget *
+small_button(const char *stock, const char *tip, GCallback cb, MsgView *mv)
+{
+    GtkWidget *b = gtk_button_new();
+    gtk_button_set_relief(GTK_BUTTON(b), GTK_RELIEF_NONE);
+    gtk_button_set_focus_on_click(GTK_BUTTON(b), FALSE);
+    gtk_container_add(GTK_CONTAINER(b), gtk_image_new_from_stock(stock, GTK_ICON_SIZE_MENU));
+    gtk_widget_set_tooltip_text(b, tip);
+    if (cb)
+        g_signal_connect(b, "clicked", cb, mv);
+    return b;
+}
+
+static GtkWidget *
+build_header(MsgView *mv)
+{
+    GtkWidget *vbox, *row, *left;
+    int        i;
+
+    vbox = gtk_vbox_new(FALSE, 2);
+    gtk_container_set_border_width(GTK_CONTAINER(vbox), 3);
+
+    /* fila compacta */
+    row = gtk_hbox_new(FALSE, 6);
+    left = gtk_vbox_new(FALSE, 0);
+    mv->c_subject = gtk_label_new(NULL);
+    gtk_misc_set_alignment(GTK_MISC(mv->c_subject), 0, 0.5);
+    gtk_label_set_ellipsize(GTK_LABEL(mv->c_subject), PANGO_ELLIPSIZE_END);
+    gtk_label_set_selectable(GTK_LABEL(mv->c_subject), TRUE);
+    gtk_widget_set_can_focus(mv->c_subject, FALSE);
+    {
+        PangoFontDescription *fd = pango_font_description_from_string("Bold");
+        gtk_widget_modify_font(mv->c_subject, fd);
+        pango_font_description_free(fd);
+    }
+    mv->c_from = gtk_label_new(NULL);
+    gtk_misc_set_alignment(GTK_MISC(mv->c_from), 0, 0.5);
+    gtk_label_set_ellipsize(GTK_LABEL(mv->c_from), PANGO_ELLIPSIZE_END);
+    gtk_box_pack_start(GTK_BOX(left), mv->c_subject, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(left), mv->c_from, FALSE, FALSE, 0);
+    gtk_widget_set_no_show_all(mv->c_from, TRUE);
+    gtk_widget_show(mv->c_from);
+    gtk_box_pack_start(GTK_BOX(row), left, TRUE, TRUE, 0);
+
+    mv->c_date = gtk_label_new(NULL);
+    gtk_misc_set_alignment(GTK_MISC(mv->c_date), 1, 0);
+    gtk_box_pack_start(GTK_BOX(row), mv->c_date, FALSE, FALSE, 0);
+
+    mv->expand_btn = gtk_button_new();
+    gtk_button_set_relief(GTK_BUTTON(mv->expand_btn), GTK_RELIEF_NONE);
+    gtk_button_set_focus_on_click(GTK_BUTTON(mv->expand_btn), FALSE);
+    mv->expand_img = gtk_image_new_from_stock(GTK_STOCK_ADD, GTK_ICON_SIZE_MENU);
+    gtk_container_add(GTK_CONTAINER(mv->expand_btn), mv->expand_img);
+    g_signal_connect(mv->expand_btn, "clicked", G_CALLBACK(on_expand_clicked), mv);
+    gtk_box_pack_start(GTK_BOX(row), mv->expand_btn, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(vbox), row, FALSE, FALSE, 0);
+
+    /* detalles desplegables */
+    mv->hdr_table = gtk_table_new(H_N, 2, FALSE);
+    gtk_table_set_col_spacings(GTK_TABLE(mv->hdr_table), 8);
+    gtk_table_set_row_spacings(GTK_TABLE(mv->hdr_table), 1);
+    for (i = 0; i < H_N; i++) {
+        char *m = g_markup_printf_escaped("<small><b>%s</b></small>", hdr_names[i]);
+        mv->hdr_key[i] = gtk_label_new(NULL);
+        gtk_label_set_markup(GTK_LABEL(mv->hdr_key[i]), m);
+        g_free(m);
+        gtk_misc_set_alignment(GTK_MISC(mv->hdr_key[i]), 1, 0);
+        mv->hdr_val[i] = gtk_label_new(NULL);
+        gtk_label_set_selectable(GTK_LABEL(mv->hdr_val[i]), TRUE);
+        gtk_label_set_line_wrap(GTK_LABEL(mv->hdr_val[i]), TRUE);
+        gtk_label_set_line_wrap_mode(GTK_LABEL(mv->hdr_val[i]), PANGO_WRAP_WORD_CHAR);
+        gtk_misc_set_alignment(GTK_MISC(mv->hdr_val[i]), 0, 0);
+        gtk_widget_set_can_focus(mv->hdr_val[i], FALSE);
+        gtk_table_attach(GTK_TABLE(mv->hdr_table), mv->hdr_key[i], 0, 1, i, i + 1,
+                         GTK_FILL, GTK_FILL, 0, 0);
+        gtk_table_attach(GTK_TABLE(mv->hdr_table), mv->hdr_val[i], 1, 2, i, i + 1,
+                         GTK_EXPAND | GTK_FILL, GTK_FILL, 0, 0);
+    }
+    gtk_widget_show_all(mv->hdr_table);
+    gtk_widget_set_no_show_all(mv->hdr_key[H_CC], TRUE);
+    gtk_widget_set_no_show_all(mv->hdr_val[H_CC], TRUE);
+    gtk_widget_set_no_show_all(mv->hdr_table, TRUE);
+    gtk_widget_hide(mv->hdr_table);
+    gtk_box_pack_start(GTK_BOX(vbox), mv->hdr_table, FALSE, FALSE, 0);
+    return vbox;
+}
+
+static GtkWidget *
+build_attach_pane(MsgView *mv)
+{
+    GtkWidget         *vbox, *bar, *img;
+    GtkCellRenderer   *r;
+    GtkTreeViewColumn *c;
+
+    vbox = gtk_vbox_new(FALSE, 0);
+
+    /* cabecera: clip + "3 adjuntos / 1,2 MB" + botones chicos */
+    bar = gtk_hbox_new(FALSE, 2);
+    img = gtk_image_new_from_icon_name("mail-attachment", GTK_ICON_SIZE_MENU);
+    gtk_box_pack_start(GTK_BOX(bar), img, FALSE, FALSE, 3);
+    mv->attach_title = gtk_label_new(NULL);
+    gtk_misc_set_alignment(GTK_MISC(mv->attach_title), 0, 0.5);
+    gtk_box_pack_start(GTK_BOX(bar), mv->attach_title, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(bar),
+        small_button(GTK_STOCK_OPEN, "Abrir el adjunto seleccionado",
+                     G_CALLBACK(on_attach_open_btn), mv), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(bar),
+        small_button(GTK_STOCK_SAVE_AS, "Guardar el adjunto seleccionado como…",
+                     G_CALLBACK(on_attach_save_btn), mv), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(bar),
+        small_button(GTK_STOCK_HARDDISK, "Guardar todos los adjuntos en una carpeta…",
+                     G_CALLBACK(on_save_all), mv), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(vbox), bar, FALSE, FALSE, 0);
+
+    /* lista lateral: ícono | nombre + (tamaño · tipo) en dos líneas */
+    mv->attach_store = gtk_list_store_new(AT_N, G_TYPE_ICON, G_TYPE_STRING, G_TYPE_STRING,
+                                          G_TYPE_STRING, G_TYPE_INT64, G_TYPE_UINT,
+                                          G_TYPE_STRING);
+    mv->attach_view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(mv->attach_store));
+    gtk_tree_view_set_headers_visible(GTK_TREE_VIEW(mv->attach_view), FALSE);
+    gtk_tree_view_set_rules_hint(GTK_TREE_VIEW(mv->attach_view), TRUE);
+    gtk_widget_set_tooltip_text(mv->attach_view,
+        "Doble clic: abrir · Clic derecho: abrir con… / guardar como…");
+
+    c = gtk_tree_view_column_new();
+    r = gtk_cell_renderer_pixbuf_new();
+    g_object_set(r, "stock-size", GTK_ICON_SIZE_LARGE_TOOLBAR, "xpad", 2, NULL);
+    gtk_tree_view_column_pack_start(c, r, FALSE);
+    gtk_tree_view_column_add_attribute(c, r, "gicon", AT_ICON);
+    r = gtk_cell_renderer_text_new();
+    g_object_set(r, "ellipsize", PANGO_ELLIPSIZE_MIDDLE, NULL);
+    gtk_tree_view_column_pack_start(c, r, TRUE);
+    gtk_tree_view_column_add_attribute(c, r, "markup", AT_MARKUP);
+    gtk_tree_view_append_column(GTK_TREE_VIEW(mv->attach_view), c);
+
+    g_signal_connect(mv->attach_view, "row-activated", G_CALLBACK(on_attach_row_activated), mv);
+    g_signal_connect(mv->attach_view, "button-press-event", G_CALLBACK(on_attach_view_press), mv);
+    g_signal_connect(mv->attach_view, "popup-menu", G_CALLBACK(on_attach_popup_menu), mv);
+
+    mv->attach_sw = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(mv->attach_sw),
+                                   GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_shadow_type(GTK_SCROLLED_WINDOW(mv->attach_sw), GTK_SHADOW_IN);
+    gtk_container_add(GTK_CONTAINER(mv->attach_sw), mv->attach_view);
+    gtk_box_pack_start(GTK_BOX(vbox), mv->attach_sw, TRUE, TRUE, 0);
+
+    gtk_widget_set_size_request(vbox, 190, -1);
+    gtk_widget_show_all(vbox);
+    gtk_widget_hide(vbox);
+    gtk_widget_set_no_show_all(vbox, TRUE);
+    return vbox;
+}
+
+MsgView *
+msgview_new(void)
+{
+    MsgView   *mv = g_new0(MsgView, 1);
+    GtkWidget *hbox, *sw, *ev;
+
+    mv->box = gtk_vbox_new(FALSE, 0);
+
+    /* barra de cifrado/firma (una línea) */
+    ev = gtk_event_box_new();
+    {
+        GdkColor c;
+        gdk_color_parse("#fff4c4", &c);
+        gtk_widget_modify_bg(ev, GTK_STATE_NORMAL, &c);
+    }
+    hbox = gtk_hbox_new(FALSE, 6);
+    gtk_container_set_border_width(GTK_CONTAINER(hbox), 2);
+    mv->crypto_img = gtk_image_new();
+    mv->crypto_label = gtk_label_new(NULL);
+    gtk_misc_set_alignment(GTK_MISC(mv->crypto_label), 0, 0.5);
+    gtk_label_set_ellipsize(GTK_LABEL(mv->crypto_label), PANGO_ELLIPSIZE_END);
+    gtk_box_pack_start(GTK_BOX(hbox), mv->crypto_img, FALSE, FALSE, 2);
+    gtk_box_pack_start(GTK_BOX(hbox), mv->crypto_label, TRUE, TRUE, 0);
+    gtk_container_add(GTK_CONTAINER(ev), hbox);
+    mv->crypto_bar = ev;
+    gtk_widget_show_all(hbox);
+    gtk_widget_set_no_show_all(mv->crypto_bar, TRUE);
+    gtk_box_pack_start(GTK_BOX(mv->box), mv->crypto_bar, FALSE, FALSE, 0);
+
+    gtk_box_pack_start(GTK_BOX(mv->box), build_header(mv), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(mv->box), gtk_hseparator_new(), FALSE, FALSE, 0);
+
+    /* cuerpo a la izquierda, barra lateral de adjuntos a la derecha
+     * (el divisor permite ensancharla) */
+    mv->paned = gtk_hpaned_new();
+    mv->text = gtk_text_view_new();
+    gtk_text_view_set_editable(GTK_TEXT_VIEW(mv->text), FALSE);
+    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(mv->text), GTK_WRAP_WORD_CHAR);
+    gtk_text_view_set_left_margin(GTK_TEXT_VIEW(mv->text), 8);
+    gtk_text_view_set_right_margin(GTK_TEXT_VIEW(mv->text), 8);
+    mv->buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(mv->text));
+    sw = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw),
+                                   GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+    gtk_container_add(GTK_CONTAINER(sw), mv->text);
+    gtk_paned_pack1(GTK_PANED(mv->paned), sw, TRUE, FALSE);
+
+    mv->attach_pane = build_attach_pane(mv);
+    gtk_paned_pack2(GTK_PANED(mv->paned), mv->attach_pane, FALSE, FALSE);
+    gtk_box_pack_start(GTK_BOX(mv->box), mv->paned, TRUE, TRUE, 0);
+
+    gtk_widget_set_sensitive(mv->expand_btn, FALSE);
+    return mv;
+}

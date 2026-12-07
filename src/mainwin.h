@@ -1,0 +1,14 @@
+/* mainwin.h - ventana principal de tres paneles
+ * PelicanMail - GPLv3 o posterior */
+#ifndef PELICANMAIL_MAINWIN_H
+#define PELICANMAIL_MAINWIN_H
+
+#include <gtk/gtk.h>
+
+typedef struct _MainWin MainWin;
+
+MainWin *mainwin_new(void);
+void     mainwin_set_root(MainWin *mw, const char *dir);
+void     mainwin_add_files(MainWin *mw, char **files);
+
+#endif

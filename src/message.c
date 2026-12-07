@@ -1,0 +1,424 @@
+/* message.c - carga y análisis de mensajes con GMime
+ * PelicanMail - GPLv3 o posterior */
+#include <string.h>
+#include <glib/gstdio.h>
+#include "message.h"
+
+static char *
+make_valid(const char *s)
+{
+    if (!s)
+        return g_strdup("");
+    return g_utf8_make_valid(s, -1);
+}
+
+GMimeMessage *
+msg_load(const char *path, GError **err)
+{
+    GMimeStream  *stream;
+    GMimeParser  *parser;
+    GMimeMessage *msg;
+
+    stream = g_mime_stream_file_open(path, "r", err);
+    if (!stream)
+        return NULL;
+
+    parser = g_mime_parser_new_with_stream(stream);
+    msg = g_mime_parser_construct_message(parser, NULL);
+    g_object_unref(parser);
+    g_object_unref(stream);
+
+    if (!msg)
+        g_set_error(err, G_FILE_ERROR, G_FILE_ERROR_INVAL,
+                    "«%s» no parece un mensaje de correo válido", path);
+    return msg;
+}
+
+/* ---------- cabeceras ---------- */
+
+char *
+msg_addr_list(InternetAddressList *list)
+{
+    char *s, *r;
+
+    if (!list || internet_address_list_length(list) == 0)
+        return g_strdup("");
+    s = internet_address_list_to_string(list, NULL, FALSE);
+    r = make_valid(s);
+    g_free(s);
+    return r;
+}
+
+char *
+msg_from_display(GMimeMessage *msg)
+{
+    InternetAddressList *list = g_mime_message_get_from(msg);
+    InternetAddress     *ia;
+    const char          *name;
+
+    if (!list || internet_address_list_length(list) == 0)
+        return g_strdup("(sin remitente)");
+
+    ia = internet_address_list_get_address(list, 0);
+    name = internet_address_get_name(ia);
+    if (name && *name)
+        return make_valid(name);
+    if (INTERNET_ADDRESS_IS_MAILBOX(ia))
+        return make_valid(internet_address_mailbox_get_addr(INTERNET_ADDRESS_MAILBOX(ia)));
+    return msg_addr_list(list);
+}
+
+char *
+msg_date_string(GMimeMessage *msg)
+{
+    GDateTime *dt = g_mime_message_get_date(msg);
+    GDateTime *local;
+    char      *s;
+
+    if (!dt)
+        return g_strdup("");
+    local = g_date_time_to_local(dt);
+    s = g_date_time_format(local, "%Y-%m-%d %H:%M");
+    g_date_time_unref(local);
+    return s;
+}
+
+/* ---------- recorrido de partes ---------- */
+
+typedef struct {
+    GMimeObject *plain;
+    GMimeObject *html;
+} BodySearch;
+
+static gboolean
+is_crypto_machinery(GMimeObject *parent, GMimeObject *part)
+{
+    GMimeContentType *ct = g_mime_object_get_content_type(part);
+
+    if (g_mime_content_type_is_type(ct, "application", "pgp-signature") ||
+        g_mime_content_type_is_type(ct, "application", "pkcs7-signature") ||
+        g_mime_content_type_is_type(ct, "application", "x-pkcs7-signature") ||
+        g_mime_content_type_is_type(ct, "application", "pgp-encrypted"))
+        return TRUE;
+    /* el bloque cifrado dentro de multipart/encrypted */
+    if (parent && GMIME_IS_MULTIPART_ENCRYPTED(parent))
+        return TRUE;
+    return FALSE;
+}
+
+static gboolean
+part_is_attachment_disp(GMimeObject *part)
+{
+    return GMIME_IS_PART(part) && g_mime_part_is_attachment(GMIME_PART(part));
+}
+
+static void
+find_body_cb(GMimeObject *parent, GMimeObject *part, gpointer data)
+{
+    BodySearch       *bs = data;
+    GMimeContentType *ct;
+
+    if (!GMIME_IS_TEXT_PART(part) || part_is_attachment_disp(part))
+        return;
+    if (is_crypto_machinery(parent, part))
+        return;
+    ct = g_mime_object_get_content_type(part);
+    if (!bs->plain && g_mime_content_type_is_type(ct, "text", "plain"))
+        bs->plain = part;
+    else if (!bs->html && g_mime_content_type_is_type(ct, "text", "html"))
+        bs->html = part;
+}
+
+static GMimeObject *
+find_body_part(GMimeMessage *msg, gboolean *is_html)
+{
+    BodySearch   bs = { NULL, NULL };
+    GMimeObject *top = g_mime_message_get_mime_part(msg);
+
+    if (!top)
+        return NULL;
+    if (GMIME_IS_MULTIPART(top))
+        g_mime_message_foreach(msg, find_body_cb, &bs);
+    else
+        find_body_cb(NULL, top, &bs);
+
+    if (is_html)
+        *is_html = (bs.plain == NULL && bs.html != NULL);
+    return bs.plain ? bs.plain : bs.html;
+}
+
+/* ---------- HTML a texto (simple, sin motor web) ---------- */
+
+static void
+append_entity(GString *out, const char *ent, gsize len)
+{
+    static const struct { const char *name; const char *val; } tab[] = {
+        { "amp", "&" }, { "lt", "<" }, { "gt", ">" }, { "quot", "\"" },
+        { "apos", "'" }, { "nbsp", " " }, { "laquo", "«" }, { "raquo", "»" },
+        { "iexcl", "¡" }, { "iquest", "¿" }, { "ndash", "–" }, { "mdash", "—" },
+        { "hellip", "…" }, { "copy", "©" }, { "reg", "®" }, { "euro", "€" },
+    };
+    guint i;
+
+    if (len > 1 && ent[0] == '#') {
+        gunichar c = (ent[1] == 'x' || ent[1] == 'X')
+            ? (gunichar) g_ascii_strtoull(ent + 2, NULL, 16)
+            : (gunichar) g_ascii_strtoull(ent + 1, NULL, 10);
+        if (g_unichar_validate(c) && c != 0) {
+            g_string_append_unichar(out, c);
+            return;
+        }
+    }
+    for (i = 0; i < G_N_ELEMENTS(tab); i++) {
+        if (strlen(tab[i].name) == len && strncmp(tab[i].name, ent, len) == 0) {
+            g_string_append(out, tab[i].val);
+            return;
+        }
+    }
+    g_string_append_c(out, '&');
+    g_string_append_len(out, ent, len);
+    g_string_append_c(out, ';');
+}
+
+static gboolean
+tag_is(const char *tag, gsize len, const char *name)
+{
+    gsize n = strlen(name);
+    return len >= n && g_ascii_strncasecmp(tag, name, n) == 0 &&
+           (len == n || g_ascii_isspace(tag[n]) || tag[n] == '/' || tag[n] == '>');
+}
+
+static const char *
+ci_strstr(const char *hay, const char *needle)
+{
+    gsize n = strlen(needle);
+    for (; *hay; hay++)
+        if (g_ascii_strncasecmp(hay, needle, n) == 0)
+            return hay;
+    return NULL;
+}
+
+static char *
+html_to_text(const char *html)
+{
+    GString    *out = g_string_new(NULL);
+    const char *p = html;
+    char       *res, **lines;
+    GString    *clean;
+    int         blank = 0, i;
+
+    while (*p) {
+        if (*p == '<') {
+            const char *end = strchr(p, '>');
+            const char *tag = p + 1;
+            gsize       tlen;
+            gboolean    closing = FALSE;
+
+            if (!end)
+                break;
+            if (*tag == '/') { closing = TRUE; tag++; }
+            tlen = end - tag;
+
+            if (!closing && (tag_is(tag, tlen, "script") || tag_is(tag, tlen, "style"))) {
+                const char *close = ci_strstr(end, tag_is(tag, tlen, "script")
+                                              ? "</script" : "</style");
+                if (!close) break;
+                p = strchr(close, '>');
+                if (!p) break;
+                p++;
+                continue;
+            }
+            if (tag_is(tag, tlen, "br") || tag_is(tag, tlen, "p") ||
+                tag_is(tag, tlen, "div") || tag_is(tag, tlen, "tr") ||
+                tag_is(tag, tlen, "h1") || tag_is(tag, tlen, "h2") ||
+                tag_is(tag, tlen, "h3") || tag_is(tag, tlen, "table") ||
+                tag_is(tag, tlen, "blockquote"))
+                g_string_append_c(out, '\n');
+            else if (!closing && tag_is(tag, tlen, "li"))
+                g_string_append(out, "\n  • ");
+            else if (tag_is(tag, tlen, "td") && closing)
+                g_string_append_c(out, '\t');
+            p = end + 1;
+        } else if (*p == '&') {
+            const char *semi = strchr(p, ';');
+            if (semi && semi - p < 10) {
+                append_entity(out, p + 1, semi - p - 1);
+                p = semi + 1;
+            } else {
+                g_string_append_c(out, *p++);
+            }
+        } else if (*p == '\r') {
+            p++;
+        } else if (*p == '\n' || *p == '\t') {
+            g_string_append_c(out, ' ');
+            p++;
+        } else {
+            g_string_append_c(out, *p++);
+        }
+    }
+
+    /* recortar espacios y colapsar líneas vacías repetidas */
+    lines = g_strsplit(out->str, "\n", -1);
+    clean = g_string_new(NULL);
+    for (i = 0; lines[i]; i++) {
+        char *l = g_strstrip(lines[i]);
+        if (*l == '\0') {
+            if (++blank > 1) continue;
+        } else {
+            blank = 0;
+        }
+        g_string_append(clean, l);
+        g_string_append_c(clean, '\n');
+    }
+    g_strfreev(lines);
+    g_string_free(out, TRUE);
+    res = g_string_free(clean, FALSE);
+    return g_strstrip(res);
+}
+
+char *
+msg_body_text(GMimeMessage *msg)
+{
+    gboolean     is_html = FALSE;
+    GMimeObject *body = find_body_part(msg, &is_html);
+    char        *raw, *valid, *txt;
+
+    if (!body)
+        return g_strdup("");
+
+    raw = g_mime_text_part_get_text(GMIME_TEXT_PART(body));
+    valid = make_valid(raw);
+    g_free(raw);
+    if (!is_html)
+        return valid;
+    txt = html_to_text(valid);
+    g_free(valid);
+    return txt;
+}
+
+/* ---------- adjuntos ---------- */
+
+typedef struct {
+    GPtrArray   *arr;
+    GMimeObject *body;
+} AttachSearch;
+
+static void
+find_attach_cb(GMimeObject *parent, GMimeObject *part, gpointer data)
+{
+    AttachSearch     *as = data;
+    GMimeContentType *ct;
+
+    if (!GMIME_IS_PART(part) || part == as->body)
+        return;
+    if (is_crypto_machinery(parent, part))
+        return;
+
+    ct = g_mime_object_get_content_type(part);
+    /* Alternativa HTML de un texto ya mostrado: no es un adjunto */
+    if (parent && GMIME_IS_MULTIPART(parent) &&
+        g_mime_content_type_is_type(g_mime_object_get_content_type(parent),
+                                    "multipart", "alternative") &&
+        g_mime_content_type_is_type(ct, "text", "*") &&
+        !g_mime_part_get_filename(GMIME_PART(part)))
+        return;
+
+    if (g_mime_part_is_attachment(GMIME_PART(part)) ||
+        g_mime_part_get_filename(GMIME_PART(part)) ||
+        !g_mime_content_type_is_type(ct, "text", "*"))
+        g_ptr_array_add(as->arr, part);
+}
+
+GPtrArray *
+msg_attachments(GMimeMessage *msg)
+{
+    AttachSearch as;
+    GMimeObject *top = g_mime_message_get_mime_part(msg);
+
+    as.arr = g_ptr_array_new();
+    as.body = find_body_part(msg, NULL);
+    if (!top)
+        return as.arr;
+    if (GMIME_IS_MULTIPART(top))
+        g_mime_message_foreach(msg, find_attach_cb, &as);
+    else
+        find_attach_cb(NULL, top, &as);
+    return as.arr;
+}
+
+/* ---------- criptografía (solo detección en la etapa 1) ---------- */
+
+CryptoKind
+msg_crypto_kind(GMimeMessage *msg)
+{
+    GMimeObject *top = g_mime_message_get_mime_part(msg);
+    GMimeObject *body;
+    CryptoKind   kind = CRYPTO_NONE;
+
+    if (!top)
+        return CRYPTO_NONE;
+    if (GMIME_IS_MULTIPART_ENCRYPTED(top))
+        return CRYPTO_ENCRYPTED;
+    if (GMIME_IS_MULTIPART_SIGNED(top))
+        return CRYPTO_SIGNED;
+
+    body = find_body_part(msg, NULL);
+    if (body) {
+        char *txt = g_mime_text_part_get_text(GMIME_TEXT_PART(body));
+        if (txt) {
+            if (strstr(txt, "-----BEGIN PGP MESSAGE-----"))
+                kind = CRYPTO_INLINE_ENCRYPTED;
+            else if (strstr(txt, "-----BEGIN PGP SIGNED MESSAGE-----"))
+                kind = CRYPTO_INLINE_SIGNED;
+            g_free(txt);
+        }
+    }
+    return kind;
+}
+
+/* ---------- resumen para la lista ---------- */
+
+MsgSummary *
+msg_summary_new(const char *path)
+{
+    GMimeMessage *msg = msg_load(path, NULL);
+    MsgSummary   *s;
+    GDateTime    *dt;
+    GPtrArray    *att;
+
+    if (!msg)
+        return NULL;
+
+    s = g_new0(MsgSummary, 1);
+    s->path = g_strdup(path);
+    s->from = msg_from_display(msg);
+    s->subject = make_valid(g_mime_message_get_subject(msg));
+    if (!*s->subject) {
+        g_free(s->subject);
+        s->subject = g_strdup("(sin asunto)");
+    }
+    dt = g_mime_message_get_date(msg);
+    s->date = dt ? g_date_time_to_unix(dt) : 0;
+    {
+        GStatBuf st;
+        s->size = (g_stat(path, &st) == 0) ? (gint64) st.st_size : 0;
+    }
+    att = msg_attachments(msg);
+    s->n_attach = att->len;
+    g_ptr_array_free(att, TRUE);
+    s->crypto = msg_crypto_kind(msg);
+
+    g_object_unref(msg);
+    return s;
+}
+
+void
+msg_summary_free(MsgSummary *s)
+{
+    if (!s)
+        return;
+    g_free(s->path);
+    g_free(s->from);
+    g_free(s->subject);
+    g_free(s);
+}
