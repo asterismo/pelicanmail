@@ -27,7 +27,9 @@ typedef enum {
     SYNC_EV_CONNECTED,      /* conectado y autenticado */
     SYNC_EV_ERROR,          /* error general: 'text' */
     SYNC_EV_AUTH_ERROR,     /* usuario/contraseña rechazados */
-    SYNC_EV_CERT_ERROR      /* certificado no confiable: cert_fpr, cert_info */
+    SYNC_EV_CERT_ERROR,     /* certificado no confiable: cert_fpr, cert_info */
+    SYNC_EV_SECURITY        /* la seguridad correcta del puerto es otra: uid =
+                               AccountSecurity que funcionó */
 } SyncEventType;
 
 typedef struct {

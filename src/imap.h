@@ -51,7 +51,16 @@ typedef struct {
  * *cert_info la huella y una descripción para mostrar. */
 ImapConn  *imap_connect(const char *host, int port, AccountSecurity sec,
                         const char *trusted_fpr, GCancellable *cancel,
-                        char **cert_fpr, char **cert_info, GError **err);
+                        char **cert_fpr, char **cert_info,
+                        AccountSecurity *used_sec, GError **err);
+/* Si se pidió SSL/TLS y el puerto habla IMAP sin cifrar, se usa STARTTLS
+ * (nunca texto plano) y *used_sec lo indica. */
+
+/* Conecta y negocia TLS sin iniciar sesión, para «Probar conexión» */
+gboolean   imap_test(const char *host, int port, AccountSecurity sec,
+                     const char *trusted_fpr, GCancellable *cancel,
+                     char **cert_fpr, char **cert_info,
+                     AccountSecurity *used_sec, GError **err);
 gboolean   imap_login(ImapConn *c, const char *user, const char *pass, GError **err);
 void       imap_logout(ImapConn *c);    /* también libera */
 

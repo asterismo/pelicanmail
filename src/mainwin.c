@@ -739,6 +739,12 @@ on_sync_event(const SyncEvent *ev, gpointer data)
             }
         }
         break;
+    case SYNC_EV_SECURITY:
+        a->in_security = (AccountSecurity) ev->uid;
+        accounts_save(NULL);
+        set_status(mw, "%s: el puerto %d usa STARTTLS; corregí la configuración de la "
+                   "cuenta (sigue siendo una conexión cifrada)", a->name, a->in_port);
+        break;
     case SYNC_EV_CERT_ERROR:
         if (!mw->dialog_open) {
             mw->dialog_open = TRUE;

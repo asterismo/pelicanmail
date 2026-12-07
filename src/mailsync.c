@@ -288,7 +288,17 @@ ensure_conn(Worker *w)
     g_mutex_unlock(&w->lock);
 
     emit_status(w->id, "Conectando con %s…", host);
-    w->conn = imap_connect(host, port, sec, fpr, NULL, &cert_fpr, &cert_info, &err);
+    {
+        AccountSecurity used = sec;
+        w->conn = imap_connect(host, port, sec, fpr, NULL, &cert_fpr, &cert_info, &used, &err);
+        if (w->conn && used != sec) {
+            /* el puerto era de STARTTLS: recordarlo para la próxima */
+            g_mutex_lock(&w->lock);
+            w->sec = used;
+            g_mutex_unlock(&w->lock);
+            emit(SYNC_EV_SECURITY, w->id, NULL, used, NULL, NULL);
+        }
+    }
     if (w->conn && !imap_login(w->conn, user, pass ? pass : "", &err)) {
         imap_logout(w->conn);
         w->conn = NULL;

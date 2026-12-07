@@ -525,48 +525,113 @@ conn_free(ImapConn *c)
     g_free(c);
 }
 
-ImapConn *
-imap_connect(const char *host, int port, AccountSecurity sec, const char *trusted_fpr,
-             GCancellable *cancel, char **cert_fpr, char **cert_info, GError **err)
+static ImapConn *
+open_socket(const char *host, int port, GCancellable *cancel, GError **err)
 {
     ImapConn      *c = g_new0(ImapConn, 1);
     GSocketClient *client = g_socket_client_new();
-    Response      *greet;
-    const char    *st;
 
     c->host = g_strdup(host);
     c->cancel = cancel ? g_object_ref(cancel) : NULL;
     g_socket_client_set_timeout(client, IO_TIMEOUT);
     c->sock = g_socket_client_connect_to_host(client, host, port, cancel, err);
     g_object_unref(client);
-    if (!c->sock)
-        goto fail;
+    if (!c->sock) {
+        conn_free(c);
+        return NULL;
+    }
     set_streams(c, G_IO_STREAM(c->sock));
+    return c;
+}
 
-    if (sec == SEC_SSL && !start_tls(c, port, trusted_fpr, cert_fpr, cert_info, err))
-        goto fail;
+static gboolean
+is_greeting(Response *r)
+{
+    const char *star = r ? item_str(r->items, 0) : NULL;
+    const char *st = r ? item_str(r->items, 1) : NULL;
+    return star && !strcmp(star, "*") && st &&
+           (!g_ascii_strcasecmp(st, "OK") || !g_ascii_strcasecmp(st, "PREAUTH"));
+}
+
+ImapConn *
+imap_connect(const char *host, int port, AccountSecurity sec, const char *trusted_fpr,
+             GCancellable *cancel, char **cert_fpr, char **cert_info,
+             AccountSecurity *used_sec, GError **err)
+{
+    ImapConn *c = open_socket(host, port, cancel, err);
+    Response *greet = NULL;
+
+    if (!c)
+        return NULL;
+
+    if (sec == SEC_SSL) {
+        GError *tls_err = NULL;
+        if (!start_tls(c, port, trusted_fpr, cert_fpr, cert_info, &tls_err)) {
+            if (tls_err->domain == IMAP_ERROR && tls_err->code == IMAP_ERROR_CERT) {
+                g_propagate_error(err, tls_err);
+                goto fail;
+            }
+            /* ¿El puerto habla IMAP sin cifrar (típico: 143 con SSL/TLS
+             * elegido por error)? Si es así se sigue con STARTTLS, que
+             * también cifra: nunca se cae a una conexión sin cifrar. */
+            conn_free(c);
+            c = open_socket(host, port, cancel, NULL);
+            if (c) {
+                g_socket_set_timeout(g_socket_connection_get_socket(c->sock), 10);
+                greet = read_response(c, NULL);
+                g_socket_set_timeout(g_socket_connection_get_socket(c->sock), IO_TIMEOUT);
+            }
+            if (!c || !is_greeting(greet)) {
+                g_set_error(err, IMAP_ERROR, IMAP_ERROR_PROTOCOL,
+                            "Error de TLS en el puerto %d: %s. Revisá que el puerto y la "
+                            "seguridad coincidan (993 = SSL/TLS, 143 = STARTTLS).",
+                            port, tls_err->message);
+                g_error_free(tls_err);
+                goto fail;
+            }
+            g_error_free(tls_err);
+            sec = SEC_STARTTLS;
+        }
+    }
 
     /* saludo: * OK [CAPABILITY ...] ... */
-    greet = read_response(c, err);
-    if (!greet)
+    if (!greet && sec == SEC_STARTTLS) {
+        /* Un puerto de TLS directo (993) no saluda: espera el handshake.
+         * Si no llega saludo en 10 s se reintenta con SSL/TLS. */
+        GError *e = NULL;
+        g_socket_set_timeout(g_socket_connection_get_socket(c->sock), 10);
+        greet = read_response(c, &e);
+        if (!greet && g_error_matches(e, G_IO_ERROR, G_IO_ERROR_TIMED_OUT)) {
+            g_clear_error(&e);
+            conn_free(c);
+            return imap_connect(host, port, SEC_SSL, trusted_fpr, cancel, cert_fpr,
+                                cert_info, used_sec, err);
+        }
+        if (!greet) {
+            g_propagate_error(err, e);
+            goto fail;
+        }
+        g_socket_set_timeout(g_socket_connection_get_socket(c->sock), IO_TIMEOUT);
+    }
+    if (!greet && !(greet = read_response(c, err)))
         goto fail;
-    st = item_str(greet->items, 1);
-    if (!st || (g_ascii_strcasecmp(st, "OK") && g_ascii_strcasecmp(st, "PREAUTH"))) {
+    if (!is_greeting(greet)) {
         char *t = status_text(greet);
         g_set_error(err, IMAP_ERROR, IMAP_ERROR_PROTOCOL,
                     "El servidor rechazó la conexión: %s", t);
         g_free(t);
-        response_free(greet);
         goto fail;
     }
     response_free(greet);
+    greet = NULL;
     if (!refresh_caps(c, err))
         goto fail;
 
     if (sec == SEC_STARTTLS) {
         if (!has_cap(c, "STARTTLS")) {
             g_set_error(err, IMAP_ERROR, IMAP_ERROR_NO_TLS,
-                        "El servidor no ofrece STARTTLS; probá con SSL/TLS (puerto 993)");
+                        "El servidor no ofrece cifrado en el puerto %d (ni TLS directo ni "
+                        "STARTTLS); probá con SSL/TLS en el puerto 993", port);
             goto fail;
         }
         if (!command(c, NULL, err, "STARTTLS") ||
@@ -574,11 +639,28 @@ imap_connect(const char *host, int port, AccountSecurity sec, const char *truste
             !refresh_caps(c, err))   /* hay que volver a preguntar tras TLS */
             goto fail;
     }
+    if (used_sec)
+        *used_sec = sec;
     return c;
 
 fail:
+    response_free(greet);
     conn_free(c);
     return NULL;
+}
+
+/* Prueba completa sin iniciar sesión: conecta, negocia TLS y sale */
+gboolean
+imap_test(const char *host, int port, AccountSecurity sec, const char *trusted_fpr,
+          GCancellable *cancel, char **cert_fpr, char **cert_info,
+          AccountSecurity *used_sec, GError **err)
+{
+    ImapConn *c = imap_connect(host, port, sec, trusted_fpr, cancel, cert_fpr, cert_info,
+                               used_sec, err);
+    if (!c)
+        return FALSE;
+    imap_logout(c);
+    return TRUE;
 }
 
 /* ====================================================================
