@@ -11,7 +11,8 @@ CFLAGS  += -std=gnu99 -Wall -Wextra -Wno-unused-parameter \
            -DDATADIR=\"$(DATADIR)\"
 LDLIBS  += $(shell pkg-config --libs $(PKGS))
 
-SRC = src/main.c src/mainwin.c src/msgview.c src/message.c src/attach.c
+SRC = src/main.c src/mainwin.c src/msgview.c src/message.c src/attach.c \
+      src/account.c src/accountdlg.c
 OBJ = $(SRC:.c=.o)
 BIN = pelicanmail
 

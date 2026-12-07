@@ -12,6 +12,7 @@
 #include <gmime/gmime.h>
 #include "mainwin.h"
 #include "attach.h"
+#include "account.h"
 
 #ifndef DATADIR
 #define DATADIR "/usr/local/share"
@@ -48,7 +49,9 @@ main(int argc, char **argv)
         return 0;
     }
 
+    accounts_load();
     mw = mainwin_new();
+    mainwin_refresh_accounts(mw);   /* las cuentas arriba del árbol */
 
     if (argc == 2 && g_file_test(argv[1], G_FILE_TEST_IS_DIR)) {
         mainwin_set_root(mw, argv[1]);
@@ -61,6 +64,7 @@ main(int argc, char **argv)
         g_free(def);
     }
 
+    mainwin_first_run(mw);
     gtk_main();
     g_mime_shutdown();
     return 0;

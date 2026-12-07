@@ -35,6 +35,15 @@ Solo correo: para chat está **RhinoChat** (XMPP) y para grupos de noticias **Ti
   - **Clic derecho**: *Abrir*, *Abrir con ▸*, *Guardar como…*.
   - Botones chicos: abrir, guardar como y guardar todos en una carpeta.
   - Pide confirmación antes de abrir adjuntos ejecutables.
+- **Cuentas**: asistente paso a paso (la primera vez se ofrece solo) que
+  reconoce Gmail, Outlook, Yahoo, iCloud, GMX, Posteo, Riseup, Disroot y
+  Proton (Bridge) y completa servidores y puertos; para otros dominios
+  propone `imap.dominio` / `smtp.dominio`. Diálogo *Editar → Cuentas* para
+  agregar, editar (General, Recepción, Envío, Firma), eliminar y elegir la
+  predeterminada. Avisa si una cuenta se conecta sin cifrar.
+- **Contraseñas**: en `~/.config/pelicanmail/passwords`, aparte de la
+  configuración (`accounts.conf`) y con permisos 0600. Se puede elegir no
+  recordarlas. En la etapa 2 se podrán cifrar con tu clave GnuPG.
 - Detecta mensajes firmados o cifrados (PGP/MIME y PGP inline) y lo avisa
   con una barra amarilla. El descifrado llega en la etapa 2.
 
@@ -99,6 +108,8 @@ src/mainwin.c   ventana principal, árbol de carpetas, lista de mensajes
 src/msgview.c   vista del mensaje, barra de cifrado, barra de adjuntos
 src/message.c   GMime: carga, cuerpo, adjuntos, detección PGP, HTML→texto
 src/attach.c    guardar, extraer a temporal, abrir con la app asociada
+src/account.c   cuentas: modelo, accounts.conf, passwords, autodetección
+src/accountdlg.c asistente de nueva cuenta, editor y lista de cuentas
 tests/          generador de correos de prueba (make samples)
 ```
 

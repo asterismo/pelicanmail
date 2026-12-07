@@ -5,9 +5,12 @@
 #include "mainwin.h"
 #include "msgview.h"
 #include "message.h"
+#include "account.h"
+#include "accountdlg.h"
 
 #define PELICANMAIL_VERSION "0.1.0"
 #define LOAD_BATCH 40
+#define ACCOUNT_PREFIX "cuenta:"   /* F_PATH de las filas de cuentas */
 
 enum { F_NAME, F_PATH, F_ICON, F_N };
 enum { L_ATTACH, L_CRYPTO, L_FROM, L_SUBJECT, L_DATESTR, L_DATE, L_PATH,
@@ -100,6 +103,40 @@ add_subfolders(MainWin *mw, GtkTreeIter *parent, const char *dir, int depth)
     g_ptr_array_free(names, TRUE);
 }
 
+/* Las cuentas van arriba del árbol; sus carpetas llegan con IMAP/POP3 */
+static void
+add_account_rows(MainWin *mw)
+{
+    GPtrArray *arr = accounts_get();
+    guint      i;
+
+    for (i = 0; i < arr->len; i++) {
+        Account    *a = arr->pdata[i];
+        GtkTreeIter it;
+        char       *key = g_strconcat(ACCOUNT_PREFIX, a->id, NULL);
+        char       *label = a->is_default ? g_strdup_printf("%s ★", a->name)
+                                          : g_strdup(a->name);
+        gtk_tree_store_append(mw->folders, &it, NULL);
+        gtk_tree_store_set(mw->folders, &it, F_NAME, label, F_PATH, key,
+                           F_ICON, GTK_STOCK_NETWORK, -1);
+        g_free(label);
+        g_free(key);
+    }
+}
+
+void
+mainwin_refresh_accounts(MainWin *mw)
+{
+    if (mw->root) {
+        char *root = g_strdup(mw->root);
+        mainwin_set_root(mw, root);
+        g_free(root);
+    } else {
+        gtk_tree_store_clear(mw->folders);
+        add_account_rows(mw);
+    }
+}
+
 void
 mainwin_set_root(MainWin *mw, const char *dir)
 {
@@ -107,9 +144,12 @@ mainwin_set_root(MainWin *mw, const char *dir)
     GtkTreePath *p;
     char        *base;
 
-    g_free(mw->root);
-    mw->root = g_strdup(dir);
+    if (dir != mw->root) {
+        g_free(mw->root);
+        mw->root = g_strdup(dir);
+    }
     gtk_tree_store_clear(mw->folders);
+    add_account_rows(mw);
 
     base = g_path_get_basename(dir);
     gtk_tree_store_append(mw->folders, &it, NULL);
@@ -283,8 +323,44 @@ on_folder_changed(GtkTreeSelection *sel, MainWin *mw)
     if (!gtk_tree_selection_get_selected(sel, &model, &it))
         return;
     gtk_tree_model_get(model, &it, F_PATH, &path, -1);
-    load_folder(mw, path);
+    if (g_str_has_prefix(path, ACCOUNT_PREFIX)) {
+        GPtrArray *arr = accounts_get();
+        guint      i;
+        stop_loading(mw);
+        gtk_list_store_clear(mw->list);
+        msgview_clear(mw->mv);
+        g_free(mw->current_path);
+        mw->current_path = NULL;
+        for (i = 0; i < arr->len; i++) {
+            Account *a = arr->pdata[i];
+            if (g_strcmp0(a->id, path + strlen(ACCOUNT_PREFIX)) == 0)
+                set_status(mw, "%s — %s en %s. La conexión al servidor llega en la "
+                           "etapa 3; por ahora podés editar la cuenta en Editar → Cuentas.",
+                           a->email, account_proto_name(a->in_proto), a->in_server);
+        }
+    } else {
+        load_folder(mw, path);
+    }
     g_free(path);
+}
+
+static void
+accounts_changed_cb(gpointer data)
+{
+    mainwin_refresh_accounts(data);
+}
+
+static void
+on_accounts(GtkWidget *w, MainWin *mw)
+{
+    accounts_dialog_run(GTK_WINDOW(mw->window), accounts_changed_cb, mw);
+}
+
+static void
+on_new_account(GtkWidget *w, MainWin *mw)
+{
+    if (account_wizard_run(GTK_WINDOW(mw->window)))
+        mainwin_refresh_accounts(mw);
 }
 
 static void
@@ -466,6 +542,48 @@ out:
     g_free(path);
 }
 
+/* Primera vez sin cuentas: ofrecer el asistente (una sola vez) */
+void
+mainwin_first_run(MainWin *mw)
+{
+    GKeyFile  *kf = g_key_file_new();
+    char      *path = config_path(), *dir, *data;
+    GtkWidget *d;
+    gint       r;
+
+    if (accounts_get()->len > 0)
+        goto out;
+    g_key_file_load_from_file(kf, path, G_KEY_FILE_KEEP_COMMENTS, NULL);
+    if (g_key_file_get_boolean(kf, "general", "asistente_ofrecido", NULL))
+        goto out;
+
+    d = gtk_message_dialog_new(GTK_WINDOW(mw->window), GTK_DIALOG_MODAL,
+                               GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
+                               "¡Bienvenido a PelicanMail!");
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),
+        "Todavía no configuraste ninguna cuenta de correo. ¿Querés hacerlo "
+        "ahora? Siempre podés hacerlo después desde el botón Cuentas.");
+    gtk_dialog_add_buttons(GTK_DIALOG(d), "Ahora _no", GTK_RESPONSE_CANCEL,
+                           "_Configurar una cuenta", GTK_RESPONSE_ACCEPT, NULL);
+    gtk_dialog_set_default_response(GTK_DIALOG(d), GTK_RESPONSE_ACCEPT);
+    r = gtk_dialog_run(GTK_DIALOG(d));
+    gtk_widget_destroy(d);
+
+    g_key_file_set_boolean(kf, "general", "asistente_ofrecido", TRUE);
+    dir = g_path_get_dirname(path);
+    g_mkdir_with_parents(dir, 0700);
+    data = g_key_file_to_data(kf, NULL, NULL);
+    g_file_set_contents(path, data, -1, NULL);
+    g_free(data);
+    g_free(dir);
+
+    if (r == GTK_RESPONSE_ACCEPT)
+        on_new_account(NULL, mw);
+out:
+    g_key_file_free(kf);
+    g_free(path);
+}
+
 static GtkWidget *
 header_icon(const char *icon, const char *tip)
 {
@@ -512,6 +630,15 @@ build_menubar(MainWin *mw, GtkAccelGroup *accel)
     gtk_menu_shell_append(GTK_MENU_SHELL(bar), top);
 
     m = gtk_menu_new();
+    add_menu_item(m, GTK_STOCK_PREFERENCES, "_Cuentas…", accel, 0, 0,
+                  G_CALLBACK(on_accounts), mw);
+    add_menu_item(m, GTK_STOCK_ADD, "_Nueva cuenta…", accel, 0, 0,
+                  G_CALLBACK(on_new_account), mw);
+    top = gtk_menu_item_new_with_mnemonic("_Editar");
+    gtk_menu_item_set_submenu(GTK_MENU_ITEM(top), m);
+    gtk_menu_shell_append(GTK_MENU_SHELL(bar), top);
+
+    m = gtk_menu_new();
     add_menu_item(m, GTK_STOCK_REFRESH, "_Recargar carpeta", accel, GDK_KEY_F5,
                   0, G_CALLBACK(on_reload), mw);
     top = gtk_menu_item_new_with_mnemonic("_Ver");
@@ -549,6 +676,13 @@ build_toolbar(MainWin *mw)
     it = gtk_tool_button_new_from_stock(GTK_STOCK_REFRESH);
     gtk_tool_button_set_label(GTK_TOOL_BUTTON(it), "Recargar");
     g_signal_connect(it, "clicked", G_CALLBACK(on_reload), mw);
+    gtk_toolbar_insert(GTK_TOOLBAR(tb), it, -1);
+
+    gtk_toolbar_insert(GTK_TOOLBAR(tb), gtk_separator_tool_item_new(), -1);
+    it = gtk_tool_button_new_from_stock(GTK_STOCK_PREFERENCES);
+    gtk_tool_button_set_label(GTK_TOOL_BUTTON(it), "Cuentas");
+    gtk_widget_set_tooltip_text(GTK_WIDGET(it), "Agregar, editar o eliminar cuentas de correo");
+    g_signal_connect(it, "clicked", G_CALLBACK(on_accounts), mw);
     gtk_toolbar_insert(GTK_TOOLBAR(tb), it, -1);
     return tb;
 }

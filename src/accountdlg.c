@@ -1,0 +1,931 @@
+/* accountdlg.c - asistente de nueva cuenta y diálogo de cuentas
+ * PelicanMail - GPLv3 o posterior */
+#include <string.h>
+#include "accountdlg.h"
+
+/* ====================================================================
+ * Formulario de cuenta (compartido por el asistente y el editor)
+ * ==================================================================== */
+
+typedef struct {
+    /* identidad */
+    GtkWidget *name, *fullname, *email, *password, *remember;
+    /* entrada */
+    GtkWidget *proto, *in_server, *in_port, *in_sec, *in_user, *in_note;
+    /* salida */
+    GtkWidget *smtp_server, *smtp_port, *smtp_sec, *smtp_auth, *smtp_same;
+    GtkWidget *smtp_user, *smtp_password, *smtp_login_box;
+    /* firma */
+    GtkWidget *signature;
+    /* estado */
+    int        last_in_default, last_smtp_default;
+    char      *guessed_for;     /* dirección para la que ya se adivinó */
+    GtkWidget *provider_label;  /* aviso en el asistente */
+} AccountForm;
+
+static GtkWidget *
+form_table(int rows)
+{
+    GtkWidget *t = gtk_table_new(rows, 2, FALSE);
+    gtk_table_set_row_spacings(GTK_TABLE(t), 6);
+    gtk_table_set_col_spacings(GTK_TABLE(t), 10);
+    gtk_container_set_border_width(GTK_CONTAINER(t), 12);
+    return t;
+}
+
+static void
+form_row(GtkWidget *table, int row, const char *label, GtkWidget *w, const char *tip)
+{
+    GtkWidget *l = gtk_label_new_with_mnemonic(label);
+    gtk_misc_set_alignment(GTK_MISC(l), 1, 0.5);
+    gtk_label_set_mnemonic_widget(GTK_LABEL(l), w);
+    gtk_table_attach(GTK_TABLE(table), l, 0, 1, row, row + 1, GTK_FILL, GTK_FILL, 0, 0);
+    gtk_table_attach(GTK_TABLE(table), w, 1, 2, row, row + 1,
+                     GTK_EXPAND | GTK_FILL, GTK_FILL, 0, 0);
+    if (tip)
+        gtk_widget_set_tooltip_text(w, tip);
+}
+
+static GtkWidget *
+sec_combo(void)
+{
+    GtkWidget *c = gtk_combo_box_text_new();
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(c), "SSL/TLS");
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(c), "STARTTLS");
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(c), "Ninguna (inseguro)");
+    return c;
+}
+
+static GtkWidget *
+port_spin(void)
+{
+    GtkWidget *s = gtk_spin_button_new_with_range(1, 65535, 1);
+    gtk_spin_button_set_digits(GTK_SPIN_BUTTON(s), 0);
+    return s;
+}
+
+static const char *
+entry_text(GtkWidget *e)
+{
+    return gtk_entry_get_text(GTK_ENTRY(e));
+}
+
+/* Si el puerto era el de fábrica, se actualiza al cambiar protocolo o
+ * seguridad; si el usuario lo cambió a mano, se respeta. */
+static void
+update_in_port(GtkWidget *w, AccountForm *f)
+{
+    int cur = gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(f->in_port));
+    int def = account_default_port(FALSE,
+                  gtk_combo_box_get_active(GTK_COMBO_BOX(f->proto)),
+                  gtk_combo_box_get_active(GTK_COMBO_BOX(f->in_sec)));
+    if (cur == f->last_in_default || cur == 0)
+        gtk_spin_button_set_value(GTK_SPIN_BUTTON(f->in_port), def);
+    f->last_in_default = def;
+}
+
+static void
+update_smtp_port(GtkWidget *w, AccountForm *f)
+{
+    int cur = gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(f->smtp_port));
+    int def = account_default_port(TRUE, 0,
+                  gtk_combo_box_get_active(GTK_COMBO_BOX(f->smtp_sec)));
+    if (cur == f->last_smtp_default || cur == 0)
+        gtk_spin_button_set_value(GTK_SPIN_BUTTON(f->smtp_port), def);
+    f->last_smtp_default = def;
+}
+
+static void
+update_sensitivity(GtkWidget *w, AccountForm *f)
+{
+    gboolean auth = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(f->smtp_auth));
+    gboolean same = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(f->smtp_same));
+    gboolean rem = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(f->remember));
+
+    gtk_widget_set_sensitive(f->smtp_same, auth);
+    gtk_widget_set_sensitive(f->smtp_login_box, auth && !same);
+    gtk_widget_set_sensitive(f->smtp_password, auth && !same && rem);
+    gtk_widget_set_sensitive(f->password, rem);
+}
+
+static GtkWidget *
+password_entry(void)
+{
+    GtkWidget *e = gtk_entry_new();
+    gtk_entry_set_visibility(GTK_ENTRY(e), FALSE);
+    return e;
+}
+
+static GtkWidget *
+build_identity(AccountForm *f, gboolean with_password)
+{
+    GtkWidget *t = form_table(6);
+    int        r = 0;
+
+    f->fullname = gtk_entry_new();
+    form_row(t, r++, "Tu _nombre:", f->fullname,
+             "El nombre que ven los destinatarios, p. ej. «Ana Pérez»");
+    f->email = gtk_entry_new();
+    form_row(t, r++, "_Correo:", f->email, "Tu dirección, p. ej. ana@ejemplo.uy");
+    f->password = password_entry();
+    if (with_password)
+        form_row(t, r++, "_Contraseña:", f->password, NULL);
+    f->remember = gtk_check_button_new_with_mnemonic("_Recordar la contraseña");
+    gtk_widget_set_tooltip_text(f->remember,
+        "Se guarda en ~/.config/pelicanmail/passwords, un archivo que solo tu "
+        "usuario puede leer. Si no la recordás, se pedirá al conectar.");
+    if (with_password) {   /* en el editor va en la pestaña Recepción */
+        gtk_table_attach(GTK_TABLE(t), f->remember, 1, 2, r, r + 1, GTK_FILL, GTK_FILL, 0, 0);
+        r++;
+    }
+    f->name = gtk_entry_new();
+    form_row(t, r++, "Nombre de la c_uenta:", f->name,
+             "Cómo aparece la cuenta en PelicanMail, p. ej. «Personal» o «Facultad»");
+    g_signal_connect(f->remember, "toggled", G_CALLBACK(update_sensitivity), f);
+    return t;
+}
+
+static GtkWidget *
+build_incoming(AccountForm *f, gboolean with_password)
+{
+    GtkWidget *t = form_table(7), *hb;
+    int        r = 0;
+
+    f->proto = gtk_combo_box_text_new();
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(f->proto),
+                                   "IMAP (el correo queda en el servidor)");
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(f->proto),
+                                   "POP3 (se descarga a esta computadora)");
+    form_row(t, r++, "_Protocolo:", f->proto, NULL);
+    f->in_server = gtk_entry_new();
+    form_row(t, r++, "_Servidor:", f->in_server, NULL);
+    hb = gtk_hbox_new(FALSE, 10);
+    f->in_sec = sec_combo();
+    f->in_port = port_spin();
+    gtk_box_pack_start(GTK_BOX(hb), f->in_sec, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(hb), gtk_label_new("Puerto:"), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(hb), f->in_port, FALSE, FALSE, 0);
+    form_row(t, r++, "S_eguridad:", hb, NULL);
+    f->in_user = gtk_entry_new();
+    form_row(t, r++, "_Usuario:", f->in_user,
+             "Casi siempre es la dirección completa de correo");
+    if (with_password) {
+        /* en el editor la contraseña va acá; en el asistente, en la identidad */
+        form_row(t, r++, "_Contraseña:", f->password, NULL);
+        gtk_table_attach(GTK_TABLE(t), f->remember, 1, 2, r, r + 1,
+                         GTK_FILL, GTK_FILL, 0, 0);
+        r++;
+    }
+    f->in_note = gtk_label_new(NULL);
+    gtk_label_set_line_wrap(GTK_LABEL(f->in_note), TRUE);
+    gtk_misc_set_alignment(GTK_MISC(f->in_note), 0, 0);
+    gtk_widget_set_size_request(f->in_note, 380, -1);
+    gtk_table_attach(GTK_TABLE(t), f->in_note, 0, 2, r, r + 1,
+                     GTK_FILL, GTK_FILL, 0, 6);
+
+    g_signal_connect(f->proto, "changed", G_CALLBACK(update_in_port), f);
+    g_signal_connect(f->in_sec, "changed", G_CALLBACK(update_in_port), f);
+    return t;
+}
+
+static GtkWidget *
+build_outgoing(AccountForm *f)
+{
+    GtkWidget *t = form_table(6), *hb, *lt;
+    int        r = 0;
+
+    f->smtp_server = gtk_entry_new();
+    form_row(t, r++, "Servidor _SMTP:", f->smtp_server, NULL);
+    hb = gtk_hbox_new(FALSE, 10);
+    f->smtp_sec = sec_combo();
+    f->smtp_port = port_spin();
+    gtk_box_pack_start(GTK_BOX(hb), f->smtp_sec, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(hb), gtk_label_new("Puerto:"), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(hb), f->smtp_port, FALSE, FALSE, 0);
+    form_row(t, r++, "S_eguridad:", hb, NULL);
+    f->smtp_auth = gtk_check_button_new_with_mnemonic("El servidor requiere _autenticación");
+    gtk_table_attach(GTK_TABLE(t), f->smtp_auth, 1, 2, r, r + 1, GTK_FILL, GTK_FILL, 0, 0);
+    r++;
+    f->smtp_same = gtk_check_button_new_with_mnemonic(
+        "Usar el _mismo usuario y contraseña que para recibir");
+    gtk_table_attach(GTK_TABLE(t), f->smtp_same, 1, 2, r, r + 1, GTK_FILL, GTK_FILL, 0, 0);
+    r++;
+
+    lt = form_table(2);
+    gtk_container_set_border_width(GTK_CONTAINER(lt), 0);
+    f->smtp_user = gtk_entry_new();
+    form_row(lt, 0, "_Usuario:", f->smtp_user, NULL);
+    f->smtp_password = password_entry();
+    form_row(lt, 1, "C_ontraseña:", f->smtp_password, NULL);
+    f->smtp_login_box = lt;
+    gtk_table_attach(GTK_TABLE(t), lt, 0, 2, r, r + 1, GTK_FILL, GTK_FILL, 0, 0);
+
+    g_signal_connect(f->smtp_sec, "changed", G_CALLBACK(update_smtp_port), f);
+    g_signal_connect(f->smtp_auth, "toggled", G_CALLBACK(update_sensitivity), f);
+    g_signal_connect(f->smtp_same, "toggled", G_CALLBACK(update_sensitivity), f);
+    return t;
+}
+
+static GtkWidget *
+build_signature(AccountForm *f)
+{
+    GtkWidget *vb = gtk_vbox_new(FALSE, 6), *sw, *l;
+
+    gtk_container_set_border_width(GTK_CONTAINER(vb), 12);
+    l = gtk_label_new("Se agrega al final de cada mensaje, después de «-- ».");
+    gtk_misc_set_alignment(GTK_MISC(l), 0, 0.5);
+    gtk_box_pack_start(GTK_BOX(vb), l, FALSE, FALSE, 0);
+    f->signature = gtk_text_view_new();
+    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(f->signature), GTK_WRAP_WORD_CHAR);
+    sw = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw),
+                                   GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_shadow_type(GTK_SCROLLED_WINDOW(sw), GTK_SHADOW_IN);
+    gtk_container_add(GTK_CONTAINER(sw), f->signature);
+    gtk_widget_set_size_request(sw, -1, 120);
+    gtk_box_pack_start(GTK_BOX(vb), sw, TRUE, TRUE, 0);
+    return vb;
+}
+
+static void
+form_load_servers(AccountForm *f, const Account *a)
+{
+    gtk_combo_box_set_active(GTK_COMBO_BOX(f->proto), a->in_proto);
+    gtk_combo_box_set_active(GTK_COMBO_BOX(f->in_sec), a->in_security);
+    gtk_entry_set_text(GTK_ENTRY(f->in_server), a->in_server ? a->in_server : "");
+    f->last_in_default = account_default_port(FALSE, a->in_proto, a->in_security);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(f->in_port), a->in_port);
+    gtk_entry_set_text(GTK_ENTRY(f->in_user), a->in_user ? a->in_user : "");
+
+    gtk_entry_set_text(GTK_ENTRY(f->smtp_server), a->smtp_server ? a->smtp_server : "");
+    gtk_combo_box_set_active(GTK_COMBO_BOX(f->smtp_sec), a->smtp_security);
+    f->last_smtp_default = account_default_port(TRUE, 0, a->smtp_security);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(f->smtp_port), a->smtp_port);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(f->smtp_auth), a->smtp_auth);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(f->smtp_same), a->smtp_same_login);
+    gtk_entry_set_text(GTK_ENTRY(f->smtp_user), a->smtp_user ? a->smtp_user : "");
+    gtk_entry_set_text(GTK_ENTRY(f->smtp_password), a->smtp_password ? a->smtp_password : "");
+
+    {
+        const char *note = account_provider_note(a->email);
+        gtk_label_set_text(GTK_LABEL(f->in_note), note ? note : "");
+    }
+    update_sensitivity(NULL, f);
+}
+
+static void
+form_load(AccountForm *f, const Account *a)
+{
+    gtk_entry_set_text(GTK_ENTRY(f->name), a->name ? a->name : "");
+    gtk_entry_set_text(GTK_ENTRY(f->fullname), a->fullname ? a->fullname : "");
+    gtk_entry_set_text(GTK_ENTRY(f->email), a->email ? a->email : "");
+    gtk_entry_set_text(GTK_ENTRY(f->password), a->in_password ? a->in_password : "");
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(f->remember), a->remember_password);
+    form_load_servers(f, a);
+    if (f->signature) {
+        GtkTextBuffer *b = gtk_text_view_get_buffer(GTK_TEXT_VIEW(f->signature));
+        gtk_text_buffer_set_text(b, a->signature ? a->signature : "", -1);
+    }
+}
+
+static char *
+strip_dup(const char *s)
+{
+    return g_strstrip(g_strdup(s ? s : ""));
+}
+
+static void
+form_store(AccountForm *f, Account *a)
+{
+#define SET(field, w) do { g_free(a->field); a->field = strip_dup(entry_text(w)); } while (0)
+    SET(name, f->name);
+    SET(fullname, f->fullname);
+    SET(email, f->email);
+    SET(in_server, f->in_server);
+    SET(in_user, f->in_user);
+    SET(smtp_server, f->smtp_server);
+    SET(smtp_user, f->smtp_user);
+#undef SET
+    if (!*a->name) {   /* sin nombre: el dominio, p. ej. «gmail.com» */
+        const char *at = strrchr(a->email, '@');
+        g_free(a->name);
+        a->name = g_strdup(at ? at + 1 : a->email);
+    }
+    a->remember_password = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(f->remember));
+    g_free(a->in_password);
+    a->in_password = g_strdup(entry_text(f->password));
+    g_free(a->smtp_password);
+    a->smtp_password = g_strdup(entry_text(f->smtp_password));
+
+    a->in_proto = gtk_combo_box_get_active(GTK_COMBO_BOX(f->proto));
+    a->in_security = gtk_combo_box_get_active(GTK_COMBO_BOX(f->in_sec));
+    a->in_port = gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(f->in_port));
+    a->smtp_security = gtk_combo_box_get_active(GTK_COMBO_BOX(f->smtp_sec));
+    a->smtp_port = gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(f->smtp_port));
+    a->smtp_auth = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(f->smtp_auth));
+    a->smtp_same_login = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(f->smtp_same));
+
+    if (f->signature) {
+        GtkTextBuffer *b = gtk_text_view_get_buffer(GTK_TEXT_VIEW(f->signature));
+        GtkTextIter    s, e;
+        gtk_text_buffer_get_bounds(b, &s, &e);
+        g_free(a->signature);
+        a->signature = gtk_text_buffer_get_text(b, &s, &e, FALSE);
+    }
+}
+
+static gboolean
+email_looks_valid(const char *e)
+{
+    const char *at = strchr(e, '@');
+    return at && at != e && strchr(at + 1, '.') && !strchr(at + 1, '@') &&
+           !strchr(e, ' ') && at[strlen(at) - 1] != '.';
+}
+
+/* Mensaje de error, o NULL si está todo bien */
+static const char *
+form_validate(AccountForm *f)
+{
+    if (!email_looks_valid(entry_text(f->email)))
+        return "La dirección de correo no parece válida.";
+    if (!*entry_text(f->in_server))
+        return "Falta el servidor de entrada.";
+    if (!*entry_text(f->in_user))
+        return "Falta el usuario del servidor de entrada.";
+    if (!*entry_text(f->smtp_server))
+        return "Falta el servidor de salida (SMTP).";
+    return NULL;
+}
+
+static void
+error_dialog(GtkWindow *parent, const char *msg, const char *detail)
+{
+    GtkWidget *d = gtk_message_dialog_new(parent, GTK_DIALOG_MODAL,
+                                          GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE,
+                                          "%s", msg);
+    if (detail)
+        gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d), "%s", detail);
+    gtk_dialog_run(GTK_DIALOG(d));
+    gtk_widget_destroy(d);
+}
+
+static gboolean
+confirm_insecure(GtkWindow *parent, Account *a)
+{
+    GtkWidget *d;
+    gint       r;
+
+    if (a->in_security != SEC_NONE && a->smtp_security != SEC_NONE)
+        return TRUE;
+    d = gtk_message_dialog_new(parent, GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING,
+                               GTK_BUTTONS_NONE,
+                               "Esta cuenta se conecta sin cifrar.");
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),
+        "Tu usuario, tu contraseña y tus correos viajarían a la vista de "
+        "cualquiera en la red. Usá SSL/TLS o STARTTLS salvo que sepas lo que "
+        "hacés (por ejemplo, un servidor local).");
+    gtk_dialog_add_buttons(GTK_DIALOG(d), "_Revisar", GTK_RESPONSE_CANCEL,
+                           "Guardar _igual", GTK_RESPONSE_ACCEPT, NULL);
+    gtk_dialog_set_default_response(GTK_DIALOG(d), GTK_RESPONSE_CANCEL);
+    r = gtk_dialog_run(GTK_DIALOG(d));
+    gtk_widget_destroy(d);
+    return r == GTK_RESPONSE_ACCEPT;
+}
+
+/* ====================================================================
+ * Asistente
+ * ==================================================================== */
+
+enum { PAGE_INTRO, PAGE_IDENTITY, PAGE_INCOMING, PAGE_OUTGOING, PAGE_SUMMARY };
+
+typedef struct {
+    AccountForm  f;
+    GtkWidget   *assistant;
+    GtkWidget   *pages[5];
+    GtkWidget   *summary;
+    Account     *acc;
+    gboolean     applied;
+} Wizard;
+
+static void
+identity_changed(GtkWidget *w, Wizard *wz)
+{
+    gboolean ok = email_looks_valid(entry_text(wz->f.email)) &&
+                  *entry_text(wz->f.fullname);
+    gtk_assistant_set_page_complete(GTK_ASSISTANT(wz->assistant),
+                                    wz->pages[PAGE_IDENTITY], ok);
+}
+
+static void
+servers_changed(GtkWidget *w, Wizard *wz)
+{
+    gtk_assistant_set_page_complete(GTK_ASSISTANT(wz->assistant),
+        wz->pages[PAGE_INCOMING],
+        *entry_text(wz->f.in_server) && *entry_text(wz->f.in_user));
+    gtk_assistant_set_page_complete(GTK_ASSISTANT(wz->assistant),
+        wz->pages[PAGE_OUTGOING], *entry_text(wz->f.smtp_server) != '\0');
+}
+
+static const char *
+sec_name(AccountSecurity s)
+{
+    return s == SEC_SSL ? "SSL/TLS" : s == SEC_STARTTLS ? "STARTTLS" : "sin cifrar";
+}
+
+static void
+on_prepare(GtkAssistant *as, GtkWidget *page, Wizard *wz)
+{
+    if (page == wz->pages[PAGE_INCOMING]) {
+        const char *email = entry_text(wz->f.email);
+        /* adivinar servidores solo si la dirección cambió */
+        if (g_strcmp0(email, wz->f.guessed_for) != 0) {
+            const char *prov;
+            char       *m;
+            Account    *tmp = account_new();
+
+            tmp->email = g_strstrip(g_strdup(email));
+            prov = account_guess_servers(tmp);
+            form_load_servers(&wz->f, tmp);
+            if (prov)
+                m = g_markup_printf_escaped(
+                    "<b>Reconocí tu proveedor: %s.</b> Completé los datos; "
+                    "normalmente no hay que tocar nada.", prov);
+            else
+                m = g_markup_printf_escaped(
+                    "No conozco tu proveedor, así que <b>adiviné</b> los datos "
+                    "más comunes. Revisalos con la información de tu servicio "
+                    "de correo.");
+            gtk_label_set_markup(GTK_LABEL(wz->f.provider_label), m);
+            g_free(m);
+            account_free(tmp);
+            g_free(wz->f.guessed_for);
+            wz->f.guessed_for = g_strdup(email);
+        }
+        servers_changed(NULL, wz);
+    } else if (page == wz->pages[PAGE_SUMMARY]) {
+        Account *a = account_new();
+        char    *m, *smtp_login;
+
+        form_store(&wz->f, a);
+        smtp_login = !a->smtp_auth ? g_strdup("sin autenticación")
+                   : a->smtp_same_login ? g_strdup("mismo usuario que para recibir")
+                   : g_strdup_printf("usuario %s", a->smtp_user);
+        m = g_markup_printf_escaped(
+            "<b>%s</b> &lt;%s&gt;\n\n"
+            "<b>Recibir:</b> %s en %s:%d (%s)\n"
+            "          usuario %s\n"
+            "<b>Enviar:</b> SMTP en %s:%d (%s)\n"
+            "          %s\n\n"
+            "<b>Contraseña:</b> %s\n\n"
+            "Tocá <b>Aplicar</b> para guardar la cuenta. Podés cambiar todo "
+            "después en <i>Editar → Cuentas</i>.",
+            a->fullname, a->email,
+            account_proto_name(a->in_proto), a->in_server, a->in_port,
+            sec_name(a->in_security), a->in_user,
+            a->smtp_server, a->smtp_port, sec_name(a->smtp_security), smtp_login,
+            !a->remember_password ? "no se guarda; se pedirá al conectar"
+            : (a->in_password && *a->in_password)
+              ? "se guarda en ~/.config/pelicanmail/passwords (solo vos podés leerlo)"
+              : "no la escribiste; se pedirá al conectar");
+        gtk_label_set_markup(GTK_LABEL(wz->summary), m);
+        g_free(m);
+        g_free(smtp_login);
+        account_free(a);
+    }
+}
+
+static void
+on_apply(GtkAssistant *as, Wizard *wz)
+{
+    GError *err = NULL;
+
+    wz->acc = account_new();
+    form_store(&wz->f, wz->acc);
+    if (!confirm_insecure(GTK_WINDOW(as), wz->acc)) {
+        account_free(wz->acc);
+        wz->acc = NULL;
+        return;
+    }
+    accounts_add(wz->acc);
+    if (!accounts_save(&err)) {
+        error_dialog(GTK_WINDOW(as), "No se pudo guardar la cuenta", err->message);
+        g_clear_error(&err);
+    }
+    wz->applied = TRUE;
+}
+
+static void
+on_close(GtkWidget *w, gpointer data)
+{
+    gtk_main_quit();
+}
+
+static gboolean
+on_delete_event(GtkWidget *w, GdkEvent *ev, gpointer data)
+{
+    gtk_main_quit();
+    return TRUE;   /* la ventana se destruye después de gtk_main() */
+}
+
+static GtkWidget *
+page_with_intro(const char *text, GtkWidget *content, GtkWidget **label_out)
+{
+    GtkWidget *vb = gtk_vbox_new(FALSE, 6), *l = gtk_label_new(NULL);
+
+    gtk_container_set_border_width(GTK_CONTAINER(vb), 6);
+    gtk_label_set_markup(GTK_LABEL(l), text);
+    gtk_label_set_line_wrap(GTK_LABEL(l), TRUE);
+    gtk_misc_set_alignment(GTK_MISC(l), 0, 0);
+    gtk_widget_set_size_request(l, 460, -1);
+    gtk_box_pack_start(GTK_BOX(vb), l, FALSE, FALSE, 6);
+    gtk_box_pack_start(GTK_BOX(vb), content, FALSE, FALSE, 0);
+    if (label_out)
+        *label_out = l;
+    return vb;
+}
+
+Account *
+account_wizard_run(GtkWindow *parent)
+{
+    Wizard       wz;
+    GtkAssistant *as;
+    GtkWidget    *p, *logo = NULL;
+    GtkIconTheme *it = gtk_icon_theme_get_default();
+    GdkPixbuf    *pix = gtk_icon_theme_load_icon(it, "pelicanmail", 48, 0, NULL);
+    Account      *defaults = account_new();
+
+    memset(&wz, 0, sizeof wz);
+    wz.assistant = gtk_assistant_new();
+    as = GTK_ASSISTANT(wz.assistant);
+    gtk_window_set_title(GTK_WINDOW(as), "Nueva cuenta de correo");
+    gtk_window_set_transient_for(GTK_WINDOW(as), parent);
+    gtk_window_set_modal(GTK_WINDOW(as), TRUE);
+    gtk_window_set_position(GTK_WINDOW(as), GTK_WIN_POS_CENTER_ON_PARENT);
+    gtk_window_set_default_size(GTK_WINDOW(as), 560, 440);
+    (void) logo;
+
+    /* 0. bienvenida */
+    p = page_with_intro(
+        "<big><b>Configuremos tu correo</b></big>\n\n"
+        "En tres pasos: tus datos, el servidor para recibir y el servidor "
+        "para enviar. Para los proveedores más conocidos PelicanMail completa "
+        "los servidores solo.\n\n"
+        "Vas a necesitar tu dirección y tu contraseña (o la «contraseña de "
+        "aplicación», si tu proveedor la pide).", gtk_vbox_new(FALSE, 0), NULL);
+    wz.pages[PAGE_INTRO] = p;
+    gtk_assistant_append_page(as, p);
+    gtk_assistant_set_page_type(as, p, GTK_ASSISTANT_PAGE_INTRO);
+    gtk_assistant_set_page_title(as, p, "Bienvenida");
+    gtk_assistant_set_page_complete(as, p, TRUE);
+
+    /* 1. identidad */
+    p = page_with_intro("Estos datos aparecen en los correos que mandes.",
+                        build_identity(&wz.f, TRUE), NULL);
+    wz.pages[PAGE_IDENTITY] = p;
+    gtk_assistant_append_page(as, p);
+    gtk_assistant_set_page_title(as, p, "Tus datos");
+
+    /* 2. entrada */
+    p = page_with_intro("", build_incoming(&wz.f, FALSE), &wz.f.provider_label);
+    wz.pages[PAGE_INCOMING] = p;
+    gtk_assistant_append_page(as, p);
+    gtk_assistant_set_page_title(as, p, "Recibir correo");
+
+    /* 3. salida */
+    p = page_with_intro("El servidor SMTP es el que envía tus correos.",
+                        build_outgoing(&wz.f), NULL);
+    wz.pages[PAGE_OUTGOING] = p;
+    gtk_assistant_append_page(as, p);
+    gtk_assistant_set_page_title(as, p, "Enviar correo");
+
+    /* 4. resumen */
+    wz.summary = gtk_label_new(NULL);
+    gtk_label_set_line_wrap(GTK_LABEL(wz.summary), TRUE);
+    gtk_misc_set_alignment(GTK_MISC(wz.summary), 0, 0);
+    gtk_widget_set_size_request(wz.summary, 460, -1);
+    p = gtk_vbox_new(FALSE, 0);
+    gtk_container_set_border_width(GTK_CONTAINER(p), 12);
+    gtk_box_pack_start(GTK_BOX(p), wz.summary, FALSE, FALSE, 0);
+    wz.pages[PAGE_SUMMARY] = p;
+    gtk_assistant_append_page(as, p);
+    gtk_assistant_set_page_type(as, p, GTK_ASSISTANT_PAGE_CONFIRM);
+    gtk_assistant_set_page_title(as, p, "Listo");
+    gtk_assistant_set_page_complete(as, p, TRUE);
+
+    if (pix) {
+        int i;
+        for (i = 0; i < 5; i++)
+            gtk_assistant_set_page_header_image(as, wz.pages[i], pix);
+        g_object_unref(pix);
+    }
+
+    form_load(&wz.f, defaults);
+    account_free(defaults);
+    {
+        const char *real = g_get_real_name();
+        /* el nombre real del sistema, si lo hay (no «root» ni «Unknown») */
+        if (real && *real && g_strcmp0(real, "Unknown") != 0 &&
+            g_strcmp0(real, g_get_user_name()) != 0)
+            gtk_entry_set_text(GTK_ENTRY(wz.f.fullname), real);
+    }
+    g_signal_connect(wz.f.email, "changed", G_CALLBACK(identity_changed), &wz);
+    g_signal_connect(wz.f.fullname, "changed", G_CALLBACK(identity_changed), &wz);
+    g_signal_connect(wz.f.in_server, "changed", G_CALLBACK(servers_changed), &wz);
+    g_signal_connect(wz.f.in_user, "changed", G_CALLBACK(servers_changed), &wz);
+    g_signal_connect(wz.f.smtp_server, "changed", G_CALLBACK(servers_changed), &wz);
+    g_signal_connect(as, "prepare", G_CALLBACK(on_prepare), &wz);
+    g_signal_connect(as, "apply", G_CALLBACK(on_apply), &wz);
+    g_signal_connect(as, "cancel", G_CALLBACK(on_close), NULL);
+    g_signal_connect(as, "close", G_CALLBACK(on_close), NULL);
+    g_signal_connect(as, "delete-event", G_CALLBACK(on_delete_event), NULL);
+
+    gtk_widget_show_all(wz.assistant);
+    gtk_main();
+    gtk_widget_destroy(wz.assistant);
+    g_free(wz.f.guessed_for);
+    return wz.applied ? wz.acc : NULL;
+}
+
+/* ====================================================================
+ * Editor de una cuenta
+ * ==================================================================== */
+
+gboolean
+account_edit_run(GtkWindow *parent, Account *a)
+{
+    AccountForm f;
+    GtkWidget  *dlg, *nb, *area;
+    gboolean    saved = FALSE;
+    char       *title;
+
+    memset(&f, 0, sizeof f);
+    title = g_strdup_printf("Cuenta: %s", a->name ? a->name : a->email);
+    dlg = gtk_dialog_new_with_buttons(title, parent, GTK_DIALOG_MODAL,
+                                      GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
+                                      GTK_STOCK_SAVE, GTK_RESPONSE_ACCEPT, NULL);
+    g_free(title);
+    gtk_dialog_set_default_response(GTK_DIALOG(dlg), GTK_RESPONSE_ACCEPT);
+    area = gtk_dialog_get_content_area(GTK_DIALOG(dlg));
+    nb = gtk_notebook_new();
+    gtk_container_set_border_width(GTK_CONTAINER(nb), 6);
+    gtk_box_pack_start(GTK_BOX(area), nb, TRUE, TRUE, 0);
+
+    /* la contraseña de entrada va en la pestaña Recepción */
+    gtk_notebook_append_page(GTK_NOTEBOOK(nb), build_identity(&f, FALSE),
+                             gtk_label_new_with_mnemonic("_General"));
+    gtk_notebook_append_page(GTK_NOTEBOOK(nb), build_incoming(&f, TRUE),
+                             gtk_label_new_with_mnemonic("_Recepción"));
+    gtk_notebook_append_page(GTK_NOTEBOOK(nb), build_outgoing(&f),
+                             gtk_label_new_with_mnemonic("_Envío"));
+    gtk_notebook_append_page(GTK_NOTEBOOK(nb), build_signature(&f),
+                             gtk_label_new_with_mnemonic("_Firma"));
+
+    form_load(&f, a);
+    gtk_widget_show_all(dlg);
+    update_sensitivity(NULL, &f);
+
+    while (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_ACCEPT) {
+        const char *problem = form_validate(&f);
+        Account    *tmp;
+        GError     *err = NULL;
+
+        if (problem) {
+            error_dialog(GTK_WINDOW(dlg), problem, NULL);
+            continue;
+        }
+        tmp = account_copy(a);
+        form_store(&f, tmp);
+        if (!confirm_insecure(GTK_WINDOW(dlg), tmp)) {
+            account_free(tmp);
+            continue;
+        }
+        form_store(&f, a);
+        account_free(tmp);
+        if (!accounts_save(&err)) {
+            error_dialog(GTK_WINDOW(dlg), "No se pudo guardar la cuenta", err->message);
+            g_clear_error(&err);
+        }
+        saved = TRUE;
+        break;
+    }
+    gtk_widget_destroy(dlg);
+    return saved;
+}
+
+/* ====================================================================
+ * Lista de cuentas
+ * ==================================================================== */
+
+enum { C_DEFAULT, C_NAME, C_EMAIL, C_TYPE, C_PTR, C_N };
+
+typedef struct {
+    GtkWidget           *dlg, *view, *edit_btn, *del_btn, *def_btn;
+    GtkListStore        *store;
+    AccountsChangedFunc  cb;
+    gpointer             cb_data;
+} AccountsDlg;
+
+static void
+refill(AccountsDlg *d, Account *select)
+{
+    GPtrArray  *arr = accounts_get();
+    GtkTreeIter it;
+    guint       i;
+
+    gtk_list_store_clear(d->store);
+    for (i = 0; i < arr->len; i++) {
+        Account *a = arr->pdata[i];
+        char    *type = g_strdup_printf("%s · %s", account_proto_name(a->in_proto),
+                                        a->in_server);
+        gtk_list_store_append(d->store, &it);
+        gtk_list_store_set(d->store, &it,
+                           C_DEFAULT, a->is_default ? "emblem-default" : NULL,
+                           C_NAME, a->name, C_EMAIL, a->email, C_TYPE, type,
+                           C_PTR, a, -1);
+        if (a == select)
+            gtk_tree_selection_select_iter(
+                gtk_tree_view_get_selection(GTK_TREE_VIEW(d->view)), &it);
+        g_free(type);
+    }
+    if (d->cb)
+        d->cb(d->cb_data);
+}
+
+static Account *
+selected(AccountsDlg *d)
+{
+    GtkTreeModel *m;
+    GtkTreeIter   it;
+    Account      *a = NULL;
+
+    if (gtk_tree_selection_get_selected(
+            gtk_tree_view_get_selection(GTK_TREE_VIEW(d->view)), &m, &it))
+        gtk_tree_model_get(m, &it, C_PTR, &a, -1);
+    return a;
+}
+
+static void
+update_buttons(GtkTreeSelection *s, AccountsDlg *d)
+{
+    Account *a = selected(d);
+    gtk_widget_set_sensitive(d->edit_btn, a != NULL);
+    gtk_widget_set_sensitive(d->del_btn, a != NULL);
+    gtk_widget_set_sensitive(d->def_btn, a && !a->is_default);
+}
+
+static void
+on_add(GtkButton *b, AccountsDlg *d)
+{
+    Account *a = account_wizard_run(GTK_WINDOW(d->dlg));
+    if (a)
+        refill(d, a);
+}
+
+static void
+on_edit(GtkButton *b, AccountsDlg *d)
+{
+    Account *a = selected(d);
+    if (a && account_edit_run(GTK_WINDOW(d->dlg), a))
+        refill(d, a);
+}
+
+static void
+on_row_activated(GtkTreeView *tv, GtkTreePath *p, GtkTreeViewColumn *c, AccountsDlg *d)
+{
+    on_edit(NULL, d);
+}
+
+static void
+on_delete(GtkButton *b, AccountsDlg *d)
+{
+    Account   *a = selected(d);
+    GtkWidget *q;
+    GError    *err = NULL;
+    gint       r;
+
+    if (!a)
+        return;
+    q = gtk_message_dialog_new(GTK_WINDOW(d->dlg), GTK_DIALOG_MODAL,
+                               GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
+                               "¿Eliminar la cuenta «%s»?", a->name);
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(q),
+        "Se borra la configuración y la contraseña guardada. Los correos del "
+        "servidor no se tocan.");
+    gtk_dialog_add_buttons(GTK_DIALOG(q), GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
+                           GTK_STOCK_DELETE, GTK_RESPONSE_ACCEPT, NULL);
+    gtk_dialog_set_default_response(GTK_DIALOG(q), GTK_RESPONSE_CANCEL);
+    r = gtk_dialog_run(GTK_DIALOG(q));
+    gtk_widget_destroy(q);
+    if (r != GTK_RESPONSE_ACCEPT)
+        return;
+    accounts_remove(a);
+    if (!accounts_save(&err)) {
+        error_dialog(GTK_WINDOW(d->dlg), "No se pudo guardar", err->message);
+        g_clear_error(&err);
+    }
+    refill(d, NULL);
+}
+
+static void
+on_default(GtkButton *b, AccountsDlg *d)
+{
+    Account *a = selected(d);
+    GError  *err = NULL;
+
+    if (!a)
+        return;
+    accounts_set_default(a);
+    if (!accounts_save(&err)) {
+        error_dialog(GTK_WINDOW(d->dlg), "No se pudo guardar", err->message);
+        g_clear_error(&err);
+    }
+    refill(d, a);
+}
+
+static GtkWidget *
+side_button(const char *stock, const char *label, GCallback cb, AccountsDlg *d)
+{
+    GtkWidget *b = gtk_button_new_with_mnemonic(label);
+    gtk_button_set_image(GTK_BUTTON(b), gtk_image_new_from_stock(stock, GTK_ICON_SIZE_BUTTON));
+    gtk_button_set_alignment(GTK_BUTTON(b), 0, 0.5);
+    g_signal_connect(b, "clicked", cb, d);
+    return b;
+}
+
+void
+accounts_dialog_run(GtkWindow *parent, AccountsChangedFunc cb, gpointer data)
+{
+    AccountsDlg        d;
+    GtkWidget         *area, *hb, *sw, *vb;
+    GtkCellRenderer   *r;
+    GtkTreeViewColumn *col;
+
+    memset(&d, 0, sizeof d);
+    d.cb = cb;
+    d.cb_data = data;
+    d.dlg = gtk_dialog_new_with_buttons("Cuentas", parent, GTK_DIALOG_MODAL,
+                                        GTK_STOCK_CLOSE, GTK_RESPONSE_CLOSE, NULL);
+    gtk_window_set_default_size(GTK_WINDOW(d.dlg), 640, 320);
+    area = gtk_dialog_get_content_area(GTK_DIALOG(d.dlg));
+
+    hb = gtk_hbox_new(FALSE, 8);
+    gtk_container_set_border_width(GTK_CONTAINER(hb), 8);
+    gtk_box_pack_start(GTK_BOX(area), hb, TRUE, TRUE, 0);
+
+    d.store = gtk_list_store_new(C_N, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING,
+                                 G_TYPE_STRING, G_TYPE_POINTER);
+    d.view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(d.store));
+    g_object_unref(d.store);
+    gtk_tree_view_set_rules_hint(GTK_TREE_VIEW(d.view), TRUE);
+
+    r = gtk_cell_renderer_pixbuf_new();
+    col = gtk_tree_view_column_new_with_attributes("", r, "icon-name", C_DEFAULT, NULL);
+    gtk_tree_view_append_column(GTK_TREE_VIEW(d.view), col);
+    r = gtk_cell_renderer_text_new();
+    col = gtk_tree_view_column_new_with_attributes("Cuenta", r, "text", C_NAME, NULL);
+    gtk_tree_view_column_set_resizable(col, TRUE);
+    gtk_tree_view_append_column(GTK_TREE_VIEW(d.view), col);
+    r = gtk_cell_renderer_text_new();
+    col = gtk_tree_view_column_new_with_attributes("Correo", r, "text", C_EMAIL, NULL);
+    gtk_tree_view_column_set_resizable(col, TRUE);
+    gtk_tree_view_append_column(GTK_TREE_VIEW(d.view), col);
+    r = gtk_cell_renderer_text_new();
+    g_object_set(r, "ellipsize", PANGO_ELLIPSIZE_END, NULL);
+    col = gtk_tree_view_column_new_with_attributes("Servidor", r, "text", C_TYPE, NULL);
+    gtk_tree_view_column_set_expand(col, TRUE);
+    gtk_tree_view_append_column(GTK_TREE_VIEW(d.view), col);
+
+    sw = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw),
+                                   GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_shadow_type(GTK_SCROLLED_WINDOW(sw), GTK_SHADOW_IN);
+    gtk_container_add(GTK_CONTAINER(sw), d.view);
+    gtk_box_pack_start(GTK_BOX(hb), sw, TRUE, TRUE, 0);
+
+    vb = gtk_vbox_new(FALSE, 6);
+    gtk_box_pack_start(GTK_BOX(vb),
+        side_button(GTK_STOCK_ADD, "_Agregar…", G_CALLBACK(on_add), &d), FALSE, FALSE, 0);
+    d.edit_btn = side_button(GTK_STOCK_EDIT, "_Editar…", G_CALLBACK(on_edit), &d);
+    gtk_box_pack_start(GTK_BOX(vb), d.edit_btn, FALSE, FALSE, 0);
+    d.del_btn = side_button(GTK_STOCK_DELETE, "E_liminar", G_CALLBACK(on_delete), &d);
+    gtk_box_pack_start(GTK_BOX(vb), d.del_btn, FALSE, FALSE, 0);
+    d.def_btn = side_button(GTK_STOCK_APPLY, "_Predeterminada", G_CALLBACK(on_default), &d);
+    gtk_widget_set_tooltip_text(d.def_btn, "La cuenta que se usa para enviar si no elegís otra");
+    gtk_box_pack_start(GTK_BOX(vb), d.def_btn, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(hb), vb, FALSE, FALSE, 0);
+
+    g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(d.view)), "changed",
+                     G_CALLBACK(update_buttons), &d);
+    g_signal_connect(d.view, "row-activated", G_CALLBACK(on_row_activated), &d);
+
+    {
+        AccountsChangedFunc saved = d.cb;
+        d.cb = NULL;                 /* no avisar en el llenado inicial */
+        refill(&d, accounts_default());
+        d.cb = saved;
+    }
+    update_buttons(NULL, &d);
+    gtk_widget_show_all(d.dlg);
+    gtk_dialog_run(GTK_DIALOG(d.dlg));
+    gtk_widget_destroy(d.dlg);
+}
