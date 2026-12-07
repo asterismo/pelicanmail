@@ -13,6 +13,10 @@
 #include "mainwin.h"
 #include "attach.h"
 
+#ifndef DATADIR
+#define DATADIR "/usr/local/share"
+#endif
+
 static void
 usage(const char *prog)
 {
@@ -33,6 +37,11 @@ main(int argc, char **argv)
     g_mime_init();
     g_set_application_name("PelicanMail");
     attach_cleanup_stale();
+
+    /* Ícono: el instalado, o el de ./data/icons si se ejecuta sin instalar */
+    gtk_icon_theme_append_search_path(gtk_icon_theme_get_default(), DATADIR "/icons");
+    gtk_icon_theme_append_search_path(gtk_icon_theme_get_default(), "data/icons");
+    gtk_window_set_default_icon_name("pelicanmail");
 
     if (argc > 1 && (g_str_equal(argv[1], "-h") || g_str_equal(argv[1], "--help"))) {
         usage(argv[0]);

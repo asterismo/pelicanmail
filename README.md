@@ -1,3 +1,5 @@
+<p align="center"><img src="data/icons/hicolor/128x128/apps/pelicanmail.png" alt="PelicanMail" width="128"></p>
+
 # PelicanMail
 
 *El pelícano lleva tu correo en el buche.*
@@ -67,6 +69,8 @@ pelicanmail msg1.eml ...    # mensajes sueltos
 ```
 
 Instalar: `make install` (prefijo `/usr/local`; se cambia con `PREFIX=/usr`).
+Instala también el lanzador `.desktop` y el ícono en todos los tamaños.
+Para desinstalar: `make uninstall`.
 
 ### Emojis
 
@@ -88,6 +92,7 @@ La red irá siempre en hilos aparte para no bloquear la interfaz.
 ## Estructura
 
 ```
+data/           ícono (SVG y PNG de 16 a 256 px) y lanzador .desktop
 src/main.c      arranque, argumentos
 src/mainwin.c   ventana principal, árbol de carpetas, lista de mensajes
 src/msgview.c   vista del mensaje, barra de cifrado, barra de adjuntos

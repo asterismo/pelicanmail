@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=PelicanMail
+GenericName=Mail Client
+GenericName[es]=Cliente de correo
+Comment=Lightweight GTK2 email client
+Comment[es]=Cliente de correo liviano en GTK2
+Exec=pelicanmail %F
+Icon=pelicanmail
+Terminal=false
+Categories=Network;Email;GTK;
+MimeType=message/rfc822;
+Keywords=mail;email;correo;imap;pop3;pgp;

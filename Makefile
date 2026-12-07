@@ -5,8 +5,10 @@ PREFIX  ?= /usr/local
 CC      ?= gcc
 PKGS     = gtk+-2.0 gmime-3.0 gio-2.0
 CFLAGS  ?= -O2 -g
+DATADIR ?= $(PREFIX)/share
 CFLAGS  += -std=gnu99 -Wall -Wextra -Wno-unused-parameter \
-           -Wno-deprecated-declarations $(shell pkg-config --cflags $(PKGS))
+           -Wno-deprecated-declarations $(shell pkg-config --cflags $(PKGS)) \
+           -DDATADIR=\"$(DATADIR)\"
 LDLIBS  += $(shell pkg-config --libs $(PKGS))
 
 SRC = src/main.c src/mainwin.c src/msgview.c src/message.c src/attach.c
@@ -21,10 +23,29 @@ $(BIN): $(OBJ)
 src/%.o: src/%.c src/*.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
+ICON_SIZES = 16 22 24 32 48 64 128 256
+
 install: $(BIN)
 	install -Dm755 $(BIN) $(DESTDIR)$(PREFIX)/bin/$(BIN)
+	install -Dm644 data/pelicanmail.desktop \
+		$(DESTDIR)$(DATADIR)/applications/pelicanmail.desktop
+	for s in $(ICON_SIZES); do \
+		install -Dm644 data/icons/hicolor/$${s}x$${s}/apps/pelicanmail.png \
+			$(DESTDIR)$(DATADIR)/icons/hicolor/$${s}x$${s}/apps/pelicanmail.png; \
+	done
+	install -Dm644 data/icons/hicolor/scalable/apps/pelicanmail.svg \
+		$(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/pelicanmail.svg
+	if [ -z "$(DESTDIR)" ]; then gtk-update-icon-cache -q -t $(DATADIR)/icons/hicolor 2>/dev/null || true; fi
+
+uninstall:
+	rm -f $(DESTDIR)$(PREFIX)/bin/$(BIN) \
+		$(DESTDIR)$(DATADIR)/applications/pelicanmail.desktop \
+		$(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/pelicanmail.svg
+	for s in $(ICON_SIZES); do \
+		rm -f $(DESTDIR)$(DATADIR)/icons/hicolor/$${s}x$${s}/apps/pelicanmail.png; \
+	done
 
 clean:
 	rm -f $(OBJ) $(BIN)
 
-.PHONY: all install clean
+.PHONY: all install uninstall clean

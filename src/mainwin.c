@@ -378,7 +378,7 @@ on_about(GtkWidget *w, MainWin *mw)
         "comments", "Cliente de correo liviano en GTK2",
         "license", "GNU GPL versión 3 o posterior",
         "authors", authors,
-        "logo-icon-name", "internet-mail",
+        "logo-icon-name", "pelicanmail",
         NULL);
 }
 
@@ -671,7 +671,6 @@ mainwin_new(void)
     mw->window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(GTK_WINDOW(mw->window), "PelicanMail");
     gtk_window_set_default_size(GTK_WINDOW(mw->window), 1000, 700);
-    gtk_window_set_icon_name(GTK_WINDOW(mw->window), "internet-mail");
     gtk_window_add_accel_group(GTK_WINDOW(mw->window), accel);
     g_signal_connect(mw->window, "destroy", G_CALLBACK(on_quit), mw);
 
