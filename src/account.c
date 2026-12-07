@@ -48,6 +48,7 @@ account_copy(const Account *a)
     c->in_password = g_strdup(a->in_password);
     c->smtp_password = g_strdup(a->smtp_password);
     c->signature = g_strdup(a->signature);
+    c->tls_fpr = g_strdup(a->tls_fpr);
     return c;
 }
 
@@ -71,6 +72,7 @@ account_free(Account *a)
     secure_free(a->in_password);
     secure_free(a->smtp_password);
     g_free(a->signature);
+    g_free(a->tls_fpr);
     g_free(a);
 }
 
@@ -375,6 +377,7 @@ accounts_load(void)
         a->smtp_user = kf_str(kf, g, "smtp_usuario");
         a->remember_password = kf_bool(kf, g, "recordar_contrasena", TRUE);
         a->signature = kf_str(kf, g, "firma");
+        a->tls_fpr = g_key_file_get_string(kf, g, "certificado_aceptado", NULL);
         a->is_default = g_strcmp0(def, g) == 0;
         if (a->remember_password) {
             a->in_password = g_key_file_get_string(pw, g, "entrada", NULL);
@@ -474,6 +477,8 @@ accounts_save(GError **err)
         g_key_file_set_boolean(kf, g, "recordar_contrasena", a->remember_password);
         if (a->signature && *a->signature)
             g_key_file_set_string(kf, g, "firma", a->signature);
+        if (a->tls_fpr && *a->tls_fpr)
+            g_key_file_set_string(kf, g, "certificado_aceptado", a->tls_fpr);
 
         if (a->remember_password) {
             if (a->in_password && *a->in_password)

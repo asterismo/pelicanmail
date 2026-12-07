@@ -1,0 +1,1073 @@
+/* imap.c - cliente IMAP4rev1 mínimo sobre GIO
+ *
+ * Solo lo que PelicanMail necesita: TLS/STARTTLS, AUTHENTICATE PLAIN o
+ * LOGIN, LIST, SELECT/EXAMINE, UID FETCH, UID STORE y LOGOUT. Las
+ * respuestas se leen enteras (con sus literales {n}) y se analizan en
+ * un árbol de átomos, cadenas y listas.
+ *
+ * PelicanMail - GPLv3 o posterior */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "imap.h"
+
+#define IO_TIMEOUT 30   /* segundos */
+
+GQuark
+imap_error_quark(void)
+{
+    return g_quark_from_static_string("pelicanmail-imap");
+}
+
+struct _ImapConn {
+    GSocketConnection *sock;
+    GIOStream         *io;      /* sock o la conexión TLS encima */
+    GDataInputStream  *in;
+    GOutputStream     *out;
+    GCancellable      *cancel;
+    char              *host;
+    guint              tag;
+    char             **caps;
+};
+
+/* ====================================================================
+ * Análisis de respuestas
+ * ==================================================================== */
+
+typedef enum { IT_ATOM, IT_STRING, IT_NIL, IT_LIST } ItemType;
+
+typedef struct {
+    ItemType   type;
+    char      *str;     /* ATOM y STRING (terminado en \0) */
+    gsize      len;
+    GPtrArray *list;    /* LIST: Item* */
+} Item;
+
+static void
+item_free(Item *it)
+{
+    if (!it)
+        return;
+    g_free(it->str);
+    if (it->list)
+        g_ptr_array_free(it->list, TRUE);
+    g_free(it);
+}
+
+typedef struct {
+    const char *p, *end;
+} Cursor;
+
+static Item *parse_item(Cursor *c);
+
+static void
+skip_sp(Cursor *c)
+{
+    while (c->p < c->end && *c->p == ' ')
+        c->p++;
+}
+
+static Item *
+new_item(ItemType t)
+{
+    Item *it = g_new0(Item, 1);
+    it->type = t;
+    if (t == IT_LIST)
+        it->list = g_ptr_array_new_with_free_func((GDestroyNotify) item_free);
+    return it;
+}
+
+static Item *
+parse_item(Cursor *c)
+{
+    Item *it;
+
+    skip_sp(c);
+    if (c->p >= c->end)
+        return NULL;
+
+    if (*c->p == '(') {
+        c->p++;
+        it = new_item(IT_LIST);
+        for (;;) {
+            Item *child;
+            skip_sp(c);
+            if (c->p >= c->end)
+                break;
+            if (*c->p == ')') {
+                c->p++;
+                break;
+            }
+            child = parse_item(c);
+            if (!child)
+                break;
+            g_ptr_array_add(it->list, child);
+        }
+        return it;
+    }
+    if (*c->p == '"') {
+        GString *s = g_string_new(NULL);
+        c->p++;
+        while (c->p < c->end && *c->p != '"') {
+            if (*c->p == '\\' && c->p + 1 < c->end)
+                c->p++;
+            g_string_append_c(s, *c->p++);
+        }
+        if (c->p < c->end)
+            c->p++;
+        it = new_item(IT_STRING);
+        it->len = s->len;
+        it->str = g_string_free(s, FALSE);
+        return it;
+    }
+    if (*c->p == '{') {
+        /* literal: {n}\r\n y luego n bytes */
+        char  *e;
+        gsize  n = g_ascii_strtoull(c->p + 1, &e, 10);
+        if (*e == '+')
+            e++;
+        if (*e == '}')
+            e++;
+        if (e + 2 <= c->end && e[0] == '\r' && e[1] == '\n')
+            e += 2;
+        if ((gsize) (c->end - e) < n)
+            n = c->end - e;
+        it = new_item(IT_STRING);
+        it->str = g_malloc(n + 1);
+        memcpy(it->str, e, n);
+        it->str[n] = '\0';
+        it->len = n;
+        c->p = e + n;
+        return it;
+    }
+    {
+        /* átomo; lo que va entre [] (p. ej. BODY[HEADER] o [UIDNEXT 5])
+         * se toma entero aunque tenga espacios */
+        const char *start = c->p;
+        int depth = 0;
+        while (c->p < c->end) {
+            char ch = *c->p;
+            if (ch == '[')
+                depth++;
+            else if (ch == ']')
+                depth--;
+            else if (depth <= 0 && (ch == ' ' || ch == '(' || ch == ')'))
+                break;
+            c->p++;
+        }
+        if (c->p == start) {   /* carácter suelto que no entendemos */
+            c->p++;
+            return parse_item(c);
+        }
+        it = new_item(IT_ATOM);
+        it->len = c->p - start;
+        it->str = g_strndup(start, it->len);
+        if (g_ascii_strcasecmp(it->str, "NIL") == 0)
+            it->type = IT_NIL;
+        return it;
+    }
+}
+
+typedef struct {
+    GPtrArray *items;   /* Item* del nivel superior */
+    char      *text;    /* la respuesta en crudo (sin literales grandes) */
+} Response;
+
+static void
+response_free(Response *r)
+{
+    if (!r)
+        return;
+    g_ptr_array_free(r->items, TRUE);
+    g_free(r->text);
+    g_free(r);
+}
+
+static const char *
+item_str(GPtrArray *items, guint i)
+{
+    Item *it = i < items->len ? items->pdata[i] : NULL;
+    return it && (it->type == IT_ATOM || it->type == IT_STRING) ? it->str : NULL;
+}
+
+/* ====================================================================
+ * Entrada/salida
+ * ==================================================================== */
+
+static gboolean
+send_raw(ImapConn *c, const char *data, gsize len, GError **err)
+{
+    return g_output_stream_write_all(c->out, data, len, NULL, c->cancel, err) &&
+           g_output_stream_flush(c->out, c->cancel, err);
+}
+
+/* Lee una respuesta completa, incluidos los literales {n} */
+static Response *
+read_response(ImapConn *c, GError **err)
+{
+    GByteArray *buf = g_byte_array_new();
+    Response   *r;
+    Cursor      cur;
+
+    for (;;) {
+        gsize  len = 0;
+        char  *line = g_data_input_stream_read_line(c->in, &len, c->cancel, err);
+        char  *brace;
+
+        if (!line) {
+            if (err && !*err)
+                g_set_error(err, IMAP_ERROR, IMAP_ERROR_PROTOCOL,
+                            "El servidor cerró la conexión");
+            g_byte_array_free(buf, TRUE);
+            return NULL;
+        }
+        /* el modo CR_LF deja el \r si la línea termina solo en \n */
+        if (len && line[len - 1] == '\r')
+            line[--len] = '\0';
+        g_byte_array_append(buf, (guint8 *) line, len);
+        brace = (len && line[len - 1] == '}') ? strrchr(line, '{') : NULL;
+        if (brace) {
+            gsize  n = g_ascii_strtoull(brace + 1, NULL, 10);
+            guint8 *data = g_malloc(n ? n : 1);
+            gsize   got = 0;
+            g_byte_array_append(buf, (guint8 *) "\r\n", 2);
+            if (!g_input_stream_read_all(G_INPUT_STREAM(c->in), data, n, &got,
+                                         c->cancel, err) || got != n) {
+                if (err && !*err)
+                    g_set_error(err, IMAP_ERROR, IMAP_ERROR_PROTOCOL,
+                                "Se cortó la conexión en medio de un mensaje");
+                g_free(data);
+                g_free(line);
+                g_byte_array_free(buf, TRUE);
+                return NULL;
+            }
+            g_byte_array_append(buf, data, n);
+            g_free(data);
+            g_free(line);
+            continue;   /* la respuesta sigue en la línea siguiente */
+        }
+        g_free(line);
+        break;
+    }
+
+    r = g_new0(Response, 1);
+    r->items = g_ptr_array_new_with_free_func((GDestroyNotify) item_free);
+    cur.p = (const char *) buf->data;
+    cur.end = cur.p + buf->len;
+    while (cur.p < cur.end) {
+        Item *it = parse_item(&cur);
+        if (!it)
+            break;
+        g_ptr_array_add(r->items, it);
+    }
+    r->text = g_strndup((const char *) buf->data, MIN(buf->len, 300));
+    g_byte_array_free(buf, TRUE);
+    return r;
+}
+
+/* Texto humano de una respuesta de estado (lo que sigue a OK/NO/BAD) */
+static char *
+status_text(Response *r)
+{
+    const char *t = r->text, *p;
+    int         skip = 2;   /* etiqueta y estado */
+
+    for (p = t; *p && skip; p++)
+        if (*p == ' ')
+            skip--;
+    return g_strdup(*p ? p : t);
+}
+
+/* Envía un comando y junta las respuestas sin etiqueta hasta el final */
+static gboolean
+command(ImapConn *c, GPtrArray **untagged, GError **err, const char *fmt, ...)
+{
+    va_list    ap;
+    char      *cmd, *tag, *line;
+    gboolean   ok = FALSE;
+    GPtrArray *u = g_ptr_array_new_with_free_func((GDestroyNotify) response_free);
+
+    va_start(ap, fmt);
+    cmd = g_strdup_vprintf(fmt, ap);
+    va_end(ap);
+    tag = g_strdup_printf("p%u", ++c->tag);
+    line = g_strdup_printf("%s %s\r\n", tag, cmd);
+    g_free(cmd);
+
+    if (!send_raw(c, line, strlen(line), err))
+        goto out;
+
+    for (;;) {
+        Response   *r = read_response(c, err);
+        const char *first, *status;
+        if (!r)
+            goto out;
+        first = item_str(r->items, 0);
+        if (first && strcmp(first, tag) == 0) {
+            status = item_str(r->items, 1);
+            if (status && g_ascii_strcasecmp(status, "OK") == 0) {
+                ok = TRUE;
+            } else {
+                char *t = status_text(r);
+                g_set_error(err, IMAP_ERROR,
+                            (status && !g_ascii_strcasecmp(status, "NO"))
+                                ? IMAP_ERROR_NO : IMAP_ERROR_BAD,
+                            "%s", t);
+                g_free(t);
+            }
+            response_free(r);
+            break;
+        }
+        g_ptr_array_add(u, r);
+    }
+out:
+    g_free(line);
+    g_free(tag);
+    if (ok && untagged)
+        *untagged = u;
+    else
+        g_ptr_array_free(u, TRUE);
+    return ok;
+}
+
+/* ====================================================================
+ * Capacidades
+ * ==================================================================== */
+
+static void
+set_caps_from_items(ImapConn *c, GPtrArray *items, guint start)
+{
+    GPtrArray *v = g_ptr_array_new();
+    guint      i;
+
+    for (i = start; i < items->len; i++) {
+        const char *s = item_str(items, i);
+        if (s)
+            g_ptr_array_add(v, g_ascii_strup(s, -1));
+    }
+    g_ptr_array_add(v, NULL);
+    g_strfreev(c->caps);
+    c->caps = (char **) g_ptr_array_free(v, FALSE);
+}
+
+static gboolean
+has_cap(ImapConn *c, const char *cap)
+{
+    return c->caps && g_strv_contains((const char * const *) c->caps, cap);
+}
+
+static gboolean
+refresh_caps(ImapConn *c, GError **err)
+{
+    GPtrArray *u = NULL;
+    guint      i;
+
+    if (!command(c, &u, err, "CAPABILITY"))
+        return FALSE;
+    for (i = 0; i < u->len; i++) {
+        Response   *r = u->pdata[i];
+        const char *w = item_str(r->items, 1);
+        if (w && !g_ascii_strcasecmp(w, "CAPABILITY"))
+            set_caps_from_items(c, r->items, 2);
+    }
+    g_ptr_array_free(u, TRUE);
+    return TRUE;
+}
+
+/* ====================================================================
+ * Conexión y TLS
+ * ==================================================================== */
+
+typedef struct {
+    const char *trusted;
+    char       *fpr;
+    char       *info;
+} CertCheck;
+
+static char *
+cert_fingerprint(GTlsCertificate *cert)
+{
+    GByteArray *der = NULL;
+    char       *f;
+
+    g_object_get(cert, "certificate", &der, NULL);
+    if (!der)
+        return NULL;
+    f = g_compute_checksum_for_data(G_CHECKSUM_SHA256, der->data, der->len);
+    g_byte_array_unref(der);
+    return f;
+}
+
+static char *
+cert_describe(GTlsCertificate *cert, GTlsCertificateFlags errors)
+{
+    GString *s = g_string_new(NULL);
+    char    *subject = NULL, *issuer = NULL;
+
+    /* subject-name/issuer-name existen desde GLib 2.70 */
+    if (g_object_class_find_property(G_OBJECT_GET_CLASS(cert), "subject-name"))
+        g_object_get(cert, "subject-name", &subject, "issuer-name", &issuer, NULL);
+    if (subject)
+        g_string_append_printf(s, "Emitido para: %s\n", subject);
+    if (issuer)
+        g_string_append_printf(s, "Emitido por: %s\n", issuer);
+    if (errors & G_TLS_CERTIFICATE_UNKNOWN_CA)
+        g_string_append(s, "• No lo firmó ninguna autoridad en la que confíe el sistema "
+                           "(¿autofirmado?).\n");
+    if (errors & G_TLS_CERTIFICATE_BAD_IDENTITY)
+        g_string_append(s, "• No corresponde al nombre del servidor.\n");
+    if (errors & G_TLS_CERTIFICATE_NOT_ACTIVATED)
+        g_string_append(s, "• Todavía no es válido (¿hora del sistema mal?).\n");
+    if (errors & G_TLS_CERTIFICATE_EXPIRED)
+        g_string_append(s, "• Está vencido.\n");
+    if (errors & G_TLS_CERTIFICATE_REVOKED)
+        g_string_append(s, "• Fue revocado.\n");
+    if (errors & G_TLS_CERTIFICATE_INSECURE)
+        g_string_append(s, "• Usa un algoritmo inseguro.\n");
+    g_free(subject);
+    g_free(issuer);
+    return g_string_free(s, FALSE);
+}
+
+static gboolean
+on_accept_cert(GTlsConnection *conn, GTlsCertificate *peer, GTlsCertificateFlags errors,
+               CertCheck *cc)
+{
+    char *fpr = cert_fingerprint(peer);
+
+    /* solo se llega acá si la verificación normal falló */
+    if (fpr && cc->trusted && g_ascii_strcasecmp(fpr, cc->trusted) == 0) {
+        g_free(fpr);
+        return TRUE;     /* el usuario ya aceptó este certificado exacto */
+    }
+    g_free(cc->fpr);
+    g_free(cc->info);
+    cc->fpr = fpr;
+    cc->info = cert_describe(peer, errors);
+    return FALSE;
+}
+
+static void
+set_streams(ImapConn *c, GIOStream *io)
+{
+    if (c->in)
+        g_object_unref(c->in);
+    c->io = io;
+    c->in = g_data_input_stream_new(g_io_stream_get_input_stream(io));
+    /* al cambiar a TLS se descarta este lector: no debe cerrar el socket */
+    g_filter_input_stream_set_close_base_stream(G_FILTER_INPUT_STREAM(c->in), FALSE);
+    g_data_input_stream_set_newline_type(c->in, G_DATA_STREAM_NEWLINE_TYPE_LF);
+    c->out = g_io_stream_get_output_stream(io);
+}
+
+static gboolean
+start_tls(ImapConn *c, int port, const char *trusted, char **cert_fpr,
+          char **cert_info, GError **err)
+{
+    GSocketConnectable *id = g_network_address_new(c->host, port);
+    GIOStream          *tls;
+    CertCheck           cc = { trusted, NULL, NULL };
+    GError             *e = NULL;
+    gboolean            ok;
+
+    tls = g_tls_client_connection_new(G_IO_STREAM(c->sock), id, &e);
+    g_object_unref(id);
+    if (!tls) {
+        g_set_error(err, IMAP_ERROR, IMAP_ERROR_PROTOCOL,
+                    "TLS no disponible (¿falta glib-networking?): %s", e->message);
+        g_error_free(e);
+        return FALSE;
+    }
+    g_signal_connect(tls, "accept-certificate", G_CALLBACK(on_accept_cert), &cc);
+    ok = g_tls_connection_handshake(G_TLS_CONNECTION(tls), c->cancel, &e);
+    g_signal_handlers_disconnect_by_data(tls, &cc);
+    if (!ok) {
+        if (cc.fpr) {
+            g_set_error(err, IMAP_ERROR, IMAP_ERROR_CERT,
+                        "El certificado de %s no es confiable", c->host);
+            if (cert_fpr) *cert_fpr = g_strdup(cc.fpr);
+            if (cert_info) *cert_info = g_strdup(cc.info);
+        } else {
+            g_propagate_prefixed_error(err, e, "Error de TLS: ");
+            e = NULL;
+        }
+        g_clear_error(&e);
+        g_object_unref(tls);
+        g_free(cc.fpr);
+        g_free(cc.info);
+        return FALSE;
+    }
+    g_free(cc.fpr);
+    g_free(cc.info);
+    set_streams(c, tls);   /* c->io pasa a ser la conexión TLS (ref propia) */
+    return TRUE;
+}
+
+static void
+conn_free(ImapConn *c)
+{
+    if (!c)
+        return;
+    if (c->in)
+        g_object_unref(c->in);
+    if (c->io && c->io != G_IO_STREAM(c->sock)) {
+        g_io_stream_close(c->io, NULL, NULL);
+        g_object_unref(c->io);
+    }
+    if (c->sock) {
+        g_io_stream_close(G_IO_STREAM(c->sock), NULL, NULL);
+        g_object_unref(c->sock);
+    }
+    if (c->cancel)
+        g_object_unref(c->cancel);
+    g_strfreev(c->caps);
+    g_free(c->host);
+    g_free(c);
+}
+
+ImapConn *
+imap_connect(const char *host, int port, AccountSecurity sec, const char *trusted_fpr,
+             GCancellable *cancel, char **cert_fpr, char **cert_info, GError **err)
+{
+    ImapConn      *c = g_new0(ImapConn, 1);
+    GSocketClient *client = g_socket_client_new();
+    Response      *greet;
+    const char    *st;
+
+    c->host = g_strdup(host);
+    c->cancel = cancel ? g_object_ref(cancel) : NULL;
+    g_socket_client_set_timeout(client, IO_TIMEOUT);
+    c->sock = g_socket_client_connect_to_host(client, host, port, cancel, err);
+    g_object_unref(client);
+    if (!c->sock)
+        goto fail;
+    set_streams(c, G_IO_STREAM(c->sock));
+
+    if (sec == SEC_SSL && !start_tls(c, port, trusted_fpr, cert_fpr, cert_info, err))
+        goto fail;
+
+    /* saludo: * OK [CAPABILITY ...] ... */
+    greet = read_response(c, err);
+    if (!greet)
+        goto fail;
+    st = item_str(greet->items, 1);
+    if (!st || (g_ascii_strcasecmp(st, "OK") && g_ascii_strcasecmp(st, "PREAUTH"))) {
+        char *t = status_text(greet);
+        g_set_error(err, IMAP_ERROR, IMAP_ERROR_PROTOCOL,
+                    "El servidor rechazó la conexión: %s", t);
+        g_free(t);
+        response_free(greet);
+        goto fail;
+    }
+    response_free(greet);
+    if (!refresh_caps(c, err))
+        goto fail;
+
+    if (sec == SEC_STARTTLS) {
+        if (!has_cap(c, "STARTTLS")) {
+            g_set_error(err, IMAP_ERROR, IMAP_ERROR_NO_TLS,
+                        "El servidor no ofrece STARTTLS; probá con SSL/TLS (puerto 993)");
+            goto fail;
+        }
+        if (!command(c, NULL, err, "STARTTLS") ||
+            !start_tls(c, port, trusted_fpr, cert_fpr, cert_info, err) ||
+            !refresh_caps(c, err))   /* hay que volver a preguntar tras TLS */
+            goto fail;
+    }
+    return c;
+
+fail:
+    conn_free(c);
+    return NULL;
+}
+
+/* ====================================================================
+ * Autenticación
+ * ==================================================================== */
+
+static gboolean
+needs_literal(const char *s)
+{
+    for (; *s; s++)
+        if ((guchar) *s >= 0x80 || *s == '\r' || *s == '\n')
+            return TRUE;
+    return FALSE;
+}
+
+static char *
+quote(const char *s)
+{
+    GString *q = g_string_new("\"");
+    for (; *s; s++) {
+        if (*s == '"' || *s == '\\')
+            g_string_append_c(q, '\\');
+        g_string_append_c(q, *s);
+    }
+    g_string_append_c(q, '"');
+    return g_string_free(q, FALSE);
+}
+
+gboolean
+imap_login(ImapConn *c, const char *user, const char *pass, GError **err)
+{
+    GError  *e = NULL;
+    gboolean ok;
+
+    if (has_cap(c, "AUTH=PLAIN")) {
+        /* SASL PLAIN: \0usuario\0contraseña en base64; no hay que escapar nada */
+        gsize  ul = strlen(user), pl = strlen(pass);
+        guchar *raw = g_malloc(ul + pl + 2);
+        char   *b64;
+
+        raw[0] = '\0';
+        memcpy(raw + 1, user, ul);
+        raw[ul + 1] = '\0';
+        memcpy(raw + ul + 2, pass, pl);
+        b64 = g_base64_encode(raw, ul + pl + 2);
+        memset(raw, 0, ul + pl + 2);
+        g_free(raw);
+
+        if (has_cap(c, "SASL-IR")) {
+            ok = command(c, NULL, &e, "AUTHENTICATE PLAIN %s", b64);
+        } else {
+            char     *tag = g_strdup_printf("p%u", ++c->tag);
+            char     *line = g_strdup_printf("%s AUTHENTICATE PLAIN\r\n", tag);
+            Response *r;
+            ok = send_raw(c, line, strlen(line), &e);
+            if (ok && (r = read_response(c, &e))) {   /* "+ " */
+                char *data = g_strconcat(b64, "\r\n", NULL);
+                response_free(r);
+                ok = send_raw(c, data, strlen(data), &e);
+                g_free(data);
+                while (ok && (r = read_response(c, &e))) {
+                    const char *first = item_str(r->items, 0);
+                    if (first && !strcmp(first, tag)) {
+                        const char *st = item_str(r->items, 1);
+                        ok = st && !g_ascii_strcasecmp(st, "OK");
+                        if (!ok) {
+                            char *t = status_text(r);
+                            g_set_error(&e, IMAP_ERROR, IMAP_ERROR_NO, "%s", t);
+                            g_free(t);
+                        }
+                        response_free(r);
+                        break;
+                    }
+                    response_free(r);
+                }
+            } else {
+                ok = FALSE;
+            }
+            g_free(line);
+            g_free(tag);
+        }
+        memset(b64, 0, strlen(b64));
+        g_free(b64);
+    } else if (has_cap(c, "LOGINDISABLED")) {
+        g_set_error(err, IMAP_ERROR, IMAP_ERROR_AUTH,
+                    "El servidor no permite iniciar sesión sin cifrado");
+        return FALSE;
+    } else if (needs_literal(user) || needs_literal(pass)) {
+        g_set_error(err, IMAP_ERROR, IMAP_ERROR_AUTH,
+                    "El servidor no ofrece AUTH=PLAIN y el usuario o la contraseña "
+                    "tienen caracteres que LOGIN no admite");
+        return FALSE;
+    } else {
+        char *qu = quote(user), *qp = quote(pass);
+        ok = command(c, NULL, &e, "LOGIN %s %s", qu, qp);
+        memset(qp, 0, strlen(qp));
+        g_free(qu);
+        g_free(qp);
+    }
+
+    if (!ok) {
+        if (e && e->domain == IMAP_ERROR &&
+            (e->code == IMAP_ERROR_NO || e->code == IMAP_ERROR_BAD)) {
+            g_set_error(err, IMAP_ERROR, IMAP_ERROR_AUTH,
+                        "Usuario o contraseña incorrectos (%s)", e->message);
+            g_error_free(e);
+        } else {
+            g_propagate_error(err, e);
+        }
+        return FALSE;
+    }
+    refresh_caps(c, NULL);
+    return TRUE;
+}
+
+void
+imap_logout(ImapConn *c)
+{
+    if (!c)
+        return;
+    command(c, NULL, NULL, "LOGOUT");
+    conn_free(c);
+}
+
+/* ====================================================================
+ * UTF-7 modificado (nombres de carpetas)
+ * ==================================================================== */
+
+char *
+imap_mutf7_to_utf8(const char *s)
+{
+    GString *out = g_string_new(NULL);
+
+    while (*s) {
+        if (*s != '&') {
+            g_string_append_c(out, *s++);
+            continue;
+        }
+        s++;
+        if (*s == '-') {          /* "&-" es un & literal */
+            g_string_append_c(out, '&');
+            s++;
+            continue;
+        }
+        {
+            const char *end = strchr(s, '-');
+            gsize       n = end ? (gsize) (end - s) : strlen(s);
+            char       *b64 = g_malloc(n + 4);
+            guchar     *raw;
+            gsize       rawlen, i;
+            gunichar2  *u16;
+            char       *u8;
+
+            for (i = 0; i < n; i++)
+                b64[i] = s[i] == ',' ? '/' : s[i];
+            while (i % 4)
+                b64[i++] = '=';
+            b64[i] = '\0';
+            raw = g_base64_decode(b64, &rawlen);
+            u16 = g_new(gunichar2, rawlen / 2 + 1);
+            for (i = 0; i + 1 < rawlen; i += 2)
+                u16[i / 2] = (gunichar2) ((raw[i] << 8) | raw[i + 1]);   /* UTF-16BE */
+            u8 = g_utf16_to_utf8(u16, rawlen / 2, NULL, NULL, NULL);
+            if (u8)
+                g_string_append(out, u8);
+            g_free(u8);
+            g_free(u16);
+            g_free(raw);
+            g_free(b64);
+            s += n;
+            if (*s == '-')
+                s++;
+        }
+    }
+    return g_string_free(out, FALSE);
+}
+
+/* ====================================================================
+ * Carpetas y mensajes
+ * ==================================================================== */
+
+void
+imap_folder_free(ImapFolder *f)
+{
+    if (!f)
+        return;
+    g_free(f->name);
+    g_free(f->raw);
+    g_free(f->special);
+    g_free(f);
+}
+
+void
+imap_msginfo_free(ImapMsgInfo *m)
+{
+    if (!m)
+        return;
+    g_free(m->flags);
+    g_free(m);
+}
+
+static char *
+quote_mailbox(const char *raw)
+{
+    return quote(raw);
+}
+
+GPtrArray *
+imap_list(ImapConn *c, GError **err)
+{
+    GPtrArray *u = NULL, *out;
+    guint      i;
+
+    if (!command(c, &u, err, "LIST \"\" \"*\""))
+        return NULL;
+    out = g_ptr_array_new_with_free_func((GDestroyNotify) imap_folder_free);
+    for (i = 0; i < u->len; i++) {
+        Response   *r = u->pdata[i];
+        const char *w = item_str(r->items, 1);
+        Item       *flags, *delim, *name;
+        ImapFolder *f;
+        guint       j;
+
+        /* * LIST (\Flags) "/" nombre */
+        if (!w || g_ascii_strcasecmp(w, "LIST") || r->items->len < 5)
+            continue;
+        flags = r->items->pdata[2];
+        delim = r->items->pdata[3];
+        name = r->items->pdata[4];
+        if (!name->str)
+            continue;
+        f = g_new0(ImapFolder, 1);
+        f->raw = g_strdup(name->str);
+        f->name = imap_mutf7_to_utf8(name->str);
+        f->delim = (delim->type != IT_NIL && delim->str) ? delim->str[0] : '/';
+        if (flags->type == IT_LIST) {
+            for (j = 0; j < flags->list->len; j++) {
+                Item *fl = flags->list->pdata[j];
+                if (!fl->str)
+                    continue;
+                if (!g_ascii_strcasecmp(fl->str, "\\Noselect") ||
+                    !g_ascii_strcasecmp(fl->str, "\\NonExistent"))
+                    f->noselect = TRUE;
+                else if (!g_ascii_strcasecmp(fl->str, "\\Sent") ||
+                         !g_ascii_strcasecmp(fl->str, "\\Trash") ||
+                         !g_ascii_strcasecmp(fl->str, "\\Drafts") ||
+                         !g_ascii_strcasecmp(fl->str, "\\Junk") ||
+                         !g_ascii_strcasecmp(fl->str, "\\Archive"))
+                    f->special = g_strdup(fl->str);
+            }
+        }
+        g_ptr_array_add(out, f);
+    }
+    g_ptr_array_free(u, TRUE);
+    return out;
+}
+
+gboolean
+imap_select(ImapConn *c, const char *raw, gboolean readonly, ImapSelect *out, GError **err)
+{
+    GPtrArray *u = NULL;
+    char      *q = quote_mailbox(raw);
+    guint      i;
+    gboolean   ok;
+
+    memset(out, 0, sizeof *out);
+    ok = command(c, &u, err, "%s %s", readonly ? "EXAMINE" : "SELECT", q);
+    g_free(q);
+    if (!ok)
+        return FALSE;
+    for (i = 0; i < u->len; i++) {
+        Response   *r = u->pdata[i];
+        const char *a = item_str(r->items, 1), *b = item_str(r->items, 2);
+        if (b && a && !g_ascii_strcasecmp(b, "EXISTS"))
+            out->exists = strtoul(a, NULL, 10);
+        else if (a && !g_ascii_strcasecmp(a, "OK") && b) {
+            if (!g_ascii_strncasecmp(b, "[UIDVALIDITY ", 13))
+                out->uidvalidity = strtoul(b + 13, NULL, 10);
+            else if (!g_ascii_strncasecmp(b, "[UIDNEXT ", 9))
+                out->uidnext = strtoul(b + 9, NULL, 10);
+        }
+    }
+    g_ptr_array_free(u, TRUE);
+    return TRUE;
+}
+
+static char *
+flags_to_maildir(Item *list)
+{
+    GString *s = g_string_new(NULL);
+    gboolean D = FALSE, F = FALSE, R = FALSE, S = FALSE, T = FALSE;
+    guint    i;
+
+    for (i = 0; list && list->type == IT_LIST && i < list->list->len; i++) {
+        const char *f = ((Item *) list->list->pdata[i])->str;
+        if (!f) continue;
+        if (!g_ascii_strcasecmp(f, "\\Seen")) S = TRUE;
+        else if (!g_ascii_strcasecmp(f, "\\Answered")) R = TRUE;
+        else if (!g_ascii_strcasecmp(f, "\\Flagged")) F = TRUE;
+        else if (!g_ascii_strcasecmp(f, "\\Deleted")) T = TRUE;
+        else if (!g_ascii_strcasecmp(f, "\\Draft")) D = TRUE;
+    }
+    /* Maildir exige orden alfabético */
+    if (D) g_string_append_c(s, 'D');
+    if (F) g_string_append_c(s, 'F');
+    if (R) g_string_append_c(s, 'R');
+    if (S) g_string_append_c(s, 'S');
+    if (T) g_string_append_c(s, 'T');
+    return g_string_free(s, FALSE);
+}
+
+/* "17-Jul-1996 02:44:25 -0700" */
+static gint64
+parse_internaldate(const char *s)
+{
+    static const char *mons = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    int   d, y, H, M, S, tz;
+    char  mon[4] = { 0 };
+    const char *m;
+    GTimeZone *zone;
+    GDateTime *dt;
+    char  tzs[8];
+    gint64 t;
+
+    if (!s || sscanf(s, " %d-%3s-%d %d:%d:%d %d", &d, mon, &y, &H, &M, &S, &tz) != 7)
+        return 0;
+    m = strstr(mons, mon);
+    if (!m)
+        return 0;
+    g_snprintf(tzs, sizeof tzs, "%+05d", tz);
+    zone = g_time_zone_new_identifier(tzs);
+    if (!zone)
+        zone = g_time_zone_new_utc();
+    dt = g_date_time_new(zone, y, (m - mons) / 3 + 1, d, H, M, S);
+    g_time_zone_unref(zone);
+    if (!dt)
+        return 0;
+    t = g_date_time_to_unix(dt);
+    g_date_time_unref(dt);
+    return t;
+}
+
+/* Busca el valor que sigue a la clave 'key' dentro de la lista de un FETCH */
+static Item *
+fetch_value(Item *list, const char *key)
+{
+    guint i;
+    for (i = 0; list && list->type == IT_LIST && i + 1 < list->list->len; i += 2) {
+        Item *k = list->list->pdata[i];
+        if (k->str && !g_ascii_strcasecmp(k->str, key))
+            return list->list->pdata[i + 1];
+    }
+    return NULL;
+}
+
+GPtrArray *
+imap_fetch_infos(ImapConn *c, GError **err)
+{
+    GPtrArray *u = NULL, *out;
+    guint      i;
+
+    if (!command(c, &u, err, "UID FETCH 1:* (UID FLAGS RFC822.SIZE INTERNALDATE)"))
+        return NULL;
+    out = g_ptr_array_new_with_free_func((GDestroyNotify) imap_msginfo_free);
+    for (i = 0; i < u->len; i++) {
+        Response    *r = u->pdata[i];
+        const char  *w = item_str(r->items, 2);
+        Item        *data, *v;
+        ImapMsgInfo *m;
+
+        /* * 12 FETCH (UID 40 FLAGS (\Seen) ...) */
+        if (!w || g_ascii_strcasecmp(w, "FETCH") || r->items->len < 4)
+            continue;
+        data = r->items->pdata[3];
+        v = fetch_value(data, "UID");
+        if (!v || !v->str)
+            continue;
+        m = g_new0(ImapMsgInfo, 1);
+        m->uid = strtoul(v->str, NULL, 10);
+        m->flags = flags_to_maildir(fetch_value(data, "FLAGS"));
+        v = fetch_value(data, "RFC822.SIZE");
+        m->size = v && v->str ? g_ascii_strtoll(v->str, NULL, 10) : 0;
+        v = fetch_value(data, "INTERNALDATE");
+        m->internaldate = v ? parse_internaldate(v->str) : 0;
+        g_ptr_array_add(out, m);
+    }
+    g_ptr_array_free(u, TRUE);
+    return out;
+}
+
+GBytes *
+imap_fetch_uid(ImapConn *c, guint32 uid, gboolean headers_only, GError **err)
+{
+    GPtrArray  *u = NULL;
+    GBytes     *res = NULL;
+    const char *key = headers_only ? "BODY[HEADER]" : "BODY[]";
+    guint       i;
+
+    if (!command(c, &u, err, "UID FETCH %u (UID BODY.PEEK[%s])", uid,
+                 headers_only ? "HEADER" : ""))
+        return NULL;
+    for (i = 0; i < u->len && !res; i++) {
+        Response *r = u->pdata[i];
+        const char *w = item_str(r->items, 2);
+        Item       *v;
+        if (!w || g_ascii_strcasecmp(w, "FETCH") || r->items->len < 4)
+            continue;
+        v = fetch_value(r->items->pdata[3], key);
+        if (v && v->str)
+            res = g_bytes_new(v->str, v->len);
+    }
+    g_ptr_array_free(u, TRUE);
+    if (!res)
+        g_set_error(err, IMAP_ERROR, IMAP_ERROR_PROTOCOL,
+                    "El servidor no devolvió el mensaje %u", uid);
+    return res;
+}
+
+#define FETCH_BATCH 50
+
+gboolean
+imap_fetch_many(ImapConn *c, const guint32 *uids, guint n, gboolean headers_only,
+                ImapEachFunc each, gpointer user, GError **err)
+{
+    const char *key = headers_only ? "BODY[HEADER]" : "BODY[]";
+    guint       start;
+
+    for (start = 0; start < n; start += FETCH_BATCH) {
+        GString   *set = g_string_new(NULL);
+        GPtrArray *u = NULL;
+        guint      i, end = MIN(n, start + FETCH_BATCH);
+
+        for (i = start; i < end; i++)
+            g_string_append_printf(set, i > start ? ",%u" : "%u", uids[i]);
+        if (!command(c, &u, err, "UID FETCH %s (UID BODY.PEEK[%s])", set->str,
+                     headers_only ? "HEADER" : "")) {
+            g_string_free(set, TRUE);
+            return FALSE;
+        }
+        g_string_free(set, TRUE);
+        for (i = 0; i < u->len; i++) {
+            Response   *r = u->pdata[i];
+            const char *w = item_str(r->items, 2);
+            Item       *v, *uidv;
+            if (!w || g_ascii_strcasecmp(w, "FETCH") || r->items->len < 4)
+                continue;
+            uidv = fetch_value(r->items->pdata[3], "UID");
+            v = fetch_value(r->items->pdata[3], key);
+            if (uidv && uidv->str && v && v->str) {
+                GBytes *b = g_bytes_new(v->str, v->len);
+                each(strtoul(uidv->str, NULL, 10), b, user);
+                g_bytes_unref(b);
+            }
+        }
+        g_ptr_array_free(u, TRUE);
+    }
+    return TRUE;
+}
+
+gboolean
+imap_status_unseen(ImapConn *c, const char *raw, guint *unseen, GError **err)
+{
+    GPtrArray *u = NULL;
+    char      *q = quote_mailbox(raw);
+    guint      i;
+    gboolean   ok = command(c, &u, err, "STATUS %s (UNSEEN)", q);
+
+    g_free(q);
+    *unseen = 0;
+    if (!ok)
+        return FALSE;
+    for (i = 0; i < u->len; i++) {
+        Response   *r = u->pdata[i];
+        const char *w = item_str(r->items, 1);
+        Item       *v;
+        /* * STATUS nombre (UNSEEN 3) */
+        if (!w || g_ascii_strcasecmp(w, "STATUS") || r->items->len < 4)
+            continue;
+        v = fetch_value(r->items->pdata[3], "UNSEEN");
+        if (v && v->str)
+            *unseen = strtoul(v->str, NULL, 10);
+    }
+    g_ptr_array_free(u, TRUE);
+    return TRUE;
+}
+
+gboolean
+imap_store_seen(ImapConn *c, guint32 uid, gboolean seen, GError **err)
+{
+    return command(c, NULL, err, "UID STORE %u %cFLAGS.SILENT (\\Seen)", uid,
+                   seen ? '+' : '-');
+}

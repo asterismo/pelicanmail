@@ -65,6 +65,7 @@ main(int argc, char **argv)
     }
 
     mainwin_first_run(mw);
+    mainwin_start_sync(mw);         /* conectar las cuentas IMAP */
     gtk_main();
     g_mime_shutdown();
     return 0;
