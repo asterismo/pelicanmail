@@ -56,7 +56,7 @@ pkg-config --modversion gtk+-2.0 gmime-3.0
 
 ```sh
 make
-python3 tests/make-samples.py      # crea correos de prueba en tests/samples/
+make samples                       # crea correos de prueba en tests/samples/
 ./pelicanmail tests/samples
 ```
 
@@ -99,7 +99,7 @@ src/mainwin.c   ventana principal, árbol de carpetas, lista de mensajes
 src/msgview.c   vista del mensaje, barra de cifrado, barra de adjuntos
 src/message.c   GMime: carga, cuerpo, adjuntos, detección PGP, HTML→texto
 src/attach.c    guardar, extraer a temporal, abrir con la app asociada
-tests/          generador de correos de prueba
+tests/          generador de correos de prueba (make samples)
 ```
 
 Los adjuntos que se abren se copian como solo lectura en

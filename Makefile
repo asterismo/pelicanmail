@@ -25,6 +25,13 @@ src/%.o: src/%.c src/*.h
 
 ICON_SIZES = 16 22 24 32 48 64 128 256
 
+# Correos de prueba: make samples && ./pelicanmail tests/samples
+tests/make-samples: tests/make-samples.c
+	$(CC) $(CFLAGS) -o $@ $< $(shell pkg-config --libs glib-2.0)
+
+samples: tests/make-samples
+	tests/make-samples tests/samples
+
 install: $(BIN)
 	install -Dm755 $(BIN) $(DESTDIR)$(PREFIX)/bin/$(BIN)
 	install -Dm644 data/pelicanmail.desktop \
@@ -46,6 +53,6 @@ uninstall:
 	done
 
 clean:
-	rm -f $(OBJ) $(BIN)
+	rm -f $(OBJ) $(BIN) tests/make-samples
 
-.PHONY: all install uninstall clean
+.PHONY: all install uninstall clean samples
