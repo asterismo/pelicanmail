@@ -1,0 +1,83 @@
+/* mailsync.h - sincronización IMAP en segundo plano y caché local
+ *
+ * Cada cuenta tiene un hilo propio con su conexión IMAP. La interfaz le
+ * encarga trabajos (sincronizar carpetas, bajar un mensaje, marcar leído)
+ * y recibe eventos en el hilo principal.
+ *
+ * Caché en ~/.local/share/pelicanmail/<cuenta>/<carpeta>/ con formato
+ * Maildir (cur/new/tmp): los mensajes completos se pueden leer con
+ * cualquier programa. Los que solo tienen encabezados van aparte, en
+ * .encabezados/, y el estado (UIDVALIDITY, marcas) en .estado.
+ *
+ * Política por defecto: encabezados de todo y mensaje completo de los
+ * últimos 30 días; los más viejos se bajan al abrirlos.
+ *
+ * PelicanMail - GPLv3 o posterior */
+#ifndef PELICANMAIL_MAILSYNC_H
+#define PELICANMAIL_MAILSYNC_H
+
+#include <glib.h>
+#include "account.h"
+
+typedef enum {
+    SYNC_EV_FOLDERS,        /* cambió la lista de carpetas */
+    SYNC_EV_FOLDER,         /* cambiaron los mensajes de 'folder' */
+    SYNC_EV_BODY,           /* llegó el mensaje 'uid' completo: 'path' */
+    SYNC_EV_STATUS,         /* texto de progreso */
+    SYNC_EV_CONNECTED,      /* conectado y autenticado */
+    SYNC_EV_ERROR,          /* error general: 'text' */
+    SYNC_EV_AUTH_ERROR,     /* usuario/contraseña rechazados */
+    SYNC_EV_CERT_ERROR      /* certificado no confiable: cert_fpr, cert_info */
+} SyncEventType;
+
+typedef struct {
+    SyncEventType type;
+    char         *account;   /* id de la cuenta */
+    char         *folder;    /* nombre crudo en el servidor */
+    guint32       uid;
+    char         *path;
+    char         *text;
+    char         *cert_fpr;
+    char         *cert_info;
+} SyncEvent;
+
+typedef void (*SyncEventFunc)(const SyncEvent *ev, gpointer data);
+
+void      mailsync_init(SyncEventFunc func, gpointer data);
+void      mailsync_shutdown(void);
+
+/* Arranca (o actualiza) el hilo de la cuenta con sus datos actuales.
+ * 'password' puede ser distinta de la guardada (pedida al usuario). */
+void      mailsync_start(const Account *a, const char *password);
+void      mailsync_stop(const char *account_id);
+gboolean  mailsync_running(const char *account_id);
+
+void      mailsync_sync_folders(const char *account_id);
+void      mailsync_sync_folder(const char *account_id, const char *folder);
+void      mailsync_fetch_body(const char *account_id, const char *folder, guint32 uid);
+void      mailsync_set_seen(const char *account_id, const char *folder, guint32 uid,
+                            gboolean seen);
+
+/* ---------- lectura de la caché (hilo principal) ---------- */
+
+typedef struct {
+    char     *name;       /* para mostrar, UTF-8 (último tramo) */
+    char     *raw;        /* nombre completo en el servidor */
+    char     *parent;     /* raw del padre o NULL */
+    char     *special;    /* \Sent, \Trash... o NULL */
+    gboolean  noselect;
+    guint     unread;
+} SyncFolder;
+
+typedef struct {
+    char     *path;       /* archivo a leer (completo o solo encabezados) */
+    guint32   uid;
+    gboolean  full;       /* TRUE: mensaje completo en caché */
+    gboolean  seen;
+} SyncEntry;
+
+GPtrArray *mailsync_cached_folders(const char *account_id);       /* SyncFolder* */
+GPtrArray *mailsync_cached_entries(const char *account_id, const char *folder); /* SyncEntry* */
+char      *mailsync_cache_dir(const char *account_id, const char *folder);
+
+#endif

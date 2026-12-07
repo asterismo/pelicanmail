@@ -33,6 +33,8 @@ typedef struct {
     char            *smtp_password;
 
     char            *signature;
+    char            *tls_fpr;          /* huella SHA-256 de un certificado
+                                          que el usuario aceptó a mano */
 } Account;
 
 Account   *account_new(void);

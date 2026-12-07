@@ -11,7 +11,7 @@ Licencia: GNU GPL v3 o posterior (ver `COPYING`).
 
 Solo correo: para chat está **RhinoChat** (XMPP) y para grupos de noticias **TildeNews** (Usenet/NNTP), de la misma familia.
 
-## Estado: etapas 1 y 2 (lector local + OpenPGP)
+## Estado: etapas 1 a 3 (lector, OpenPGP, IMAP)
 
 - **Dos diseños** (*Ver*): clásico (lista arriba, mensaje abajo) o
   **3 columnas** (carpetas | lista | mensaje), con la lista en filas de dos
@@ -43,6 +43,18 @@ Solo correo: para chat está **RhinoChat** (XMPP) y para grupos de noticias **Ti
   - **Arrastrar** un adjunto al escritorio o a una carpeta lo copia ahí.
   - **Miniaturas** de las imágenes adjuntas (*Ver → Miniaturas*).
   - Pide confirmación antes de abrir adjuntos ejecutables.
+- **IMAP** (TLS o STARTTLS): las carpetas del servidor aparecen debajo de
+  la cuenta, con la cantidad de no leídos; los no leídos van en negrita y
+  al abrir un mensaje se marca como leído también en el servidor. Cada
+  cuenta trabaja en su propio hilo, así la ventana nunca se traba, y revisa
+  el correo nuevo cada 5 minutos.
+  - **Caché local en Maildir**, en `~/.local/share/pelicanmail/<cuenta>/`:
+    encabezados de todo y mensajes completos de los últimos 30 días; los
+    más viejos se bajan al abrirlos. Sin conexión se ve la copia local.
+  - **Certificados**: se verifican con las autoridades del sistema. Si uno
+    no es confiable (por ejemplo, autofirmado) se muestra su huella SHA-256
+    y se puede confiar en ese certificado puntual.
+  - Si la contraseña falta o el servidor la rechaza, se pide de nuevo.
 - **Cuentas**: asistente paso a paso (la primera vez se ofrece solo) que
   reconoce Gmail, Outlook, Yahoo, iCloud, GMX, Posteo, Riseup, Disroot y
   Proton (Bridge) y completa servidores y puertos. Para otros dominios
@@ -77,6 +89,7 @@ Solo correo: para chat está **RhinoChat** (XMPP) y para grupos de noticias **Ti
 | GTK+ 2 | 2.24 | `gtk+2` (serie l) |
 | GMime | 3.2 | `gmime` (serie l); si no lo tenés, está en SlackBuilds.org |
 | GLib/GIO | 2.52 | incluido |
+| glib-networking | — | `glib-networking` (serie l): TLS para IMAP |
 | GPGME + GnuPG 2 + pinentry | — | `gpgme`, `gnupg2`, `pinentry` (serie n); GMime tiene que estar compilado con GPGME |
 
 Para comprobarlas:
@@ -117,7 +130,8 @@ ves cuadraditos, el problema es de fuentes, no del programa.
 1. ~~Lector local: Maildir/.eml, asuntos con emojis, adjuntos, orden~~ ✔
 2. ~~OpenPGP con GPGME (vía GMime): descifrar PGP/MIME e inline, verificar
    firmas, indicador verde/amarillo/rojo~~ ✔
-3. IMAP4 con libetpan: TLS/STARTTLS, caché en SQLite, IDLE
+3. ~~IMAP: TLS/STARTTLS, carpetas, caché Maildir, leído/no leído~~ ✔
+   (pendiente: IDLE para correo instantáneo, mover y borrar mensajes)
 4. Redactar y enviar (SMTP): firmar y cifrar al enviar; adjuntar
    arrastrando archivos a la ventana de redacción
 5. Varias cuentas, POP3
@@ -138,6 +152,8 @@ src/account.c   cuentas: modelo, accounts.conf, passwords, autodetección
 src/accountdlg.c asistente de nueva cuenta, editor y lista de cuentas
 src/probe.c     detección de servidores (SRV + nombres típicos) y pruebas
 src/crypto.c    OpenPGP: descifrar y verificar (GMime + GPGME)
+src/imap.c      cliente IMAP sobre GIO (TLS, AUTH PLAIN/LOGIN, LIST, FETCH…)
+src/mailsync.c  hilo por cuenta, sincronización y caché Maildir
 tests/          generadores de correos de prueba (make samples,
                 make crypto-samples)
 ```
