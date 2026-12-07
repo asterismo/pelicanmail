@@ -2,6 +2,7 @@
  * PelicanMail - GPLv3 o posterior */
 #include <string.h>
 #include "accountdlg.h"
+#include "probe.h"
 
 /* ====================================================================
  * Formulario de cuenta (compartido por el asistente y el editor)
@@ -17,6 +18,11 @@ typedef struct {
     GtkWidget *smtp_user, *smtp_password, *smtp_login_box;
     /* firma */
     GtkWidget *signature;
+    /* detección y prueba de servidores */
+    GtkWidget    *in_combo, *smtp_combo;
+    GtkListStore *in_store, *smtp_store;
+    GtkWidget    *spinner, *detect_btn, *detect_label, *smtp_test_label;
+    GCancellable *cancel;
     /* estado */
     int        last_in_default, last_smtp_default;
     char      *guessed_for;     /* dirección para la que ya se adivinó */
@@ -108,6 +114,200 @@ update_sensitivity(GtkWidget *w, AccountForm *f)
     gtk_widget_set_sensitive(f->password, rem);
 }
 
+/* Combo con entrada: lista los servidores encontrados (host + detalle)
+ * y deja escribir uno personalizado */
+enum { S_HOST, S_PORT, S_SEC, S_PROTO, S_DETAIL, S_N };
+
+static GtkWidget *
+server_combo(GtkListStore **store_out)
+{
+    GtkListStore    *st = gtk_list_store_new(S_N, G_TYPE_STRING, G_TYPE_INT, G_TYPE_INT,
+                                             G_TYPE_INT, G_TYPE_STRING);
+    GtkWidget       *c = gtk_combo_box_new_with_model_and_entry(GTK_TREE_MODEL(st));
+    GtkCellRenderer *r = gtk_cell_renderer_text_new();
+
+    gtk_combo_box_set_entry_text_column(GTK_COMBO_BOX(c), S_HOST);
+    g_object_set(r, "foreground", "#666666", "xpad", 8, NULL);
+    gtk_cell_layout_pack_start(GTK_CELL_LAYOUT(c), r, FALSE);
+    gtk_cell_layout_add_attribute(GTK_CELL_LAYOUT(c), r, "text", S_DETAIL);
+    g_object_unref(st);
+    *store_out = st;
+    return c;
+}
+
+static void
+on_in_combo_changed(GtkComboBox *c, AccountForm *f)
+{
+    GtkTreeIter it;
+    int         port, sec, proto;
+
+    if (!gtk_combo_box_get_active_iter(c, &it))
+        return;   /* escrito a mano: personalizado */
+    gtk_tree_model_get(GTK_TREE_MODEL(f->in_store), &it,
+                       S_PORT, &port, S_SEC, &sec, S_PROTO, &proto, -1);
+    gtk_combo_box_set_active(GTK_COMBO_BOX(f->proto), proto);
+    gtk_combo_box_set_active(GTK_COMBO_BOX(f->in_sec), sec);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(f->in_port), port);
+}
+
+static void
+on_smtp_combo_changed(GtkComboBox *c, AccountForm *f)
+{
+    GtkTreeIter it;
+    int         port, sec;
+
+    if (!gtk_combo_box_get_active_iter(c, &it))
+        return;
+    gtk_tree_model_get(GTK_TREE_MODEL(f->smtp_store), &it,
+                       S_PORT, &port, S_SEC, &sec, -1);
+    gtk_combo_box_set_active(GTK_COMBO_BOX(f->smtp_sec), sec);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(f->smtp_port), port);
+}
+
+static void
+fill_store(GtkListStore *st, GPtrArray *found)
+{
+    guint i;
+
+    gtk_list_store_clear(st);
+    for (i = 0; i < found->len; i++) {
+        ProbeCand  *c = found->pdata[i];
+        GtkTreeIter it;
+        char       *detail = c->smtp
+            ? g_strdup_printf("%d · %s%s", c->port, probe_sec_name(c->sec),
+                              c->from_srv ? " · anunciado por el dominio" : "")
+            : g_strdup_printf("%s · %d · %s%s", account_proto_name(c->proto), c->port,
+                              probe_sec_name(c->sec),
+                              c->from_srv ? " · anunciado por el dominio" : "");
+        gtk_list_store_append(st, &it);
+        gtk_list_store_set(st, &it, S_HOST, c->host, S_PORT, c->port, S_SEC, c->sec,
+                           S_PROTO, c->proto, S_DETAIL, detail, -1);
+        g_free(detail);
+    }
+}
+
+static GCancellable *
+form_cancel(AccountForm *f)
+{
+    if (!f->cancel)
+        f->cancel = g_cancellable_new();
+    return f->cancel;
+}
+
+static void
+form_cleanup(AccountForm *f)
+{
+    if (f->cancel) {
+        g_cancellable_cancel(f->cancel);   /* nada llega después de cerrar */
+        g_object_unref(f->cancel);
+        f->cancel = NULL;
+    }
+}
+
+static void
+detect_done(GPtrArray *in, GPtrArray *out, gpointer data)
+{
+    AccountForm *f = data;
+    char        *m;
+
+    gtk_spinner_stop(GTK_SPINNER(f->spinner));
+    gtk_widget_hide(f->spinner);
+    gtk_widget_set_sensitive(f->detect_btn, TRUE);
+
+    fill_store(f->in_store, in);
+    fill_store(f->smtp_store, out);
+    if (in->len)
+        gtk_combo_box_set_active(GTK_COMBO_BOX(f->in_combo), 0);
+    if (out->len)
+        gtk_combo_box_set_active(GTK_COMBO_BOX(f->smtp_combo), 0);
+
+    if (in->len && out->len)
+        m = g_markup_printf_escaped(
+            "<b>✓ Encontré servidores.</b> Recibir: %s (%d); enviar: %s (%d). "
+            "Hay más opciones en la lista desplegable.",
+            ((ProbeCand *) in->pdata[0])->host, ((ProbeCand *) in->pdata[0])->port,
+            ((ProbeCand *) out->pdata[0])->host, ((ProbeCand *) out->pdata[0])->port);
+    else if (in->len || out->len)
+        m = g_markup_printf_escaped(
+            "<b>Encontré solo el servidor para %s.</b> Completá el otro a mano "
+            "con los datos de tu proveedor.", in->len ? "recibir" : "enviar");
+    else
+        m = g_markup_printf_escaped(
+            "<b>No encontré servidores</b> con los nombres habituales. Escribí los "
+            "de tu proveedor (personalizado); suelen estar en su página de ayuda.");
+    gtk_label_set_markup(GTK_LABEL(f->detect_label), m);
+    g_free(m);
+}
+
+static void
+start_detect(AccountForm *f)
+{
+    const char *email = entry_text(f->email);
+    const char *at = strrchr(email, '@');
+    char       *m;
+
+    if (!at || !strchr(at + 1, '.')) {
+        gtk_label_set_text(GTK_LABEL(f->detect_label),
+                           "Primero escribí tu dirección de correo.");
+        return;
+    }
+    gtk_widget_set_sensitive(f->detect_btn, FALSE);
+    gtk_widget_show(f->spinner);
+    gtk_spinner_start(GTK_SPINNER(f->spinner));
+    m = g_markup_printf_escaped("Buscando los servidores de <b>%s</b>…", at + 1);
+    gtk_label_set_markup(GTK_LABEL(f->detect_label), m);
+    g_free(m);
+    probe_domain(at + 1, form_cancel(f), detect_done, f);
+}
+
+static void
+on_detect_clicked(GtkButton *b, AccountForm *f)
+{
+    start_detect(f);
+}
+
+static void
+test_done(gboolean ok, const char *error, gpointer data)
+{
+    GtkWidget *label = data;
+    char      *host = g_object_steal_data(G_OBJECT(label), "probando");
+    char      *m = ok
+        ? g_markup_printf_escaped("<b>✓</b> %s responde.", host)
+        : g_markup_printf_escaped("<b>✗</b> %s no responde: %s", host, error);
+    gtk_label_set_markup(GTK_LABEL(label), m);
+    g_free(m);
+    g_free(host);
+}
+
+static void
+start_test(AccountForm *f, GtkWidget *label, GtkWidget *server, GtkWidget *port)
+{
+    const char *host = entry_text(server);
+    int         p = gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(port));
+    char       *what;
+
+    if (!*host) {
+        gtk_label_set_text(GTK_LABEL(label), "Falta el servidor.");
+        return;
+    }
+    what = g_strdup_printf("%s:%d", host, p);
+    gtk_label_set_text(GTK_LABEL(label), "Probando…");
+    g_object_set_data_full(G_OBJECT(label), "probando", what, g_free);
+    probe_one(host, p, form_cancel(f), test_done, label);
+}
+
+static void
+on_test_in(GtkButton *b, AccountForm *f)
+{
+    start_test(f, f->detect_label, f->in_server, f->in_port);
+}
+
+static void
+on_test_smtp(GtkButton *b, AccountForm *f)
+{
+    start_test(f, f->smtp_test_label, f->smtp_server, f->smtp_port);
+}
+
 static GtkWidget *
 password_entry(void)
 {
@@ -148,7 +348,7 @@ build_identity(AccountForm *f, gboolean with_password)
 static GtkWidget *
 build_incoming(AccountForm *f, gboolean with_password)
 {
-    GtkWidget *t = form_table(7), *hb;
+    GtkWidget *t = form_table(10), *hb;
     int        r = 0;
 
     f->proto = gtk_combo_box_text_new();
@@ -157,8 +357,11 @@ build_incoming(AccountForm *f, gboolean with_password)
     gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(f->proto),
                                    "POP3 (se descarga a esta computadora)");
     form_row(t, r++, "_Protocolo:", f->proto, NULL);
-    f->in_server = gtk_entry_new();
-    form_row(t, r++, "_Servidor:", f->in_server, NULL);
+    f->in_combo = server_combo(&f->in_store);
+    f->in_server = gtk_bin_get_child(GTK_BIN(f->in_combo));
+    form_row(t, r++, "_Servidor:", f->in_combo,
+             "Elegí uno de los encontrados o escribí el tuyo");
+    g_signal_connect(f->in_combo, "changed", G_CALLBACK(on_in_combo_changed), f);
     hb = gtk_hbox_new(FALSE, 10);
     f->in_sec = sec_combo();
     f->in_port = port_spin();
@@ -176,6 +379,33 @@ build_incoming(AccountForm *f, gboolean with_password)
                          GTK_FILL, GTK_FILL, 0, 0);
         r++;
     }
+    {
+        /* detectar servidores y probar la conexión */
+        GtkWidget *hb2 = gtk_hbox_new(FALSE, 6), *tb;
+        f->detect_btn = gtk_button_new_with_mnemonic("_Detectar servidores");
+        gtk_button_set_image(GTK_BUTTON(f->detect_btn),
+            gtk_image_new_from_stock(GTK_STOCK_FIND, GTK_ICON_SIZE_BUTTON));
+        gtk_widget_set_tooltip_text(f->detect_btn,
+            "Busca en el DNS del dominio y prueba imap., mail., pop., smtp. "
+            "en los puertos habituales");
+        g_signal_connect(f->detect_btn, "clicked", G_CALLBACK(on_detect_clicked), f);
+        tb = gtk_button_new_with_mnemonic("_Probar conexión");
+        g_signal_connect(tb, "clicked", G_CALLBACK(on_test_in), f);
+        gtk_box_pack_start(GTK_BOX(hb2), f->detect_btn, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(hb2), tb, FALSE, FALSE, 0);
+        f->spinner = gtk_spinner_new();
+        gtk_box_pack_start(GTK_BOX(hb2), f->spinner, FALSE, FALSE, 0);
+        gtk_widget_set_no_show_all(f->spinner, TRUE);
+        gtk_table_attach(GTK_TABLE(t), hb2, 1, 2, r, r + 1, GTK_FILL, GTK_FILL, 0, 4);
+        r++;
+        f->detect_label = gtk_label_new(NULL);
+        gtk_label_set_line_wrap(GTK_LABEL(f->detect_label), TRUE);
+        gtk_misc_set_alignment(GTK_MISC(f->detect_label), 0, 0);
+        gtk_widget_set_size_request(f->detect_label, 380, -1);
+        gtk_table_attach(GTK_TABLE(t), f->detect_label, 0, 2, r, r + 1,
+                         GTK_FILL, GTK_FILL, 0, 2);
+        r++;
+    }
     f->in_note = gtk_label_new(NULL);
     gtk_label_set_line_wrap(GTK_LABEL(f->in_note), TRUE);
     gtk_misc_set_alignment(GTK_MISC(f->in_note), 0, 0);
@@ -191,11 +421,14 @@ build_incoming(AccountForm *f, gboolean with_password)
 static GtkWidget *
 build_outgoing(AccountForm *f)
 {
-    GtkWidget *t = form_table(6), *hb, *lt;
+    GtkWidget *t = form_table(7), *hb, *lt;
     int        r = 0;
 
-    f->smtp_server = gtk_entry_new();
-    form_row(t, r++, "Servidor _SMTP:", f->smtp_server, NULL);
+    f->smtp_combo = server_combo(&f->smtp_store);
+    f->smtp_server = gtk_bin_get_child(GTK_BIN(f->smtp_combo));
+    form_row(t, r++, "Servidor _SMTP:", f->smtp_combo,
+             "Elegí uno de los encontrados o escribí el tuyo");
+    g_signal_connect(f->smtp_combo, "changed", G_CALLBACK(on_smtp_combo_changed), f);
     hb = gtk_hbox_new(FALSE, 10);
     f->smtp_sec = sec_combo();
     f->smtp_port = port_spin();
@@ -219,6 +452,18 @@ build_outgoing(AccountForm *f)
     form_row(lt, 1, "C_ontraseña:", f->smtp_password, NULL);
     f->smtp_login_box = lt;
     gtk_table_attach(GTK_TABLE(t), lt, 0, 2, r, r + 1, GTK_FILL, GTK_FILL, 0, 0);
+    r++;
+    {
+        GtkWidget *hb2 = gtk_hbox_new(FALSE, 8);
+        GtkWidget *tb = gtk_button_new_with_mnemonic("_Probar conexión");
+        g_signal_connect(tb, "clicked", G_CALLBACK(on_test_smtp), f);
+        f->smtp_test_label = gtk_label_new(NULL);
+        gtk_label_set_line_wrap(GTK_LABEL(f->smtp_test_label), TRUE);
+        gtk_misc_set_alignment(GTK_MISC(f->smtp_test_label), 0, 0.5);
+        gtk_box_pack_start(GTK_BOX(hb2), tb, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(hb2), f->smtp_test_label, TRUE, TRUE, 0);
+        gtk_table_attach(GTK_TABLE(t), hb2, 1, 2, r, r + 1, GTK_FILL, GTK_FILL, 0, 4);
+    }
 
     g_signal_connect(f->smtp_sec, "changed", G_CALLBACK(update_smtp_port), f);
     g_signal_connect(f->smtp_auth, "toggled", G_CALLBACK(update_sensitivity), f);
@@ -446,15 +691,20 @@ on_prepare(GtkAssistant *as, GtkWidget *page, Wizard *wz)
             tmp->email = g_strstrip(g_strdup(email));
             prov = account_guess_servers(tmp);
             form_load_servers(&wz->f, tmp);
-            if (prov)
+            gtk_list_store_clear(wz->f.in_store);
+            gtk_list_store_clear(wz->f.smtp_store);
+            gtk_label_set_text(GTK_LABEL(wz->f.detect_label), "");
+            if (prov) {
                 m = g_markup_printf_escaped(
                     "<b>Reconocí tu proveedor: %s.</b> Completé los datos; "
                     "normalmente no hay que tocar nada.", prov);
-            else
+            } else {
                 m = g_markup_printf_escaped(
-                    "No conozco tu proveedor, así que <b>adiviné</b> los datos "
-                    "más comunes. Revisalos con la información de tu servicio "
-                    "de correo.");
+                    "No conozco tu proveedor, así que <b>busco sus servidores</b> "
+                    "(DNS y nombres típicos como imap., mail. o smtp.). También "
+                    "podés escribirlos a mano.");
+                start_detect(&wz->f);
+            }
             gtk_label_set_markup(GTK_LABEL(wz->f.provider_label), m);
             g_free(m);
             account_free(tmp);
@@ -641,6 +891,7 @@ account_wizard_run(GtkWindow *parent)
 
     gtk_widget_show_all(wz.assistant);
     gtk_main();
+    form_cleanup(&wz.f);
     gtk_widget_destroy(wz.assistant);
     g_free(wz.f.guessed_for);
     return wz.applied ? wz.acc : NULL;
@@ -708,6 +959,7 @@ account_edit_run(GtkWindow *parent, Account *a)
         saved = TRUE;
         break;
     }
+    form_cleanup(&f);
     gtk_widget_destroy(dlg);
     return saved;
 }

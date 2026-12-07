@@ -12,7 +12,7 @@ CFLAGS  += -std=gnu99 -Wall -Wextra -Wno-unused-parameter \
 LDLIBS  += $(shell pkg-config --libs $(PKGS))
 
 SRC = src/main.c src/mainwin.c src/msgview.c src/message.c src/attach.c \
-      src/account.c src/accountdlg.c
+      src/account.c src/accountdlg.c src/probe.c
 OBJ = $(SRC:.c=.o)
 BIN = pelicanmail
 

@@ -13,7 +13,11 @@ Solo correo: para chat está **RhinoChat** (XMPP) y para grupos de noticias **Ti
 
 ## Estado: etapa 1 (lector local)
 
-- Ventana de tres paneles: carpetas | lista de mensajes / vista previa.
+- **Dos diseños** (*Ver*): clásico (lista arriba, mensaje abajo) o
+  **3 columnas** (carpetas | lista | mensaje), con la lista en filas de dos
+  líneas. La **vista previa se puede ocultar** (F8) para ver solo la lista;
+  entonces el doble clic abre el mensaje en su propia ventana. Se recuerda
+  el diseño y la posición de los divisores.
 - Lee carpetas **Maildir** (`cur/`, `new/`) y carpetas con archivos `.eml`.
 - Asuntos y remitentes decodificados (RFC 2047) en cualquier codificación,
   **emojis incluidos**.
@@ -28,17 +32,24 @@ Solo correo: para chat está **RhinoChat** (XMPP) y para grupos de noticias **Ti
 - **Barra lateral de adjuntos** a la derecha del cuerpo del mensaje:
   ícono, nombre y debajo tamaño · tipo. Aparece solo si hay adjuntos y se
   ensancha arrastrando el divisor:
-  - **Doble clic** o Enter: abre con la aplicación asociada a su tipo MIME.
+  - **Doble clic** o Enter: abre con el programa que el sistema tiene para
+    ese tipo (visor de imágenes, lector de PDF, LibreOffice…), aunque el
+    adjunto venga marcado como genérico (se reconoce por la extensión).
     Si no hay ninguna, aparece un diálogo para elegirla entre las instaladas;
     con "Usar siempre" queda guardada (en `~/.config/mimeapps.list`), sin
     escribir comandos.
   - **Clic derecho**: *Abrir*, *Abrir con ▸*, *Guardar como…*.
-  - Botones chicos: abrir, guardar como y guardar todos en una carpeta.
+  - Botón **Guardar todo…** y botones chicos para abrir y guardar como.
+  - **Arrastrar** un adjunto al escritorio o a una carpeta lo copia ahí.
+  - **Miniaturas** de las imágenes adjuntas (*Ver → Miniaturas*).
   - Pide confirmación antes de abrir adjuntos ejecutables.
 - **Cuentas**: asistente paso a paso (la primera vez se ofrece solo) que
   reconoce Gmail, Outlook, Yahoo, iCloud, GMX, Posteo, Riseup, Disroot y
-  Proton (Bridge) y completa servidores y puertos; para otros dominios
-  propone `imap.dominio` / `smtp.dominio`. Diálogo *Editar → Cuentas* para
+  Proton (Bridge) y completa servidores y puertos. Para otros dominios
+  **detecta los servidores**: consulta el DNS del dominio (registros SRV,
+  RFC 6186/8314) y prueba `imap.`, `mail.`, `pop.`, `smtp.` y el dominio en
+  los puertos habituales; lo encontrado aparece en una lista desplegable y
+  siempre se puede escribir uno personalizado. Botón **Probar conexión**. Diálogo *Editar → Cuentas* para
   agregar, editar (General, Recepción, Envío, Firma), eliminar y elegir la
   predeterminada. Avisa si una cuenta se conecta sin cifrar.
 - **Contraseñas**: en `~/.config/pelicanmail/passwords`, aparte de la
@@ -93,7 +104,8 @@ ves cuadraditos, el problema es de fuentes, no del programa.
 2. OpenPGP con GPGME (vía GMime): descifrar PGP/MIME e inline, verificar
    firmas, indicador verde/amarillo/rojo
 3. IMAP4 con libetpan: TLS/STARTTLS, caché en SQLite, IDLE
-4. Redactar y enviar (SMTP): firmar y cifrar al enviar
+4. Redactar y enviar (SMTP): firmar y cifrar al enviar; adjuntar
+   arrastrando archivos a la ventana de redacción
 5. Varias cuentas, POP3
 
 La red irá siempre en hilos aparte para no bloquear la interfaz.
@@ -110,6 +122,7 @@ src/message.c   GMime: carga, cuerpo, adjuntos, detección PGP, HTML→texto
 src/attach.c    guardar, extraer a temporal, abrir con la app asociada
 src/account.c   cuentas: modelo, accounts.conf, passwords, autodetección
 src/accountdlg.c asistente de nueva cuenta, editor y lista de cuentas
+src/probe.c     detección de servidores (SRV + nombres típicos) y pruebas
 tests/          generador de correos de prueba (make samples)
 ```
 

@@ -178,6 +178,9 @@ main(int argc, char **argv)
         attach(m, "b2", "image/png", fn, png, png_len);
         g_free(fn);
     }
+    /* .odt declarado como genérico: se reconoce por la extensión */
+    attach(m, "b2", "application/octet-stream", "notas-de-observacion.odt",
+           (const guchar *) "PK\x03\x04 (documento de prueba)", 28);
     attach(m, "b2", "application/x-shellscript", "instalar.sh",
            (const guchar *) "#!/bin/sh\necho hola\n", 20);
     g_string_append(m, "--b2--\r\n");

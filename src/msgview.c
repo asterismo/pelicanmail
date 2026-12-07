@@ -1,6 +1,7 @@
 /* msgview.c - vista de un mensaje
  * PelicanMail - GPLv3 o posterior */
 #include <string.h>
+#include <glib/gstdio.h>
 #include "msgview.h"
 #include "message.h"
 #include "attach.h"
@@ -10,7 +11,11 @@ enum { H_FROM, H_TO, H_CC, H_DATE, H_N };
 static const char *hdr_names[H_N] = { "De:", "Para:", "Cc:", "Fecha:" };
 
 /* columnas de la lista de adjuntos */
-enum { AT_ICON, AT_NAME, AT_TYPE, AT_SIZESTR, AT_SIZE, AT_INDEX, AT_MARKUP, AT_N };
+enum { AT_ICON, AT_NAME, AT_TYPE, AT_SIZESTR, AT_SIZE, AT_INDEX, AT_MARKUP, AT_THUMB, AT_N };
+
+#define THUMB_W 80
+#define THUMB_H 64
+#define THUMB_MAX_BYTES (15 * 1024 * 1024)
 
 struct _MsgView {
     GtkWidget     *box;
@@ -28,6 +33,7 @@ struct _MsgView {
     GtkListStore  *attach_store;
     GMimeMessage  *msg;
     GPtrArray     *atts;
+    gboolean       thumbs;   /* miniaturas de imágenes adjuntas */
 };
 
 /* ---------- diálogos de error ---------- */
@@ -491,6 +497,87 @@ on_attach_save_btn(GtkButton *b, MsgView *mv)
         do_save_as(mv, i);
 }
 
+/* Al soltar: se extrae el adjunto a un temporal y se entrega su URI;
+ * el administrador de archivos hace la copia al destino. */
+static void
+on_attach_drag_data_get(GtkWidget *w, GdkDragContext *ctx, GtkSelectionData *sel,
+                        guint info, guint time, MsgView *mv)
+{
+    guint      i;
+    GMimePart *part;
+    GError    *err = NULL;
+    char      *path, *uri;
+    char      *uris[2] = { NULL, NULL };
+
+    if (!selected_attach(mv, &i) || !(part = att_part(mv, i)))
+        return;
+    path = attach_extract_temp(part, i, &err);
+    if (!path) {
+        g_warning("No se pudo preparar el adjunto: %s", err->message);
+        g_clear_error(&err);
+        return;
+    }
+    g_chmod(path, 0644);   /* la copia del usuario debe poder editarse */
+    uri = g_filename_to_uri(path, NULL, NULL);
+    uris[0] = uri;
+    gtk_selection_data_set_uris(sel, uris);
+    g_free(uri);
+    g_free(path);
+}
+
+static void rebuild_attach_list(MsgView *mv);
+
+/* ---------- miniaturas ---------- */
+
+static void
+thumb_size_prepared(GdkPixbufLoader *l, int w, int h, gpointer data)
+{
+    double scale = MIN((double) THUMB_W / w, (double) THUMB_H / h);
+    if (scale < 1.0)
+        gdk_pixbuf_loader_set_size(l, MAX(1, (int) (w * scale)), MAX(1, (int) (h * scale)));
+}
+
+/* Miniatura de una imagen adjunta, o NULL si no se puede decodificar */
+static GdkPixbuf *
+make_thumbnail(GMimePart *part, gssize size)
+{
+    GMimeDataWrapper *dw = g_mime_part_get_content(part);
+    GMimeStream      *mem;
+    GByteArray       *bytes;
+    GdkPixbufLoader  *loader;
+    GdkPixbuf        *pix = NULL;
+
+    if (!dw || size <= 0 || size > THUMB_MAX_BYTES)
+        return NULL;
+    mem = g_mime_stream_mem_new();
+    g_mime_data_wrapper_write_to_stream(dw, mem);
+    bytes = g_mime_stream_mem_get_byte_array(GMIME_STREAM_MEM(mem));
+
+    loader = gdk_pixbuf_loader_new();
+    g_signal_connect(loader, "size-prepared", G_CALLBACK(thumb_size_prepared), NULL);
+    if (gdk_pixbuf_loader_write(loader, bytes->data, bytes->len, NULL) &&
+        gdk_pixbuf_loader_close(loader, NULL)) {
+        pix = gdk_pixbuf_loader_get_pixbuf(loader);
+        if (pix)
+            pix = gdk_pixbuf_apply_embedded_orientation(pix);   /* fotos de celular */
+    } else {
+        gdk_pixbuf_loader_close(loader, NULL);
+    }
+    g_object_unref(loader);
+    g_object_unref(mem);
+    return pix;
+}
+
+void
+msgview_set_thumbnails(MsgView *mv, gboolean on)
+{
+    if (mv->thumbs == on)
+        return;
+    mv->thumbs = on;
+    if (mv->atts)
+        rebuild_attach_list(mv);
+}
+
 static void
 rebuild_attach_list(MsgView *mv)
 {
@@ -519,13 +606,21 @@ rebuild_attach_list(MsgView *mv)
         char      *markup = g_markup_printf_escaped(
             "%s\n<small><span foreground=\"#666666\">%s · %s</span></small>",
             name, ssize, desc);
-        gtk_list_store_set(mv->attach_store, &it, AT_ICON, icon, AT_NAME, name,
+        GdkPixbuf *thumb = (mv->thumbs && g_str_has_prefix(mime, "image/"))
+                           ? make_thumbnail(part, size) : NULL;
+        gtk_list_store_set(mv->attach_store, &it, AT_ICON, thumb ? NULL : icon,
+                           AT_NAME, name,
                            AT_TYPE, desc, AT_SIZESTR, ssize, AT_SIZE, (gint64) size,
-                           AT_INDEX, i, AT_MARKUP, markup, -1);
+                           AT_INDEX, i, AT_MARKUP, markup, AT_THUMB, thumb, -1);
+        if (thumb)
+            g_object_unref(thumb);
         g_free(markup);
         if (icon) g_object_unref(icon);
         g_free(ssize); g_free(desc); g_free(ctype); g_free(mime); g_free(name);
     }
+
+    /* que el ancho se recalcule: sin miniaturas grandes la columna se achica */
+    gtk_tree_view_columns_autosize(GTK_TREE_VIEW(mv->attach_view));
 
     tsize = g_format_size(total);
     title = g_strdup_printf(mv->atts->len == 1 ? "%u adjunto\n%s" : "%u adjuntos\n%s",
@@ -672,6 +767,22 @@ msgview_show_file(MsgView *mv, const char *path, GError **err)
     return TRUE;
 }
 
+void
+msgview_free(MsgView *mv)
+{
+    if (mv->atts) g_ptr_array_free(mv->atts, TRUE);
+    if (mv->msg) g_object_unref(mv->msg);
+    g_free(mv);
+}
+
+/* Asunto del mensaje mostrado (nuevo), para títulos de ventana */
+char *
+msgview_title(MsgView *mv)
+{
+    const char *s = mv->msg ? g_mime_message_get_subject(mv->msg) : NULL;
+    return (s && *s) ? g_utf8_make_valid(s, -1) : g_strdup("(sin asunto)");
+}
+
 GtkWidget *
 msgview_widget(MsgView *mv)
 {
@@ -765,6 +876,24 @@ build_header(MsgView *mv)
     return vbox;
 }
 
+/* Ícono del tipo de archivo o miniatura de la imagen */
+static void
+icon_visible_func(GtkTreeViewColumn *c, GtkCellRenderer *r, GtkTreeModel *m,
+                  GtkTreeIter *it, gpointer data)
+{
+    GdkPixbuf *thumb = NULL;
+    GIcon     *icon = NULL;
+
+    gtk_tree_model_get(m, it, AT_THUMB, &thumb, AT_ICON, &icon, -1);
+    /* un solo renderizador: la miniatura si existe, si no el ícono del tipo */
+    if (thumb)
+        g_object_set(r, "gicon", NULL, "pixbuf", thumb, NULL);
+    else
+        g_object_set(r, "pixbuf", NULL, "gicon", icon, NULL);
+    if (thumb) g_object_unref(thumb);
+    if (icon) g_object_unref(icon);
+}
+
 static GtkWidget *
 build_attach_pane(MsgView *mv)
 {
@@ -787,26 +916,25 @@ build_attach_pane(MsgView *mv)
     gtk_box_pack_start(GTK_BOX(bar),
         small_button(GTK_STOCK_SAVE_AS, "Guardar el adjunto seleccionado como…",
                      G_CALLBACK(on_attach_save_btn), mv), FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(bar),
-        small_button(GTK_STOCK_HARDDISK, "Guardar todos los adjuntos en una carpeta…",
-                     G_CALLBACK(on_save_all), mv), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(vbox), bar, FALSE, FALSE, 0);
 
     /* lista lateral: ícono | nombre + (tamaño · tipo) en dos líneas */
     mv->attach_store = gtk_list_store_new(AT_N, G_TYPE_ICON, G_TYPE_STRING, G_TYPE_STRING,
                                           G_TYPE_STRING, G_TYPE_INT64, G_TYPE_UINT,
-                                          G_TYPE_STRING);
+                                          G_TYPE_STRING, GDK_TYPE_PIXBUF);
     mv->attach_view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(mv->attach_store));
     gtk_tree_view_set_headers_visible(GTK_TREE_VIEW(mv->attach_view), FALSE);
     gtk_tree_view_set_rules_hint(GTK_TREE_VIEW(mv->attach_view), TRUE);
     gtk_widget_set_tooltip_text(mv->attach_view,
-        "Doble clic: abrir · Clic derecho: abrir con… / guardar como…");
+        "Doble clic: abrir con el programa del sistema · Clic derecho: abrir con… / "
+        "guardar como… · Arrastrar: copiar a una carpeta");
 
     c = gtk_tree_view_column_new();
     r = gtk_cell_renderer_pixbuf_new();
     g_object_set(r, "stock-size", GTK_ICON_SIZE_LARGE_TOOLBAR, "xpad", 2, NULL);
     gtk_tree_view_column_pack_start(c, r, FALSE);
-    gtk_tree_view_column_add_attribute(c, r, "gicon", AT_ICON);
+    g_object_set(r, "ypad", 2, NULL);
+    gtk_tree_view_column_set_cell_data_func(c, r, icon_visible_func, NULL, NULL);
     r = gtk_cell_renderer_text_new();
     g_object_set(r, "ellipsize", PANGO_ELLIPSIZE_MIDDLE, NULL);
     gtk_tree_view_column_pack_start(c, r, TRUE);
@@ -817,12 +945,31 @@ build_attach_pane(MsgView *mv)
     g_signal_connect(mv->attach_view, "button-press-event", G_CALLBACK(on_attach_view_press), mv);
     g_signal_connect(mv->attach_view, "popup-menu", G_CALLBACK(on_attach_popup_menu), mv);
 
+    /* arrastrar un adjunto hacia el escritorio o una carpeta */
+    {
+        static const GtkTargetEntry targets[] = { { "text/uri-list", 0, 0 } };
+        gtk_tree_view_enable_model_drag_source(GTK_TREE_VIEW(mv->attach_view),
+            GDK_BUTTON1_MASK, targets, G_N_ELEMENTS(targets), GDK_ACTION_COPY);
+        g_signal_connect(mv->attach_view, "drag-data-get",
+                         G_CALLBACK(on_attach_drag_data_get), mv);
+    }
+
     mv->attach_sw = gtk_scrolled_window_new(NULL, NULL);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(mv->attach_sw),
                                    GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_shadow_type(GTK_SCROLLED_WINDOW(mv->attach_sw), GTK_SHADOW_IN);
     gtk_container_add(GTK_CONTAINER(mv->attach_sw), mv->attach_view);
     gtk_box_pack_start(GTK_BOX(vbox), mv->attach_sw, TRUE, TRUE, 0);
+
+    /* botón bien visible para guardar todo de una vez */
+    {
+        GtkWidget *b = gtk_button_new_with_mnemonic("_Guardar todo…");
+        gtk_button_set_image(GTK_BUTTON(b),
+            gtk_image_new_from_stock(GTK_STOCK_SAVE, GTK_ICON_SIZE_BUTTON));
+        gtk_widget_set_tooltip_text(b, "Guardar todos los adjuntos en una carpeta");
+        g_signal_connect(b, "clicked", G_CALLBACK(on_save_all), mv);
+        gtk_box_pack_start(GTK_BOX(vbox), b, FALSE, FALSE, 3);
+    }
 
     gtk_widget_set_size_request(vbox, 190, -1);
     gtk_widget_show_all(vbox);

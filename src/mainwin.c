@@ -28,7 +28,19 @@ struct _MainWin {
     GPtrArray    *pending;        /* rutas por leer */
     guint         pending_pos;
     guint         load_id;
+    /* diseño */
+    GtkWidget    *hpaned, *inner;     /* inner: vpaned o hpaned */
+    GtkWidget    *list_box, *preview; /* lista y vista previa (se reubican) */
+    int           layout;             /* LAYOUT_* */
+    gboolean      show_preview;
+    GtkWidget    *mi_preview, *mi_layout[2], *mi_thumbs;
+    gboolean      show_thumbs;
+    GtkTreeViewColumn *col_wide[4];   /* De, Asunto, Fecha, Tamaño */
+    GtkTreeViewColumn *col_compact;   /* dos líneas, para 3 columnas */
+    gboolean      syncing_menu;
 };
+
+enum { LAYOUT_CLASSIC = 0, LAYOUT_COLUMNS = 1 };
 
 /* ---------- utilidades ---------- */
 
@@ -374,6 +386,10 @@ on_message_changed(GtkTreeSelection *sel, MainWin *mw)
     if (!gtk_tree_selection_get_selected(sel, &model, &it))
         return;
     gtk_tree_model_get(model, &it, L_PATH, &path, -1);
+    if (!mw->show_preview) {      /* sin vista previa no se carga nada */
+        g_free(path);
+        return;
+    }
     if (g_strcmp0(path, mw->current_path) != 0) {
         if (!msgview_show_file(mw->mv, path, &err)) {
             set_status(mw, "Error: %s", err->message);
@@ -458,9 +474,12 @@ on_about(GtkWidget *w, MainWin *mw)
         NULL);
 }
 
+static void save_split(MainWin *mw);
+
 static void
 on_quit(GtkWidget *w, MainWin *mw)
 {
+    save_split(mw);
     stop_loading(mw);
     gtk_main_quit();
 }
@@ -539,6 +558,192 @@ on_sort_changed(GtkTreeSortable *s, MainWin *mw)
 out:
     g_key_file_free(kf);
     g_free(dir);
+    g_free(path);
+}
+
+/* ---------- preferencias simples en pelicanmail.conf ---------- */
+
+static int
+conf_get_int(const char *group, const char *key, int def)
+{
+    GKeyFile *kf = g_key_file_new();
+    char     *path = config_path();
+    GError   *e = NULL;
+    int       v = def;
+
+    if (g_key_file_load_from_file(kf, path, G_KEY_FILE_NONE, NULL)) {
+        v = g_key_file_get_integer(kf, group, key, &e);
+        if (e) { v = def; g_error_free(e); }
+    }
+    g_key_file_free(kf);
+    g_free(path);
+    return v;
+}
+
+static void
+conf_set_int(const char *group, const char *key, int v)
+{
+    GKeyFile *kf = g_key_file_new();
+    char     *path = config_path(), *dir = g_path_get_dirname(path), *data;
+
+    g_key_file_load_from_file(kf, path, G_KEY_FILE_KEEP_COMMENTS, NULL);
+    g_key_file_set_integer(kf, group, key, v);
+    data = g_key_file_to_data(kf, NULL, NULL);
+    g_mkdir_with_parents(dir, 0700);
+    g_file_set_contents(path, data, -1, NULL);
+    g_free(data);
+    g_free(dir);
+    g_free(path);
+    g_key_file_free(kf);
+}
+
+/* ---------- diseño: clásico o 3 columnas, vista previa visible o no ---------- */
+
+static void
+apply_layout(MainWin *mw)
+{
+    GtkWidget *inner;
+
+    g_object_ref(mw->list_box);
+    g_object_ref(mw->preview);
+    if (mw->inner) {
+        gtk_container_remove(GTK_CONTAINER(mw->inner), mw->list_box);
+        gtk_container_remove(GTK_CONTAINER(mw->inner), mw->preview);
+        gtk_widget_destroy(mw->inner);
+    }
+
+    if (mw->layout == LAYOUT_COLUMNS) {
+        /* carpetas | lista | mensaje */
+        inner = gtk_hpaned_new();
+        gtk_paned_pack1(GTK_PANED(inner), mw->list_box, TRUE, FALSE);
+        gtk_paned_pack2(GTK_PANED(inner), mw->preview, TRUE, FALSE);
+        gtk_paned_set_position(GTK_PANED(inner),
+            conf_get_int("diseno", "columnas_lista", 420));
+    } else {
+        /* carpetas | lista arriba, mensaje abajo */
+        inner = gtk_vpaned_new();
+        gtk_paned_pack1(GTK_PANED(inner), mw->list_box, FALSE, FALSE);
+        gtk_paned_pack2(GTK_PANED(inner), mw->preview, TRUE, FALSE);
+        gtk_paned_set_position(GTK_PANED(inner),
+            conf_get_int("diseno", "clasico_lista", 250));
+    }
+    mw->inner = inner;
+    {
+        /* en 3 columnas la lista es angosta: filas de dos líneas */
+        gboolean compact = mw->layout == LAYOUT_COLUMNS && mw->show_preview;
+        int i;
+        for (i = 0; i < 4; i++)
+            gtk_tree_view_column_set_visible(mw->col_wide[i], !compact);
+        gtk_tree_view_column_set_visible(mw->col_compact, compact);
+    }
+    gtk_paned_pack2(GTK_PANED(mw->hpaned), inner, TRUE, FALSE);
+    gtk_widget_show(inner);
+    gtk_widget_show_all(mw->list_box);
+    gtk_widget_set_visible(mw->preview, mw->show_preview);
+
+    g_object_unref(mw->list_box);
+    g_object_unref(mw->preview);
+}
+
+/* Guarda la posición del divisor del diseño actual */
+static void
+save_split(MainWin *mw)
+{
+    if (mw->inner && mw->show_preview)
+        conf_set_int("diseno",
+                     mw->layout == LAYOUT_COLUMNS ? "columnas_lista" : "clasico_lista",
+                     gtk_paned_get_position(GTK_PANED(mw->inner)));
+}
+
+static void
+on_toggle_preview(GtkCheckMenuItem *item, MainWin *mw)
+{
+    if (mw->syncing_menu)
+        return;
+    save_split(mw);
+    mw->show_preview = gtk_check_menu_item_get_active(item);
+    conf_set_int("diseno", "vista_previa", mw->show_preview);
+    apply_layout(mw);   /* sin vista previa la lista usa todas las columnas */
+    if (mw->show_preview) {
+        /* mostrar el mensaje seleccionado, si hay */
+        g_free(mw->current_path);
+        mw->current_path = NULL;
+        g_signal_emit_by_name(gtk_tree_view_get_selection(GTK_TREE_VIEW(mw->list_view)),
+                              "changed");
+    } else {
+        msgview_clear(mw->mv);
+        g_free(mw->current_path);
+        mw->current_path = NULL;
+    }
+}
+
+static void
+on_toggle_thumbs(GtkCheckMenuItem *item, MainWin *mw)
+{
+    if (mw->syncing_menu)
+        return;
+    mw->show_thumbs = gtk_check_menu_item_get_active(item);
+    conf_set_int("diseno", "miniaturas", mw->show_thumbs);
+    msgview_set_thumbnails(mw->mv, mw->show_thumbs);
+}
+
+static void
+on_layout(GtkRadioMenuItem *item, MainWin *mw)
+{
+    int layout = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item), "layout"));
+
+    if (mw->syncing_menu || !gtk_check_menu_item_get_active(GTK_CHECK_MENU_ITEM(item)) ||
+        layout == mw->layout)
+        return;
+    save_split(mw);
+    mw->layout = layout;
+    conf_set_int("diseno", "disposicion", layout);
+    apply_layout(mw);
+}
+
+/* ---------- mensaje en ventana propia (doble clic) ---------- */
+
+static void
+on_msgwin_destroy(GtkWidget *w, MsgView *mv)
+{
+    msgview_free(mv);
+}
+
+static void
+open_message_window(MainWin *mw, const char *path)
+{
+    MsgView   *mv = msgview_new();
+    GtkWidget *win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+    GError    *err = NULL;
+    char      *title;
+
+    gtk_window_set_default_size(GTK_WINDOW(win), 820, 620);
+    gtk_container_add(GTK_CONTAINER(win), msgview_widget(mv));
+    msgview_set_thumbnails(mv, mw->show_thumbs);
+    g_signal_connect(win, "destroy", G_CALLBACK(on_msgwin_destroy), mv);
+    if (!msgview_show_file(mv, path, &err)) {
+        set_status(mw, "Error: %s", err->message);
+        g_clear_error(&err);
+        gtk_widget_destroy(win);
+        return;
+    }
+    title = msgview_title(mv);
+    gtk_window_set_title(GTK_WINDOW(win), title);
+    g_free(title);
+    gtk_widget_show_all(win);
+}
+
+static void
+on_message_activated(GtkTreeView *tv, GtkTreePath *p, GtkTreeViewColumn *c, MainWin *mw)
+{
+    GtkTreeModel *model = gtk_tree_view_get_model(tv);
+    GtkTreeIter   it;
+    char         *path;
+
+    if (!gtk_tree_model_get_iter(model, &it, p))
+        return;
+    gtk_tree_model_get(model, &it, L_PATH, &path, -1);
+    open_message_window(mw, path);
     g_free(path);
 }
 
@@ -639,6 +844,26 @@ build_menubar(MainWin *mw, GtkAccelGroup *accel)
     gtk_menu_shell_append(GTK_MENU_SHELL(bar), top);
 
     m = gtk_menu_new();
+    mw->mi_preview = gtk_check_menu_item_new_with_mnemonic("_Vista previa del mensaje");
+    gtk_widget_add_accelerator(mw->mi_preview, "activate", accel, GDK_KEY_F8, 0,
+                               GTK_ACCEL_VISIBLE);
+    gtk_menu_shell_append(GTK_MENU_SHELL(m), mw->mi_preview);
+    mw->mi_thumbs = gtk_check_menu_item_new_with_mnemonic("_Miniaturas de imágenes adjuntas");
+    gtk_menu_shell_append(GTK_MENU_SHELL(m), mw->mi_thumbs);
+    gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
+    {
+        GSList *grp = NULL;
+        const char *names[2] = { "Diseño _clásico (lista arriba, mensaje abajo)",
+                                 "Diseño en _3 columnas" };
+        int i;
+        for (i = 0; i < 2; i++) {
+            mw->mi_layout[i] = gtk_radio_menu_item_new_with_mnemonic(grp, names[i]);
+            grp = gtk_radio_menu_item_get_group(GTK_RADIO_MENU_ITEM(mw->mi_layout[i]));
+            g_object_set_data(G_OBJECT(mw->mi_layout[i]), "layout", GINT_TO_POINTER(i));
+            gtk_menu_shell_append(GTK_MENU_SHELL(m), mw->mi_layout[i]);
+        }
+    }
+    gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
     add_menu_item(m, GTK_STOCK_REFRESH, "_Recargar carpeta", accel, GDK_KEY_F5,
                   0, G_CALLBACK(on_reload), mw);
     top = gtk_menu_item_new_with_mnemonic("_Ver");
@@ -736,6 +961,19 @@ add_text_col(GtkWidget *tv, const char *title, int col_text, int sort_col,
     return col;
 }
 
+static void
+compact_cell(GtkTreeViewColumn *c, GtkCellRenderer *r, GtkTreeModel *m,
+             GtkTreeIter *it, gpointer data)
+{
+    char *from, *subj, *date, *markup;
+
+    gtk_tree_model_get(m, it, L_FROM, &from, L_SUBJECT, &subj, L_DATESTR, &date, -1);
+    markup = g_markup_printf_escaped("<b>%s</b>  <small>%s</small>\n%s",
+                                     from ? from : "", date ? date : "", subj ? subj : "");
+    g_object_set(r, "markup", markup, NULL);
+    g_free(markup); g_free(from); g_free(subj); g_free(date);
+}
+
 static GtkWidget *
 build_message_list(MainWin *mw)
 {
@@ -774,10 +1012,25 @@ build_message_list(MainWin *mw)
     gtk_tree_view_column_set_widget(col, header_icon("dialog-password", "Ordenar por firma/cifrado"));
     gtk_tree_view_append_column(GTK_TREE_VIEW(mw->list_view), col);
 
-    add_text_col(mw->list_view, "De", L_FROM, L_FROM, FALSE, 200);
-    add_text_col(mw->list_view, "Asunto", L_SUBJECT, L_SUBJECT, TRUE, -1);
-    add_text_col(mw->list_view, "Fecha", L_DATESTR, L_DATE, FALSE, 130);
+    mw->col_wide[0] = add_text_col(mw->list_view, "De", L_FROM, L_FROM, FALSE, 200);
+    mw->col_wide[1] = add_text_col(mw->list_view, "Asunto", L_SUBJECT, L_SUBJECT, TRUE, -1);
+    mw->col_wide[2] = add_text_col(mw->list_view, "Fecha", L_DATESTR, L_DATE, FALSE, 130);
     col = add_text_col(mw->list_view, "Tamaño", L_SIZESTR, L_SIZE, FALSE, 75);
+    mw->col_wide[3] = col;
+
+    /* columna compacta: «remitente · fecha» arriba, asunto abajo */
+    r = gtk_cell_renderer_text_new();
+    g_object_set(r, "ellipsize", PANGO_ELLIPSIZE_END, NULL);
+    col = gtk_tree_view_column_new();
+    gtk_tree_view_column_set_title(col, "Mensajes");
+    gtk_tree_view_column_pack_start(col, r, TRUE);
+    gtk_tree_view_column_set_cell_data_func(col, r, compact_cell, NULL, NULL);
+    gtk_tree_view_column_set_expand(col, TRUE);
+    gtk_tree_view_column_set_sort_column_id(col, L_DATE);
+    gtk_tree_view_column_set_visible(col, FALSE);
+    gtk_tree_view_append_column(GTK_TREE_VIEW(mw->list_view), col);
+    mw->col_compact = col;
+    col = mw->col_wide[3];
     {
         GList *cells = gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(col));
         g_object_set(cells->data, "xalign", 1.0, NULL);
@@ -786,6 +1039,8 @@ build_message_list(MainWin *mw)
 
     g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(mw->list_view)),
                      "changed", G_CALLBACK(on_message_changed), mw);
+    g_signal_connect(mw->list_view, "row-activated", G_CALLBACK(on_message_activated), mw);
+    gtk_widget_set_tooltip_text(mw->list_view, NULL);
 
     sw = gtk_scrolled_window_new(NULL, NULL);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw),
@@ -800,7 +1055,7 @@ mainwin_new(void)
 {
     MainWin       *mw = g_new0(MainWin, 1);
     GtkAccelGroup *accel = gtk_accel_group_new();
-    GtkWidget     *vbox, *hpaned, *vpaned, *frame;
+    GtkWidget     *vbox, *hpaned, *frame;
 
     mw->window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(GTK_WINDOW(mw->window), "PelicanMail");
@@ -814,26 +1069,42 @@ mainwin_new(void)
     gtk_box_pack_start(GTK_BOX(vbox), build_toolbar(mw), FALSE, FALSE, 0);
 
     hpaned = gtk_hpaned_new();
+    mw->hpaned = hpaned;
     gtk_container_set_border_width(GTK_CONTAINER(hpaned), 3);
     gtk_box_pack_start(GTK_BOX(vbox), hpaned, TRUE, TRUE, 0);
     gtk_paned_pack1(GTK_PANED(hpaned), build_folder_view(mw), FALSE, FALSE);
     gtk_paned_set_position(GTK_PANED(hpaned), 200);
 
-    vpaned = gtk_vpaned_new();
-    gtk_paned_pack2(GTK_PANED(hpaned), vpaned, TRUE, FALSE);
-    gtk_paned_pack1(GTK_PANED(vpaned), build_message_list(mw), FALSE, FALSE);
-    gtk_paned_set_position(GTK_PANED(vpaned), 250);
-
+    mw->list_box = build_message_list(mw);
     mw->mv = msgview_new();
     frame = gtk_frame_new(NULL);
     gtk_frame_set_shadow_type(GTK_FRAME(frame), GTK_SHADOW_IN);
     gtk_container_add(GTK_CONTAINER(frame), msgview_widget(mw->mv));
-    gtk_paned_pack2(GTK_PANED(vpaned), frame, TRUE, FALSE);
+    mw->preview = frame;
 
     mw->status = gtk_statusbar_new();
     gtk_box_pack_start(GTK_BOX(vbox), mw->status, FALSE, FALSE, 0);
 
     gtk_widget_show_all(mw->window);
+
+    /* diseño guardado */
+    mw->layout = conf_get_int("diseno", "disposicion", LAYOUT_CLASSIC) == LAYOUT_COLUMNS
+                 ? LAYOUT_COLUMNS : LAYOUT_CLASSIC;
+    mw->show_preview = conf_get_int("diseno", "vista_previa", 1) != 0;
+    mw->show_thumbs = conf_get_int("diseno", "miniaturas", 0) != 0;
+    msgview_set_thumbnails(mw->mv, mw->show_thumbs);
+    gtk_widget_show_all(mw->preview);
+    msgview_clear(mw->mv);
+    apply_layout(mw);
+    mw->syncing_menu = TRUE;
+    gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(mw->mi_preview), mw->show_preview);
+    gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(mw->mi_layout[mw->layout]), TRUE);
+    gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(mw->mi_thumbs), mw->show_thumbs);
+    mw->syncing_menu = FALSE;
+    g_signal_connect(mw->mi_thumbs, "toggled", G_CALLBACK(on_toggle_thumbs), mw);
+    g_signal_connect(mw->mi_preview, "toggled", G_CALLBACK(on_toggle_preview), mw);
+    g_signal_connect(mw->mi_layout[0], "toggled", G_CALLBACK(on_layout), mw);
+    g_signal_connect(mw->mi_layout[1], "toggled", G_CALLBACK(on_layout), mw);
     set_status(mw, "Listo. Abrí una carpeta de correo (Maildir o .eml) con Archivo → Abrir carpeta.");
     return mw;
 }

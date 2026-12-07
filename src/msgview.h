@@ -11,5 +11,8 @@ MsgView   *msgview_new(void);
 GtkWidget *msgview_widget(MsgView *mv);
 gboolean   msgview_show_file(MsgView *mv, const char *path, GError **err);
 void       msgview_clear(MsgView *mv);
+void       msgview_free(MsgView *mv);
+char      *msgview_title(MsgView *mv);
+void       msgview_set_thumbnails(MsgView *mv, gboolean on);
 
 #endif
