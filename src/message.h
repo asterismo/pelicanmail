@@ -39,6 +39,12 @@ GPtrArray    *msg_attachments(GMimeMessage *msg);
 
 CryptoKind    msg_crypto_kind(GMimeMessage *msg);
 
+/* Las mismas operaciones sobre cualquier raíz MIME (p. ej. el contenido
+ * ya descifrado de un mensaje cifrado) */
+GMimeObject  *msg_find_body(GMimeObject *root, gboolean *is_html);
+char         *msg_body_text_obj(GMimeObject *root);
+GPtrArray    *msg_attachments_obj(GMimeObject *root);
+
 /* Utilidades de cabeceras (cadenas nuevas, UTF-8 válido) */
 char         *msg_from_display(GMimeMessage *msg);
 char         *msg_addr_list(InternetAddressList *list);

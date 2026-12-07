@@ -11,7 +11,7 @@ Licencia: GNU GPL v3 o posterior (ver `COPYING`).
 
 Solo correo: para chat está **RhinoChat** (XMPP) y para grupos de noticias **TildeNews** (Usenet/NNTP), de la misma familia.
 
-## Estado: etapa 1 (lector local)
+## Estado: etapas 1 y 2 (lector local + OpenPGP)
 
 - **Dos diseños** (*Ver*): clásico (lista arriba, mensaje abajo) o
   **3 columnas** (carpetas | lista | mensaje), con la lista en filas de dos
@@ -55,8 +55,20 @@ Solo correo: para chat está **RhinoChat** (XMPP) y para grupos de noticias **Ti
 - **Contraseñas**: en `~/.config/pelicanmail/passwords`, aparte de la
   configuración (`accounts.conf`) y con permisos 0600. Se puede elegir no
   recordarlas. En la etapa 2 se podrán cifrar con tu clave GnuPG.
-- Detecta mensajes firmados o cifrados (PGP/MIME y PGP inline) y lo avisa
-  con una barra amarilla. El descifrado llega en la etapa 2.
+- **OpenPGP con GnuPG**: descifra y verifica PGP/MIME (cifrado, firmado y
+  firmado dentro de cifrado) y PGP inline. La frase de tu clave la pide
+  gpg-agent con su pinentry, como en cualquier programa de GnuPG. Una barra
+  arriba del mensaje muestra el resultado:
+  - **verde**: firma válida de una clave verificada;
+  - **amarillo**: firma correcta pero la clave no está verificada, o falta
+    la clave pública para comprobarla;
+  - **rojo**: firma inválida (el mensaje se alteró), clave revocada, o no
+    se pudo descifrar (con el motivo: falta tu clave privada, frase
+    incorrecta, datos dañados…);
+  - **azul**: cifrado sin firma.
+  Al pasar el mouse por la barra se ve la huella, la fecha de la firma y la
+  confianza en la clave. Los adjuntos de un mensaje cifrado aparecen ya
+  descifrados en la barra lateral.
 
 ## Dependencias
 
@@ -65,6 +77,7 @@ Solo correo: para chat está **RhinoChat** (XMPP) y para grupos de noticias **Ti
 | GTK+ 2 | 2.24 | `gtk+2` (serie l) |
 | GMime | 3.2 | `gmime` (serie l); si no lo tenés, está en SlackBuilds.org |
 | GLib/GIO | 2.52 | incluido |
+| GPGME + GnuPG 2 + pinentry | — | `gpgme`, `gnupg2`, `pinentry` (serie n); GMime tiene que estar compilado con GPGME |
 
 Para comprobarlas:
 
@@ -77,6 +90,7 @@ pkg-config --modversion gtk+-2.0 gmime-3.0
 ```sh
 make
 make samples                       # crea correos de prueba en tests/samples/
+make crypto-samples KEY=tu@correo  # firmados y cifrados con TU clave GnuPG
 ./pelicanmail tests/samples
 ```
 
@@ -101,8 +115,8 @@ ves cuadraditos, el problema es de fuentes, no del programa.
 ## Plan
 
 1. ~~Lector local: Maildir/.eml, asuntos con emojis, adjuntos, orden~~ ✔
-2. OpenPGP con GPGME (vía GMime): descifrar PGP/MIME e inline, verificar
-   firmas, indicador verde/amarillo/rojo
+2. ~~OpenPGP con GPGME (vía GMime): descifrar PGP/MIME e inline, verificar
+   firmas, indicador verde/amarillo/rojo~~ ✔
 3. IMAP4 con libetpan: TLS/STARTTLS, caché en SQLite, IDLE
 4. Redactar y enviar (SMTP): firmar y cifrar al enviar; adjuntar
    arrastrando archivos a la ventana de redacción
@@ -123,7 +137,9 @@ src/attach.c    guardar, extraer a temporal, abrir con la app asociada
 src/account.c   cuentas: modelo, accounts.conf, passwords, autodetección
 src/accountdlg.c asistente de nueva cuenta, editor y lista de cuentas
 src/probe.c     detección de servidores (SRV + nombres típicos) y pruebas
-tests/          generador de correos de prueba (make samples)
+src/crypto.c    OpenPGP: descifrar y verificar (GMime + GPGME)
+tests/          generadores de correos de prueba (make samples,
+                make crypto-samples)
 ```
 
 Los adjuntos que se abren se copian como solo lectura en
