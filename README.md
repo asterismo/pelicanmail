@@ -92,7 +92,8 @@ La red irá siempre en hilos aparte para no bloquear la interfaz.
 ## Estructura
 
 ```
-data/           ícono (SVG y PNG de 16 a 256 px) y lanzador .desktop
+data/           ícono y lanzador .desktop: pixel art en 16, 24 y 48 px,
+                vectorial en 22, 32, 64, 128, 256 px y escalable
 src/main.c      arranque, argumentos
 src/mainwin.c   ventana principal, árbol de carpetas, lista de mensajes
 src/msgview.c   vista del mensaje, barra de cifrado, barra de adjuntos
