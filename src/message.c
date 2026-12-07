@@ -129,18 +129,27 @@ find_body_cb(GMimeObject *parent, GMimeObject *part, gpointer data)
         bs->html = part;
 }
 
-static GMimeObject *
-find_body_part(GMimeMessage *msg, gboolean *is_html)
+/* Recorre un árbol MIME a partir de cualquier raíz (mensaje o contenido
+ * descifrado), llamando cb(padre, parte) en cada nodo */
+static void
+walk(GMimeObject *root, GMimeObjectForeachFunc cb, gpointer data)
+{
+    if (!root)
+        return;
+    if (GMIME_IS_MULTIPART(root))
+        g_mime_multipart_foreach(GMIME_MULTIPART(root), cb, data);
+    else
+        cb(NULL, root, data);
+}
+
+GMimeObject *
+msg_find_body(GMimeObject *top, gboolean *is_html)
 {
     BodySearch   bs = { NULL, NULL };
-    GMimeObject *top = g_mime_message_get_mime_part(msg);
 
     if (!top)
         return NULL;
-    if (GMIME_IS_MULTIPART(top))
-        g_mime_message_foreach(msg, find_body_cb, &bs);
-    else
-        find_body_cb(NULL, top, &bs);
+    walk(top, find_body_cb, &bs);
 
     if (is_html)
         *is_html = (bs.plain == NULL && bs.html != NULL);
@@ -276,11 +285,23 @@ html_to_text(const char *html)
     return g_strstrip(res);
 }
 
+static GMimeObject *
+find_body_part(GMimeMessage *msg, gboolean *is_html)
+{
+    return msg_find_body(g_mime_message_get_mime_part(msg), is_html);
+}
+
 char *
 msg_body_text(GMimeMessage *msg)
 {
+    return msg_body_text_obj(g_mime_message_get_mime_part(msg));
+}
+
+char *
+msg_body_text_obj(GMimeObject *root)
+{
     gboolean     is_html = FALSE;
-    GMimeObject *body = find_body_part(msg, &is_html);
+    GMimeObject *body = msg_find_body(root, &is_html);
     char        *raw, *valid, *txt;
 
     if (!body)
@@ -332,17 +353,17 @@ find_attach_cb(GMimeObject *parent, GMimeObject *part, gpointer data)
 GPtrArray *
 msg_attachments(GMimeMessage *msg)
 {
+    return msg_attachments_obj(g_mime_message_get_mime_part(msg));
+}
+
+GPtrArray *
+msg_attachments_obj(GMimeObject *top)
+{
     AttachSearch as;
-    GMimeObject *top = g_mime_message_get_mime_part(msg);
 
     as.arr = g_ptr_array_new();
-    as.body = find_body_part(msg, NULL);
-    if (!top)
-        return as.arr;
-    if (GMIME_IS_MULTIPART(top))
-        g_mime_message_foreach(msg, find_attach_cb, &as);
-    else
-        find_attach_cb(NULL, top, &as);
+    as.body = msg_find_body(top, NULL);
+    walk(top, find_attach_cb, &as);
     return as.arr;
 }
 

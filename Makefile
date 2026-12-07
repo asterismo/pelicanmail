@@ -11,7 +11,7 @@ CFLAGS  += -std=gnu99 -Wall -Wextra -Wno-unused-parameter \
            -DDATADIR=\"$(DATADIR)\"
 LDLIBS  += $(shell pkg-config --libs $(PKGS))
 
-SRC = src/main.c src/mainwin.c src/msgview.c src/message.c src/attach.c \
+SRC = src/main.c src/crypto.c src/mainwin.c src/msgview.c src/message.c src/attach.c \
       src/account.c src/accountdlg.c src/probe.c
 OBJ = $(SRC:.c=.o)
 BIN = pelicanmail
@@ -32,6 +32,14 @@ tests/make-samples: tests/make-samples.c
 
 samples: tests/make-samples
 	tests/make-samples tests/samples
+
+# Correos firmados y cifrados con tu clave: make crypto-samples KEY=tu@correo
+tests/make-crypto-samples: tests/make-crypto-samples.c
+	$(CC) $(CFLAGS) -o $@ $< $(shell pkg-config --libs gmime-3.0)
+
+crypto-samples: tests/make-crypto-samples
+	@test -n "$(KEY)" || { echo "Usá: make crypto-samples KEY=tu@correo"; exit 1; }
+	tests/make-crypto-samples tests/samples "$(KEY)"
 
 install: $(BIN)
 	install -Dm755 $(BIN) $(DESTDIR)$(PREFIX)/bin/$(BIN)
@@ -54,6 +62,6 @@ uninstall:
 	done
 
 clean:
-	rm -f $(OBJ) $(BIN) tests/make-samples
+	rm -f $(OBJ) $(BIN) tests/make-samples tests/make-crypto-samples
 
-.PHONY: all install uninstall clean samples
+.PHONY: all install uninstall clean samples crypto-samples

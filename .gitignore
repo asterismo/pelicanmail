@@ -2,3 +2,4 @@ pelicanmail
 src/*.o
 tests/samples/
 tests/make-samples
+tests/make-crypto-samples

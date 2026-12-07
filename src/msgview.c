@@ -5,6 +5,7 @@
 #include "msgview.h"
 #include "message.h"
 #include "attach.h"
+#include "crypto.h"
 
 /* cabeceras del panel desplegable */
 enum { H_FROM, H_TO, H_CC, H_DATE, H_N };
@@ -34,6 +35,7 @@ struct _MsgView {
     GMimeMessage  *msg;
     GPtrArray     *atts;
     gboolean       thumbs;   /* miniaturas de imágenes adjuntas */
+    CryptoInfo    *ci;       /* resultado de descifrar/verificar */
 };
 
 /* ---------- diálogos de error ---------- */
@@ -656,31 +658,67 @@ on_expand_clicked(GtkButton *b, MsgView *mv)
 
 /* ---------- barra de estado criptográfico ---------- */
 
+/* Colores de la barra: verde = firma verificada, amarillo = firma sin
+ * verificar, rojo = firma inválida o no se pudo descifrar, azul = cifrado
+ * sin firma */
 static void
-update_crypto_bar(MsgView *mv, CryptoKind k)
+update_crypto_bar(MsgView *mv, CryptoInfo *ci)
 {
-    const char *stock = NULL, *text = NULL;
+    GString    *t = g_string_new(NULL);
+    const char *bg, *stock;
+    GdkColor    c;
 
-    switch (k) {
-    case CRYPTO_NONE:
+    if (!ci || (!ci->encrypted && ci->sig_state == SIG_NONE)) {
         gtk_widget_hide(mv->crypto_bar);
+        g_string_free(t, TRUE);
         return;
-    case CRYPTO_SIGNED:
-    case CRYPTO_INLINE_SIGNED:
-        stock = GTK_STOCK_DIALOG_INFO;
-        text = "Mensaje firmado digitalmente. "
-               "(La verificación de firmas llega en la etapa 2.)";
-        break;
-    case CRYPTO_ENCRYPTED:
-    case CRYPTO_INLINE_ENCRYPTED:
-        stock = GTK_STOCK_DIALOG_AUTHENTICATION;
-        text = "Mensaje cifrado con OpenPGP. "
-               "(El descifrado con GnuPG llega en la etapa 2.)";
-        break;
     }
-    gtk_image_set_from_stock(GTK_IMAGE(mv->crypto_img), stock, GTK_ICON_SIZE_MENU);
-    gtk_label_set_text(GTK_LABEL(mv->crypto_label), text);
+
+    if (ci->encrypted && !ci->decrypted) {
+        bg = "#ffd6d6"; stock = GTK_STOCK_DIALOG_ERROR;
+        g_string_append_printf(t, "<b>Mensaje cifrado.</b> %s", ci->decrypt_error);
+    } else {
+        switch (ci->sig_state) {
+        case SIG_BAD:        bg = "#ffd6d6"; stock = GTK_STOCK_DIALOG_ERROR; break;
+        case SIG_ERROR:
+        case SIG_UNVERIFIED: bg = "#fff4c4"; stock = GTK_STOCK_DIALOG_WARNING; break;
+        case SIG_GOOD:       bg = "#d7f5d7"; stock = GTK_STOCK_APPLY; break;
+        default:             bg = "#dbe8fb"; stock = GTK_STOCK_DIALOG_AUTHENTICATION; break;
+        }
+        if (ci->encrypted) {
+            char *e = g_markup_printf_escaped("<b>Mensaje cifrado</b>, descifrado con tu "
+                                              "clave%s%s.", ci->recipients ? " " : "",
+                                              ci->recipients ? ci->recipients : "");
+            g_string_append(t, e);
+            g_free(e);
+        }
+        if (ci->sig_state != SIG_NONE) {
+            char *e = g_markup_escape_text(ci->sig_summary ? ci->sig_summary : "", -1);
+            if (t->len)
+                g_string_append_c(t, '\n');
+            if (ci->sig_state == SIG_GOOD || ci->sig_state == SIG_BAD)
+                g_string_append_printf(t, "<b>%s</b>", e);
+            else
+                g_string_append(t, e);
+            g_free(e);
+        }
+    }
+
+    gdk_color_parse(bg, &c);
+    gtk_widget_modify_bg(mv->crypto_bar, GTK_STATE_NORMAL, &c);
+    gtk_image_set_from_stock(GTK_IMAGE(mv->crypto_img), stock, GTK_ICON_SIZE_BUTTON);
+    gtk_label_set_markup(GTK_LABEL(mv->crypto_label), t->str);
+    {
+        char *plain = NULL, *tip;
+        pango_parse_markup(t->str, -1, 0, NULL, &plain, NULL, NULL);
+        tip = ci->sig_detail ? g_strconcat(plain ? plain : "", "\n\n", ci->sig_detail, NULL)
+                             : g_strdup(plain);
+        gtk_widget_set_tooltip_text(mv->crypto_bar, tip);
+        g_free(tip);
+        g_free(plain);
+    }
     gtk_widget_show(mv->crypto_bar);
+    g_string_free(t, TRUE);
 }
 
 /* ---------- API ---------- */
@@ -698,6 +736,8 @@ msgview_clear(MsgView *mv)
         g_object_unref(mv->msg);
         mv->msg = NULL;
     }
+    crypto_info_free(mv->ci);
+    mv->ci = NULL;
     for (i = 0; i < H_N; i++)
         gtk_label_set_text(GTK_LABEL(mv->hdr_val[i]), "");
     gtk_label_set_text(GTK_LABEL(mv->c_subject), "");
@@ -754,15 +794,21 @@ msgview_show_file(MsgView *mv, const char *path, GError **err)
     gtk_widget_set_sensitive(mv->expand_btn, TRUE);
     apply_expanded(mv);
 
-    s = msg_body_text(msg);
+    /* descifrar y verificar antes de mostrar (gpg-agent puede pedir la frase) */
+    mv->ci = crypto_process(msg);
+    {
+        GMimeObject *root = mv->ci->content ? mv->ci->content
+                                            : g_mime_message_get_mime_part(msg);
+        s = msg_body_text_obj(root);
+        mv->atts = msg_attachments_obj(root);
+    }
     gtk_text_buffer_set_text(mv->buf, s, -1);
     g_free(s);
     gtk_text_buffer_get_start_iter(mv->buf, &start);
     gtk_text_buffer_place_cursor(mv->buf, &start);
     gtk_text_view_scroll_to_iter(GTK_TEXT_VIEW(mv->text), &start, 0, FALSE, 0, 0);
 
-    update_crypto_bar(mv, msg_crypto_kind(msg));
-    mv->atts = msg_attachments(msg);
+    update_crypto_bar(mv, mv->ci);
     rebuild_attach_list(mv);
     return TRUE;
 }
@@ -772,6 +818,7 @@ msgview_free(MsgView *mv)
 {
     if (mv->atts) g_ptr_array_free(mv->atts, TRUE);
     if (mv->msg) g_object_unref(mv->msg);
+    crypto_info_free(mv->ci);
     g_free(mv);
 }
 
@@ -998,6 +1045,8 @@ msgview_new(void)
     mv->crypto_img = gtk_image_new();
     mv->crypto_label = gtk_label_new(NULL);
     gtk_misc_set_alignment(GTK_MISC(mv->crypto_label), 0, 0.5);
+    /* una línea por dato; si no entra se recorta y el texto completo
+     * queda en el tooltip (el ajuste de línea de GTK2 no sigue el ancho) */
     gtk_label_set_ellipsize(GTK_LABEL(mv->crypto_label), PANGO_ELLIPSIZE_END);
     gtk_box_pack_start(GTK_BOX(hbox), mv->crypto_img, FALSE, FALSE, 2);
     gtk_box_pack_start(GTK_BOX(hbox), mv->crypto_label, TRUE, TRUE, 0);
