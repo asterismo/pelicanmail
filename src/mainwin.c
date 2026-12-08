@@ -8,6 +8,7 @@
 #include <glib/gstdio.h>
 #include <gdk/gdkkeysyms.h>
 #include "mainwin.h"
+#include "tbstyle.h"
 #include "msgview.h"
 #include "message.h"
 #include "account.h"
@@ -1657,7 +1658,6 @@ static GtkWidget *
 msgwin_toolbar(MsgWin *w)
 {
     GtkWidget *tb = gtk_toolbar_new();
-    gtk_toolbar_set_style(GTK_TOOLBAR(tb), GTK_TOOLBAR_BOTH_HORIZ);
     tool_button(tb, "mail-reply-sender", GTK_STOCK_UNDO, _("Reply"), NULL,
                 G_CALLBACK(on_mw_reply), (MainWin *) w);
     tool_button(tb, "mail-reply-all", GTK_STOCK_UNDO, _("Reply All"), NULL,
@@ -1667,6 +1667,7 @@ msgwin_toolbar(MsgWin *w)
     gtk_toolbar_insert(GTK_TOOLBAR(tb), gtk_separator_tool_item_new(), -1);
     tool_button(tb, "edit-delete", GTK_STOCK_DELETE, _("Delete"), NULL,
                 G_CALLBACK(on_mw_delete), (MainWin *) w);
+    tbstyle_add(tb);
     return tb;
 }
 
@@ -2896,6 +2897,7 @@ build_menubar(MainWin *mw, GtkAccelGroup *accel)
     gtk_menu_shell_append(GTK_MENU_SHELL(m), mw->mi_preview);
     mw->mi_thumbs = gtk_check_menu_item_new_with_mnemonic(_("_Thumbnails of Attached Images"));
     gtk_menu_shell_append(GTK_MENU_SHELL(m), mw->mi_thumbs);
+    gtk_menu_shell_append(GTK_MENU_SHELL(m), tbstyle_menu_item(accel));   /* Ctrl+Alt+H */
     gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
     {
         GSList *grp = NULL;
@@ -2951,7 +2953,6 @@ build_toolbar(MainWin *mw)
 {
     GtkWidget *tb = gtk_toolbar_new();
 
-    gtk_toolbar_set_style(GTK_TOOLBAR(tb), GTK_TOOLBAR_BOTH);
     tool_button(tb, "mail-send-receive", GTK_STOCK_REFRESH, _("Get Mail"),
                 _("Check for new mail (F5)"), G_CALLBACK(on_reload), mw);
     tool_button(tb, "mail-message-new", GTK_STOCK_EDIT, _("Write"),
@@ -2978,6 +2979,7 @@ build_toolbar(MainWin *mw)
     }
     tool_button(tb, NULL, GTK_STOCK_PREFERENCES, _("Accounts"),
                 _("Add, edit or delete email accounts"), G_CALLBACK(on_accounts), mw);
+    tbstyle_add(tb);   /* normal o compacta (Ver → Barra de herramientas compacta) */
     return tb;
 }
 

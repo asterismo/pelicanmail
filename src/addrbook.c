@@ -5,6 +5,7 @@
 #include <string.h>
 #include <gdk/gdkkeysyms.h>
 #include "addrbook.h"
+#include "tbstyle.h"
 #include "account.h"
 #include "icons.h"
 #include "i18n.h"
@@ -1254,8 +1255,6 @@ addrbook_window(GtkWindow *parent, AbPickFunc pick, gpointer pick_data)
     gtk_container_add(GTK_CONTAINER(w->win), vb);
 
     tb = gtk_toolbar_new();
-    gtk_toolbar_set_style(GTK_TOOLBAR(tb), GTK_TOOLBAR_BOTH_HORIZ);
-    gtk_toolbar_set_icon_size(GTK_TOOLBAR(tb), GTK_ICON_SIZE_SMALL_TOOLBAR);
     tool(tb, icon_get(ICON_CONTACT_ADD), NULL, _("New Contact"), NULL,
          G_CALLBACK(on_new_contact), w);
     tool(tb, icon_get(ICON_GROUP), NULL, _("New Group"),
@@ -1276,6 +1275,7 @@ addrbook_window(GtkWindow *parent, AbPickFunc pick, gpointer pick_data)
                                                      "contacts and groups"),
              G_CALLBACK(on_write), w);
     }
+    tbstyle_add(tb);
     gtk_box_pack_start(GTK_BOX(vb), tb, FALSE, FALSE, 0);
     /* buscador en su propia fila (en la barra no entraba) */
     hb = gtk_hbox_new(FALSE, 6);
