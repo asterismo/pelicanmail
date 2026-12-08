@@ -29,4 +29,7 @@ void compose_set_password_func(ComposePasswordFunc f, gpointer data);
 void compose_open(GtkWindow *parent, ComposeMode mode, const char *path,
                   const char *account_id, const char *folder, guint32 uid);
 
+/* Mensaje nuevo con Para ya cargado (desde la libreta) */
+void compose_open_to(GtkWindow *parent, const char *account_id, const char *to);
+
 #endif

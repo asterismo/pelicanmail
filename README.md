@@ -50,7 +50,13 @@ Solo correo: para chat está **RhinoChat** (XMPP) y para grupos de noticias
   o los botones de la barra; también en la ventana de un mensaje abierto
   con doble clic):
   - De (elegís la cuenta), Para, Cc, Cco (botón *Cco*), Asunto. Al escribir
-    una dirección se completa con las que ya usaste (`~/.local/share/pelicanmail/direcciones`).
+    una dirección se completa con todo lo conocido: grupos (ícono de dos
+    personas: al elegirlo se cargan todos sus integrantes), contactos de la
+    libreta y cualquier dirección que hayas visto o usado, aunque no esté
+    en la libreta. El botón *Libreta* elige destinatarios para Para, Cc o
+    Cco.
+  - Firma por defecto: «Enviado con PelicanMail» (se cambia o se borra en
+    *Editar → Cuentas → Firma*).
   - Responder cita el original con «El …, … escribió:» y pone la firma de
     la cuenta; responder a todos agrega a los demás destinatarios sin
     repetirte. Si el original venía cifrado, la respuesta sale cifrada.
@@ -71,6 +77,20 @@ Solo correo: para chat está **RhinoChat** (XMPP) y para grupos de noticias
     aparte; la copia queda en Enviados y el original se marca como
     respondido. Si el puerto y la seguridad no coinciden (SSL/TLS en 587,
     STARTTLS en 465) se corrige solo, nunca sin cifrar.
+- **Libreta de direcciones** (botón *Libreta*, *Editar → Libreta de
+  direcciones* o Ctrl+Mayús+B):
+  - Se va llenando sola con las direcciones de los mensajes recibidos y
+    enviados (pestaña *Todas las conocidas*), que sirven para completar al
+    escribir.
+  - Al lado de cada dirección de un mensaje (De, Para, Cc) hay un botoncito
+    con una persona y un **+**: abre «Agregar a la libreta» con la dirección
+    y el nombre ya cargados y el cursor en el nombre; Enter confirma. Si ya
+    está en la libreta se ve la persona sola (clic para editarla).
+  - Contactos y **grupos** se crean, editan y borran desde la ventana de la
+    libreta, que también busca por nombre o dirección y tiene *Redactar*
+    para escribirles a los seleccionados.
+  - Se guarda en `~/.local/share/pelicanmail/libreta` (contactos y grupos)
+    y `~/.local/share/pelicanmail/direcciones` (conocidas).
 - **Con conexión / sin conexión**: el cable de la barra de estado (abajo a
   la derecha). Clic para trabajar sin conexión: no se conecta a ningún
   servidor y se puede leer lo ya descargado.
@@ -299,9 +319,12 @@ src/crypto.c    OpenPGP: descifrar y verificar (GMime + GPGME)
 src/imap.c      cliente IMAP sobre GIO (TLS, AUTH PLAIN/LOGIN, LIST, FETCH…)
 src/mailsync.c  hilo por cuenta, sincronización y caché Maildir
 src/smtp.c      cliente SMTP sobre GIO (SSL/TLS, STARTTLS, AUTH PLAIN/LOGIN)
+src/addrbook.c  libreta: direcciones conocidas, contactos, grupos,
+                autocompletar y ventana de la libreta
 src/compose.c   ventana de redacción: responder, reenviar, adjuntos,
                 firmar y cifrar, borradores, corrector, direcciones
-src/icons.c     íconos chicos en pixel art (clip, candado, sello, cable)
+src/icons.c     íconos chicos en pixel art (clip, candado, sello, cable,
+                contacto, agregar contacto, grupo)
 tests/          generadores de correos de prueba (make samples,
                 make crypto-samples)
 ```

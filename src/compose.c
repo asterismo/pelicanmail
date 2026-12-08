@@ -20,6 +20,7 @@
 #include "mailsync.h"
 #include "attach.h"
 #include "icons.h"
+#include "addrbook.h"
 #include "i18n.h"
 #ifdef HAVE_GTKSPELL
 #include <gtkspell/gtkspell.h>
@@ -195,155 +196,6 @@ quote_text(const char *body)
         g_string_append_printf(q, lines[i][0] == '>' ? ">%s\n" : "> %s\n", lines[i]);
     g_strfreev(lines);
     return g_string_free(q, FALSE);
-}
-
-/* ====================================================================
- * Libreta de direcciones (para completar al escribir)
- *
- * ~/.local/share/pelicanmail/direcciones: una «Nombre <dirección>» por
- * línea. Se agregan los destinatarios al enviar y los remitentes a los
- * que se responde.
- * ==================================================================== */
-
-static char *
-addrbook_path(void)
-{
-    return g_build_filename(g_get_user_data_dir(), "pelicanmail", "direcciones", NULL);
-}
-
-static GtkListStore *
-addrbook_store(void)
-{
-    static GtkListStore *store;
-    char  *path, *data = NULL;
-
-    if (store)
-        return store;
-    store = gtk_list_store_new(1, G_TYPE_STRING);
-    path = addrbook_path();
-    if (g_file_get_contents(path, &data, NULL, NULL)) {
-        char **lines = g_strsplit(data, "\n", -1);
-        int    i;
-        for (i = 0; lines[i]; i++)
-            if (*g_strstrip(lines[i]))
-                gtk_list_store_insert_with_values(store, NULL, -1, 0, lines[i], -1);
-        g_strfreev(lines);
-        g_free(data);
-    }
-    g_free(path);
-    return store;
-}
-
-static void
-addrbook_add_list(InternetAddressList *l)
-{
-    GtkListStore *store = addrbook_store();
-    gboolean      changed = FALSE;
-    int           i, n = l ? internet_address_list_length(l) : 0;
-
-    for (i = 0; i < n; i++) {
-        InternetAddress *ia = internet_address_list_get_address(l, i);
-        const char      *addr;
-        GtkTreeIter      it;
-        gboolean         valid, found = FALSE;
-        char            *str;
-        if (!INTERNET_ADDRESS_IS_MAILBOX(ia))
-            continue;
-        addr = internet_address_mailbox_get_addr(INTERNET_ADDRESS_MAILBOX(ia));
-        if (!addr || !strchr(addr, '@') || is_own_address(addr))
-            continue;
-        valid = gtk_tree_model_get_iter_first(GTK_TREE_MODEL(store), &it);
-        while (valid && !found) {
-            char *e;
-            gtk_tree_model_get(GTK_TREE_MODEL(store), &it, 0, &e, -1);
-            found = e && strcasestr(e, addr) != NULL;
-            g_free(e);
-            valid = gtk_tree_model_iter_next(GTK_TREE_MODEL(store), &it);
-        }
-        if (found)
-            continue;
-        str = internet_address_to_string(ia, NULL, FALSE);
-        gtk_list_store_insert_with_values(store, NULL, -1, 0, str, -1);
-        g_free(str);
-        changed = TRUE;
-    }
-    if (changed) {
-        GString    *s = g_string_new(NULL);
-        GtkTreeIter it;
-        gboolean    valid = gtk_tree_model_get_iter_first(GTK_TREE_MODEL(store), &it);
-        char       *path = addrbook_path(), *dir = g_path_get_dirname(path);
-        while (valid) {
-            char *e;
-            gtk_tree_model_get(GTK_TREE_MODEL(store), &it, 0, &e, -1);
-            g_string_append_printf(s, "%s\n", e);
-            g_free(e);
-            valid = gtk_tree_model_iter_next(GTK_TREE_MODEL(store), &it);
-        }
-        g_mkdir_with_parents(dir, 0700);
-        g_file_set_contents(path, s->str, s->len, NULL);
-        g_string_free(s, TRUE);
-        g_free(path);
-        g_free(dir);
-    }
-}
-
-/* Lo que se está escribiendo: lo que sigue a la última coma */
-static const char *
-last_token(const char *text)
-{
-    const char *p = strrchr(text, ',');
-    p = p ? p + 1 : text;
-    while (*p == ' ')
-        p++;
-    return p;
-}
-
-static gboolean
-completion_match(GtkEntryCompletion *comp, const char *key, GtkTreeIter *it, gpointer data)
-{
-    GtkWidget  *entry = gtk_entry_completion_get_entry(comp);
-    const char *tok = last_token(gtk_entry_get_text(GTK_ENTRY(entry)));
-    char       *e, *fe, *ft;
-    gboolean    r;
-
-    if (strlen(tok) < 2)
-        return FALSE;
-    gtk_tree_model_get(gtk_entry_completion_get_model(comp), it, 0, &e, -1);
-    fe = g_utf8_casefold(e ? e : "", -1);
-    ft = g_utf8_casefold(tok, -1);
-    r = strstr(fe, ft) != NULL;   /* coincide con nombre o dirección */
-    g_free(e); g_free(fe); g_free(ft);
-    return r;
-}
-
-static gboolean
-completion_selected(GtkEntryCompletion *comp, GtkTreeModel *m, GtkTreeIter *it, gpointer data)
-{
-    GtkWidget  *entry = gtk_entry_completion_get_entry(comp);
-    const char *text = gtk_entry_get_text(GTK_ENTRY(entry));
-    const char *tok = last_token(text);
-    char       *e, *head, *n;
-
-    gtk_tree_model_get(m, it, 0, &e, -1);
-    head = g_strndup(text, tok - text);
-    n = g_strconcat(head, e, ", ", NULL);
-    gtk_entry_set_text(GTK_ENTRY(entry), n);
-    gtk_editable_set_position(GTK_EDITABLE(entry), -1);
-    g_free(e); g_free(head); g_free(n);
-    return TRUE;
-}
-
-static void
-attach_completion(GtkWidget *entry)
-{
-    GtkEntryCompletion *comp = gtk_entry_completion_new();
-    gtk_entry_completion_set_model(comp, GTK_TREE_MODEL(addrbook_store()));
-    gtk_entry_completion_set_text_column(comp, 0);
-    gtk_entry_completion_set_match_func(comp, completion_match, NULL, NULL);
-    gtk_entry_completion_set_minimum_key_length(comp, 2);
-    g_signal_connect(comp, "match-selected", G_CALLBACK(completion_selected), NULL);
-    gtk_entry_set_completion(GTK_ENTRY(entry), comp);
-    g_object_unref(comp);
 }
 
 /* ====================================================================
@@ -1153,7 +1005,7 @@ send_done(GObject *src, GAsyncResult *res, gpointer data)
             InternetAddressList *l = *lists[i] ? internet_address_list_parse(NULL, lists[i])
                                                : NULL;
             if (l) {
-                addrbook_add_list(l);
+                addrbook_learn_list(l);
                 g_object_unref(l);
             }
         }
@@ -1256,6 +1108,34 @@ start_send(Compose *c, gboolean draft, const char *why)
     g_task_set_task_data(task, j, (GDestroyNotify) job_free);
     g_task_run_in_thread(task, send_thread);
     g_object_unref(task);
+}
+
+/* Desde la libreta: agregar direcciones a Para, Cc o Cco */
+static void
+on_pick(AbField f, const char *addrs, gpointer data)
+{
+    Compose    *c = data;
+    GtkWidget  *e = f == AB_TO ? c->to : f == AB_CC ? c->cc : c->bcc;
+    const char *old = gtk_entry_get_text(GTK_ENTRY(e));
+    char       *t = g_strstrip(g_strdup(old)), *n;
+    size_t      len = strlen(t);
+
+    if (len && t[len - 1] == ',')
+        t[len - 1] = '\0';
+    n = *t ? g_strconcat(t, ", ", addrs, NULL) : g_strdup(addrs);
+    gtk_entry_set_text(GTK_ENTRY(e), n);
+    if (f == AB_BCC) {
+        gtk_widget_show(c->bcc);
+        gtk_widget_show(g_object_get_data(G_OBJECT(c->bcc), "label"));
+    }
+    g_free(t);
+    g_free(n);
+}
+
+static void
+on_addrbook(GtkWidget *w, Compose *c)
+{
+    addrbook_window(GTK_WINDOW(c->window), on_pick, c);
 }
 
 static void on_send(GtkWidget *w, Compose *c)       { start_send(c, FALSE, NULL); }
@@ -1381,8 +1261,9 @@ build_window(Compose *c, GtkWindow *parent)
     GtkTargetList *tl;
 
     c->window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+    g_object_set_data(G_OBJECT(c->window), "compose", c);
     gtk_window_set_title(GTK_WINDOW(c->window), _("Write a Message"));
-    gtk_window_set_default_size(GTK_WINDOW(c->window), 760, 580);
+    gtk_window_set_default_size(GTK_WINDOW(c->window), 880, 600);
     gtk_window_set_icon_name(GTK_WINDOW(c->window), "pelicanmail");
     gtk_window_add_accel_group(GTK_WINDOW(c->window), accel);
     if (parent)
@@ -1410,6 +1291,13 @@ build_window(Compose *c, GtkWindow *parent)
     tool(tb, "mail-attachment", GTK_STOCK_ADD, _("Attach"),
          _("Attach files (you can also drag them onto the window)"),
          G_CALLBACK(on_attach), c, FALSE);
+    {
+        GtkToolItem *ab = tool(tb, NULL, GTK_STOCK_INDEX, _("Contacts"),
+                               _("Choose recipients from the address book"),
+                               G_CALLBACK(on_addrbook), c, FALSE);
+        gtk_tool_button_set_icon_widget(GTK_TOOL_BUTTON(ab),
+                                        gtk_image_new_from_pixbuf(icon_get(ICON_CONTACT)));
+    }
     gtk_toolbar_insert(GTK_TOOLBAR(tb), gtk_separator_tool_item_new(), -1);
     c->sign = GTK_WIDGET(tool(tb, NULL, GTK_STOCK_EDIT, _("Sign"),
                               _("Sign with your GnuPG key (PGP/MIME)"), NULL, c, TRUE));
@@ -1480,9 +1368,9 @@ build_window(Compose *c, GtkWindow *parent)
     gtk_widget_set_no_show_all(c->bcc, TRUE);
     gtk_widget_set_no_show_all(lbcc, TRUE);
     field(table, 4, _("_Subject:"), c->subject);
-    attach_completion(c->to);
-    attach_completion(c->cc);
-    attach_completion(c->bcc);
+    addrbook_attach_completion(c->to);
+    addrbook_attach_completion(c->cc);
+    addrbook_attach_completion(c->bcc);
     gtk_box_pack_start(GTK_BOX(vbox), table, FALSE, FALSE, 0);
 
     /* cuerpo | adjuntos */
@@ -1674,7 +1562,7 @@ fill_from_source(Compose *c, const char *path)
             gtk_entry_set_text(GTK_ENTRY(c->cc), cc);
             g_free(cc1); g_free(cc2); g_free(cc);
         }
-        addrbook_add_list(to_list);
+        addrbook_learn_list(to_list);
         s = prefixed_subject(subj, "Re:");
         gtk_entry_set_text(GTK_ENTRY(c->subject), s);
         g_free(s);
@@ -1819,4 +1707,24 @@ compose_open(GtkWindow *parent, ComposeMode mode, const char *path, const char *
         gtk_widget_grab_focus(c->to);
     else
         gtk_widget_grab_focus(c->text);
+}
+
+void
+compose_open_to(GtkWindow *parent, const char *account_id, const char *to)
+{
+    GList *before = gtk_window_list_toplevels(), *after, *l;
+
+    compose_open(parent, COMPOSE_NEW, NULL, account_id, NULL, 0);
+    /* la ventana nueva es la que no estaba antes */
+    after = gtk_window_list_toplevels();
+    for (l = after; l; l = l->next) {
+        Compose *c = g_object_get_data(G_OBJECT(l->data), "compose");
+        if (c && !g_list_find(before, l->data)) {
+            gtk_entry_set_text(GTK_ENTRY(c->to), to);
+            gtk_widget_grab_focus(c->subject);
+            c->modified = FALSE;
+        }
+    }
+    g_list_free(before);
+    g_list_free(after);
 }

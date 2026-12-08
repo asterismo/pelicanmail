@@ -18,6 +18,8 @@ typedef enum {
 typedef struct {
     char      *path;
     char      *from;        /* nombre o dirección, UTF-8 */
+    char      *from_name;   /* nombre del remitente o NULL */
+    char      *from_email;  /* dirección del remitente o NULL (libreta) */
     char      *subject;     /* asunto decodificado (RFC 2047), UTF-8 */
     gint64     date;        /* epoch UTC, 0 si no hay */
     gint64     size;        /* tamaño del archivo en bytes */

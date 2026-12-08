@@ -14,6 +14,7 @@
 #include "i18n.h"
 #include "icons.h"
 #include "compose.h"
+#include "addrbook.h"
 
 #define PELICANMAIL_VERSION "0.3.0"
 #define LOAD_BATCH 40
@@ -405,6 +406,8 @@ list_append_summary(MainWin *mw, MsgSummary *s)
     SyncEntry  *e = mw->entry_info ? g_hash_table_lookup(mw->entry_info, s->path) : NULL;
     gboolean    unread = e && !e->seen;
     gboolean    flagged = e ? e->flagged : local_is_flagged(s->path);
+
+    addrbook_learn(s->from_name, s->from_email);   /* para autocompletar */
 
     gtk_list_store_append(mw->list, &it);
     gtk_list_store_set(mw->list, &it,
@@ -1264,6 +1267,7 @@ on_quit(GtkWidget *w, MainWin *mw)
         g_source_remove(mw->poll_id);
     mw->poll_id = 0;
     mailsync_shutdown();
+    addrbook_flush();
     gtk_main_quit();
 }
 
@@ -2193,6 +2197,19 @@ start_compose(MainWin *mw, ComposeMode mode)
 
 static void on_compose(GtkWidget *w, MainWin *mw)   { start_compose(mw, COMPOSE_NEW); }
 
+static void
+addrbook_write(const char *addresses, gpointer data)
+{
+    MainWin *mw = data;
+    compose_open_to(GTK_WINDOW(mw->window), compose_account(mw), addresses);
+}
+
+static void
+on_addrbook(GtkWidget *w, MainWin *mw)
+{
+    addrbook_window(GTK_WINDOW(mw->window), NULL, NULL);
+}
+
 static gboolean
 in_drafts_folder(MainWin *mw)
 {
@@ -2508,6 +2525,14 @@ build_menubar(MainWin *mw, GtkAccelGroup *accel)
                   G_CALLBACK(on_accounts), mw);
     add_menu_item(m, GTK_STOCK_ADD, _("_New Account…"), accel, 0, 0,
                   G_CALLBACK(on_new_account), mw);
+    gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
+    {
+        GtkWidget *it = add_menu_item(m, NULL, _("Address _Book"), accel, GDK_KEY_b,
+                                      GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+                                      G_CALLBACK(on_addrbook), mw);
+        gtk_image_menu_item_set_image(GTK_IMAGE_MENU_ITEM(it),
+                                      gtk_image_new_from_pixbuf(icon_get(ICON_CONTACT)));
+    }
     top = gtk_menu_item_new_with_mnemonic(_("_Edit"));
     gtk_menu_item_set_submenu(GTK_MENU_ITEM(top), m);
     gtk_menu_shell_append(GTK_MENU_SHELL(bar), top);
@@ -2586,6 +2611,7 @@ tool_button(GtkWidget *tb, const char *icon, const char *stock, const char *labe
     }
     if (tip)
         gtk_widget_set_tooltip_text(GTK_WIDGET(it), tip);
+    gtk_tool_item_set_is_important(it, TRUE);   /* con texto también en BOTH_HORIZ */
     g_signal_connect(it, "clicked", cb, mw);
     gtk_toolbar_insert(GTK_TOOLBAR(tb), it, -1);
     return it;
@@ -2613,6 +2639,14 @@ build_toolbar(MainWin *mw)
     tool_button(tb, "edit-delete", GTK_STOCK_DELETE, _("Delete"),
                 _("Move to the Trash (Del)"), G_CALLBACK(on_delete), mw);
     gtk_toolbar_insert(GTK_TOOLBAR(tb), gtk_separator_tool_item_new(), -1);
+    {
+        GtkToolItem *ab = tool_button(tb, NULL, GTK_STOCK_INDEX, _("Contacts"),
+                                      _("Address book: contacts and groups (Ctrl+Shift+B)"),
+                                      G_CALLBACK(on_addrbook), mw);
+        gtk_tool_button_set_icon_widget(GTK_TOOL_BUTTON(ab),
+            gtk_image_new_from_pixbuf(gdk_pixbuf_scale_simple(icon_get(ICON_CONTACT), 24, 24,
+                                                              GDK_INTERP_NEAREST)));
+    }
     tool_button(tb, NULL, GTK_STOCK_PREFERENCES, _("Accounts"),
                 _("Add, edit or delete email accounts"), G_CALLBACK(on_accounts), mw);
     return tb;
@@ -2953,6 +2987,8 @@ mainwin_new(void)
     mw->offline = conf_get_int("general", "sin_conexion", 0) != 0;
     update_net_icon(mw);
     compose_set_password_func(compose_password, mw);
+    addrbook_init();
+    addrbook_set_write_func(addrbook_write, mw);
 
     gtk_widget_show_all(mw->window);
 

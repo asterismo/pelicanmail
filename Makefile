@@ -30,7 +30,7 @@ ALL_LIBS = $(shell pkg-config --libs $(PKGS)) $(LDLIBS)
 
 SRC = src/main.c src/crypto.c src/mainwin.c src/msgview.c src/message.c src/attach.c \
       src/account.c src/accountdlg.c src/probe.c \
-      src/imap.c src/mailsync.c src/icons.c src/smtp.c src/compose.c
+      src/imap.c src/mailsync.c src/icons.c src/smtp.c src/compose.c src/addrbook.c
 OBJ = $(SRC:.c=.o)
 
 ICON_SIZES = 16 22 24 32 48 64 128 256

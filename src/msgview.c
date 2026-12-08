@@ -7,6 +7,8 @@
 #include "attach.h"
 #include "crypto.h"
 #include "i18n.h"
+#include "addrbook.h"
+#include "icons.h"
 
 /* cabeceras del panel desplegable */
 enum { H_FROM, H_TO, H_CC, H_DATE, H_N };
@@ -24,6 +26,9 @@ struct _MsgView {
     GtkWidget     *crypto_bar, *crypto_img, *crypto_label;
     /* encabezado compacto: asunto + remitente + fecha + botón (+) */
     GtkWidget     *c_subject, *c_from, *c_date, *expand_btn, *expand_img;
+    GtkWidget     *c_from_box, *c_from_btn;   /* remitente + botón de la libreta */
+    char          *c_from_name, *c_from_email;
+    guint          ab_listener;
     GtkWidget     *hdr_table;
     GtkWidget     *hdr_key[H_N], *hdr_val[H_N];
     gboolean       expanded;
@@ -642,7 +647,7 @@ static void
 apply_expanded(MsgView *mv)
 {
     gtk_widget_set_visible(mv->hdr_table, mv->expanded);
-    gtk_widget_set_visible(mv->c_from, !mv->expanded);
+    gtk_widget_set_visible(mv->c_from_box, !mv->expanded);
     gtk_image_set_from_stock(GTK_IMAGE(mv->expand_img),
                              mv->expanded ? GTK_STOCK_REMOVE : GTK_STOCK_ADD,
                              GTK_ICON_SIZE_MENU);
@@ -742,14 +747,175 @@ msgview_clear(MsgView *mv)
     crypto_info_free(mv->ci);
     mv->ci = NULL;
     for (i = 0; i < H_N; i++)
-        gtk_label_set_text(GTK_LABEL(mv->hdr_val[i]), "");
+        if (i == H_DATE)
+            gtk_label_set_text(GTK_LABEL(mv->hdr_val[i]), "");
+        else
+            gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(mv->hdr_val[i])),
+                                     "", -1);
     gtk_label_set_text(GTK_LABEL(mv->c_subject), "");
     gtk_label_set_text(GTK_LABEL(mv->c_from), "");
+    gtk_widget_hide(mv->c_from_btn);
+    g_clear_pointer(&mv->c_from_name, g_free);
+    g_clear_pointer(&mv->c_from_email, g_free);
     gtk_label_set_text(GTK_LABEL(mv->c_date), "");
     gtk_widget_set_sensitive(mv->expand_btn, FALSE);
     gtk_text_buffer_set_text(mv->buf, "", -1);
     gtk_widget_hide(mv->crypto_bar);
     rebuild_attach_list(mv);
+}
+
+/* ---------- direcciones con botón «agregar a la libreta» ---------- */
+
+typedef struct {
+    char *name, *email;
+} AddrBtn;
+
+static void
+addr_btn_free(gpointer p)
+{
+    AddrBtn *a = p;
+    g_free(a->name);
+    g_free(a->email);
+    g_free(a);
+}
+
+static void
+on_addr_btn(GtkButton *b, gpointer unused)
+{
+    AddrBtn    *a = g_object_get_data(G_OBJECT(b), "addr");
+    const char *known = a ? addrbook_name_for(a->email) : NULL;
+    if (a)
+        addrbook_add_dialog(GTK_WINDOW(gtk_widget_get_toplevel(GTK_WIDGET(b))),
+                            known ? known : a->name, a->email);
+}
+
+/* Botón chico: persona con «+» si no está en la libreta; persona sola si ya está */
+static void
+set_addr_btn(GtkWidget *b, const char *name, const char *email)
+{
+    AddrBtn   *a = g_new0(AddrBtn, 1);
+    gboolean   have = addrbook_has(email);
+    GtkWidget *img = gtk_bin_get_child(GTK_BIN(b));
+    char      *tip;
+
+    a->name = g_strdup(name);
+    a->email = g_strdup(email);
+    g_object_set_data_full(G_OBJECT(b), "addr", a, addr_btn_free);
+    if (!img) {
+        img = gtk_image_new();
+        gtk_container_add(GTK_CONTAINER(b), img);
+        gtk_widget_show(img);
+    }
+    gtk_image_set_from_pixbuf(GTK_IMAGE(img), icon_get(have ? ICON_CONTACT : ICON_CONTACT_ADD));
+    tip = have ? g_strdup_printf(_("%s is in the address book (click to edit)"), email)
+               : g_strdup_printf(_("Add %s to the address book"), email);
+    gtk_widget_set_tooltip_text(b, tip);
+    g_free(tip);
+}
+
+static GtkWidget *
+new_addr_btn(void)
+{
+    GtkWidget *b = gtk_button_new();
+    gtk_button_set_relief(GTK_BUTTON(b), GTK_RELIEF_NONE);
+    gtk_button_set_focus_on_click(GTK_BUTTON(b), FALSE);
+    gtk_widget_set_can_focus(b, FALSE);
+    g_signal_connect(b, "clicked", G_CALLBACK(on_addr_btn), NULL);
+    {   /* sin el relleno del botón, para que no agrande la línea */
+        GtkRcStyle *rc = gtk_rc_style_new();
+        rc->xthickness = rc->ythickness = 0;
+        gtk_widget_modify_style(b, rc);
+        g_object_unref(rc);
+    }
+    return b;
+}
+
+/* Llena el cuadro de una cabecera (De/Para/Cc) con «Nombre <dir>» [+] , … */
+static void
+set_addr_hdr(MsgView *mv, int h, InternetAddressList *l)
+{
+    GtkTextView   *tv = GTK_TEXT_VIEW(mv->hdr_val[h]);
+    GtkTextBuffer *b = gtk_text_view_get_buffer(tv);
+    GtkTextIter    it;
+    int            i, n = l ? internet_address_list_length(l) : 0, shown = 0;
+
+    gtk_text_buffer_set_text(b, "", -1);
+    gtk_text_buffer_get_end_iter(b, &it);
+    for (i = 0; i < n; i++) {
+        InternetAddress *ia = internet_address_list_get_address(l, i);
+        const char      *name, *email;
+        char            *txt;
+        GtkTextChildAnchor *anchor;
+        GtkWidget       *btn;
+
+        if (!INTERNET_ADDRESS_IS_MAILBOX(ia))
+            continue;
+        name = internet_address_get_name(ia);
+        email = internet_address_mailbox_get_addr(INTERNET_ADDRESS_MAILBOX(ia));
+        if (shown++)
+            gtk_text_buffer_insert_with_tags_by_name(b, &it, ",  ", -1, "small", NULL);
+        if (name && *name) {
+            txt = g_strdup_printf("%s ", name);
+            gtk_text_buffer_insert_with_tags_by_name(b, &it, txt, -1, "small", "bold", NULL);
+            g_free(txt);
+            txt = g_strdup_printf("<%s>", email);
+        } else {
+            txt = g_strdup(email);
+        }
+        gtk_text_buffer_insert_with_tags_by_name(b, &it, txt, -1, "small", NULL);
+        g_free(txt);
+        anchor = gtk_text_buffer_create_child_anchor(b, &it);
+        btn = new_addr_btn();
+        set_addr_btn(btn, name, email);
+        gtk_text_view_add_child_at_anchor(tv, btn, anchor);
+        gtk_widget_show_all(btn);
+    }
+    gtk_widget_set_visible(mv->hdr_key[h], h != H_CC || shown);
+    gtk_widget_set_visible(mv->hdr_val[h], h != H_CC || shown);
+}
+
+static void
+refresh_addr_hdrs(MsgView *mv)
+{
+    if (!mv->msg)
+        return;
+    set_addr_hdr(mv, H_FROM, g_mime_message_get_from(mv->msg));
+    set_addr_hdr(mv, H_TO, g_mime_message_get_to(mv->msg));
+    set_addr_hdr(mv, H_CC, g_mime_message_get_cc(mv->msg));
+    if (mv->c_from_email) {
+        set_addr_btn(mv->c_from_btn, mv->c_from_name, mv->c_from_email);
+        gtk_widget_show(mv->c_from_btn);
+    }
+}
+
+static void
+on_addrbook_changed(gpointer data)
+{
+    refresh_addr_hdrs(data);
+}
+
+/* Cuadro de texto de solo lectura con el fondo de la ventana (se copia
+ * una vez, al crearse en pantalla; hacerlo en «style-set» cuelga GTK2) */
+static void
+on_addr_view_realize(GtkWidget *tv, gpointer data)
+{
+    GtkWidget *top = gtk_widget_get_toplevel(tv);
+    GtkStyle  *st = gtk_widget_get_style(top ? top : tv);
+    gtk_widget_modify_base(tv, GTK_STATE_NORMAL, &st->bg[GTK_STATE_NORMAL]);
+}
+
+static GtkWidget *
+new_addr_view(void)
+{
+    GtkWidget     *tv = gtk_text_view_new();
+    GtkTextBuffer *b = gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv));
+    gtk_text_view_set_editable(GTK_TEXT_VIEW(tv), FALSE);
+    gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(tv), FALSE);
+    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(tv), GTK_WRAP_WORD_CHAR);
+    gtk_text_buffer_create_tag(b, "small", "scale", PANGO_SCALE_SMALL, NULL);
+    gtk_text_buffer_create_tag(b, "bold", "weight", PANGO_WEIGHT_BOLD, NULL);
+    g_signal_connect(tv, "realize", G_CALLBACK(on_addr_view_realize), NULL);
+    return tv;
 }
 
 static void
@@ -773,12 +939,23 @@ msgview_show_file(MsgView *mv, const char *path, GError **err)
     msgview_clear(mv);
     mv->msg = msg;
 
-    s = msg_addr_list(g_mime_message_get_from(msg));
-    set_hdr(mv, H_FROM, s); g_free(s);
-    s = msg_addr_list(g_mime_message_get_to(msg));
-    set_hdr(mv, H_TO, s); g_free(s);
-    s = msg_addr_list(g_mime_message_get_cc(msg));
-    set_hdr(mv, H_CC, s); g_free(s);
+    /* las direcciones del mensaje quedan como conocidas (autocompletar) */
+    addrbook_learn_list(g_mime_message_get_from(msg));
+    addrbook_learn_list(g_mime_message_get_addresses(msg, GMIME_ADDRESS_TYPE_REPLY_TO));
+    addrbook_learn_list(g_mime_message_get_to(msg));
+    addrbook_learn_list(g_mime_message_get_cc(msg));
+    {
+        InternetAddressList *fl = g_mime_message_get_from(msg);
+        InternetAddress     *ia = (fl && internet_address_list_length(fl))
+                                  ? internet_address_list_get_address(fl, 0) : NULL;
+        if (ia && INTERNET_ADDRESS_IS_MAILBOX(ia)) {
+            const char *n = internet_address_get_name(ia);
+            mv->c_from_name = (n && *n) ? g_strdup(n) : NULL;
+            mv->c_from_email = g_strdup(internet_address_mailbox_get_addr(
+                                            INTERNET_ADDRESS_MAILBOX(ia)));
+        }
+    }
+    refresh_addr_hdrs(mv);
     s = msg_date_string(msg);
     set_hdr(mv, H_DATE, s);
     gtk_label_set_text(GTK_LABEL(mv->c_date), s);
@@ -819,9 +996,12 @@ msgview_show_file(MsgView *mv, const char *path, GError **err)
 void
 msgview_free(MsgView *mv)
 {
+    addrbook_disconnect_changed(mv->ab_listener);
     if (mv->atts) g_ptr_array_free(mv->atts, TRUE);
     if (mv->msg) g_object_unref(mv->msg);
     crypto_info_free(mv->ci);
+    g_free(mv->c_from_name);
+    g_free(mv->c_from_email);
     g_free(mv);
 }
 
@@ -878,9 +1058,16 @@ build_header(MsgView *mv)
     gtk_misc_set_alignment(GTK_MISC(mv->c_from), 0, 0.5);
     gtk_label_set_ellipsize(GTK_LABEL(mv->c_from), PANGO_ELLIPSIZE_END);
     gtk_box_pack_start(GTK_BOX(left), mv->c_subject, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(left), mv->c_from, FALSE, FALSE, 0);
-    gtk_widget_set_no_show_all(mv->c_from, TRUE);
-    gtk_widget_show(mv->c_from);
+    gtk_label_set_max_width_chars(GTK_LABEL(mv->c_from), 70);
+    mv->c_from_box = gtk_hbox_new(FALSE, 2);
+    gtk_box_pack_start(GTK_BOX(mv->c_from_box), mv->c_from, FALSE, FALSE, 0);
+    mv->c_from_btn = new_addr_btn();
+    gtk_box_pack_start(GTK_BOX(mv->c_from_box), mv->c_from_btn, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(left), mv->c_from_box, FALSE, FALSE, 0);
+    gtk_widget_show_all(mv->c_from_box);
+    gtk_widget_set_no_show_all(mv->c_from_box, TRUE);
+    gtk_widget_set_no_show_all(mv->c_from_btn, TRUE);
+    gtk_widget_hide(mv->c_from_btn);
     gtk_box_pack_start(GTK_BOX(row), left, TRUE, TRUE, 0);
 
     mv->c_date = gtk_label_new(NULL);
@@ -906,12 +1093,15 @@ build_header(MsgView *mv)
         gtk_label_set_markup(GTK_LABEL(mv->hdr_key[i]), m);
         g_free(m);
         gtk_misc_set_alignment(GTK_MISC(mv->hdr_key[i]), 1, 0);
-        mv->hdr_val[i] = gtk_label_new(NULL);
-        gtk_label_set_selectable(GTK_LABEL(mv->hdr_val[i]), TRUE);
-        gtk_label_set_line_wrap(GTK_LABEL(mv->hdr_val[i]), TRUE);
-        gtk_label_set_line_wrap_mode(GTK_LABEL(mv->hdr_val[i]), PANGO_WRAP_WORD_CHAR);
-        gtk_misc_set_alignment(GTK_MISC(mv->hdr_val[i]), 0, 0);
-        gtk_widget_set_can_focus(mv->hdr_val[i], FALSE);
+        if (i == H_DATE) {
+            mv->hdr_val[i] = gtk_label_new(NULL);
+            gtk_label_set_selectable(GTK_LABEL(mv->hdr_val[i]), TRUE);
+            gtk_misc_set_alignment(GTK_MISC(mv->hdr_val[i]), 0, 0);
+            gtk_widget_set_can_focus(mv->hdr_val[i], FALSE);
+        } else {
+            /* direcciones con su botón «agregar a la libreta» */
+            mv->hdr_val[i] = new_addr_view();
+        }
         gtk_table_attach(GTK_TABLE(mv->hdr_table), mv->hdr_key[i], 0, 1, i, i + 1,
                          GTK_FILL, GTK_FILL, 0, 0);
         gtk_table_attach(GTK_TABLE(mv->hdr_table), mv->hdr_val[i], 1, 2, i, i + 1,
@@ -1060,6 +1250,7 @@ msgview_new(void)
     gtk_box_pack_start(GTK_BOX(mv->box), mv->crypto_bar, FALSE, FALSE, 0);
 
     gtk_box_pack_start(GTK_BOX(mv->box), build_header(mv), FALSE, FALSE, 0);
+    mv->ab_listener = addrbook_connect_changed(on_addrbook_changed, mv);
     gtk_box_pack_start(GTK_BOX(mv->box), gtk_hseparator_new(), FALSE, FALSE, 0);
 
     /* cuerpo a la izquierda, barra lateral de adjuntos a la derecha

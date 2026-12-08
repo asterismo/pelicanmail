@@ -127,6 +127,83 @@ static const char *xpm_offline[] = {
 "................"
 };
 
+static const char *xpm_contact[] = {
+"16 16 4 1",
+". c None",
+"a c #3C5A8C",
+"b c #7FA2D6",
+"s c #F2C9A0",
+"................",
+"......aaaa......",
+".....assssa.....",
+"....assssssa....",
+"....assssssa....",
+"....assssssa....",
+".....assssa.....",
+"......aaaa......",
+"....aaaaaaaa....",
+"...abbbbbbbba...",
+"..abbbbbbbbbba..",
+"..abbbbbbbbbba..",
+"..abbbbbbbbbba..",
+"..aaaaaaaaaaaa..",
+"................",
+"................"
+};
+
+static const char *xpm_contact_add[] = {
+"16 16 6 1",
+". c None",
+"a c #3C5A8C",
+"b c #7FA2D6",
+"s c #F2C9A0",
+"g c #2E9E3E",
+"w c #FFFFFF",
+"................",
+"....aaaa........",
+"...assssa.......",
+"..assssssa......",
+"..assssssa......",
+"..assssssa......",
+"...assssa.......",
+"....aaaa..ggg...",
+"..aaaaaa..gwg...",
+".abbbbbggggwggg.",
+"abbbbbbgwwwwwg..",
+"abbbbbbggggwggg.",
+"abbbbbbbbbgwg...",
+"aaaaaaaaaaggg...",
+"................",
+"................"
+};
+
+static const char *xpm_group[] = {
+"16 16 7 1",
+". c None",
+"a c #3C5A8C",
+"b c #7FA2D6",
+"s c #F2C9A0",
+"c c #6E4A20",
+"d c #D9A066",
+"t c #E8BF94",
+"................",
+".........cccc...",
+"........cttttc..",
+"........cttttc..",
+"........cttttc..",
+".........cccc...",
+"...aaaa.cccccc..",
+"..assssaddddddc.",
+"..assssaddddddc.",
+"..assssaccccccc.",
+"...aaaa.........",
+"..aaaaaa........",
+".abbbbbba.......",
+".abbbbbba.......",
+".aaaaaaaa.......",
+"................"
+};
+
 GdkPixbuf *
 icon_get(IconKind k)
 {
@@ -136,7 +213,8 @@ icon_get(IconKind k)
     if (!cache[k]) {
         const char **x = k == ICON_ATTACH ? xpm_clip : k == ICON_LOCK ? xpm_lock
                        : k == ICON_SEAL ? xpm_seal : k == ICON_ONLINE ? xpm_online
-                       : xpm_offline;
+                       : k == ICON_OFFLINE ? xpm_offline : k == ICON_CONTACT ? xpm_contact
+                       : k == ICON_CONTACT_ADD ? xpm_contact_add : xpm_group;
         cache[k] = gdk_pixbuf_new_from_xpm_data(x);
     }
     return cache[k];
