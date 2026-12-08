@@ -1800,9 +1800,5 @@ msgstr "Betreff:"
 #~ msgstr "Neu laden"
 
 #: src/mainwin.c
-msgid "Developed by Santiago Roland Alvarez (@asterismo)"
-msgstr "Entwickelt von Santiago Roland Alvarez (@asterismo)"
-
-#: src/mainwin.c
 msgid "License: GNU GPL version 3 or later"
 msgstr "Lizenz: GNU GPL Version 3 oder neuer"

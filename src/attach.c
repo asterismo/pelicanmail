@@ -1,5 +1,8 @@
 /* attach.c - manejo de adjuntos
- * PelicanMail - GPLv3 o posterior */
+ *
+ * Copyright (C) 2026 Santiago Roland Alvarez (@asterismo)
+ * Licencia: GNU GPL v3 o posterior. Ver COPYING.
+ */
 #include <errno.h>
 #include <fcntl.h>
 #include <string.h>

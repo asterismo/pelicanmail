@@ -3,7 +3,9 @@
  * TLS directo (465) o STARTTLS (587), con la misma verificación de
  * certificados que IMAP. Autenticación PLAIN o LOGIN.
  *
- * PelicanMail - GPLv3 o posterior */
+ * Copyright (C) 2026 Santiago Roland Alvarez (@asterismo)
+ * Licencia: GNU GPL v3 o posterior. Ver COPYING.
+ */
 #ifndef PELICANMAIL_SMTP_H
 #define PELICANMAIL_SMTP_H
 

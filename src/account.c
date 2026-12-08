@@ -5,7 +5,9 @@
  * permisos 0600 (solo legible por el usuario). Así la configuración se
  * puede copiar o respaldar sin llevarse las contraseñas.
  *
- * PelicanMail - GPLv3 o posterior */
+ * Copyright (C) 2026 Santiago Roland Alvarez (@asterismo)
+ * Licencia: GNU GPL v3 o posterior. Ver COPYING.
+ */
 #include <errno.h>
 #include <fcntl.h>
 #include <string.h>

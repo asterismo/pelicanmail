@@ -3,7 +3,9 @@
  * TLS con verificación de certificados del sistema (glib-networking). Un
  * certificado no confiable se puede aceptar por su huella SHA-256.
  *
- * PelicanMail - GPLv3 o posterior */
+ * Copyright (C) 2026 Santiago Roland Alvarez (@asterismo)
+ * Licencia: GNU GPL v3 o posterior. Ver COPYING.
+ */
 #ifndef PELICANMAIL_IMAP_H
 #define PELICANMAIL_IMAP_H
 

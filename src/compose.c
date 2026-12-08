@@ -5,7 +5,9 @@
  * la ventana no se traba mientras gpg-agent pide la frase o el servidor
  * tarda. Una copia queda en Enviados (IMAP APPEND).
  *
- * PelicanMail - GPLv3 o posterior */
+ * Copyright (C) 2026 Santiago Roland Alvarez (@asterismo)
+ * Licencia: GNU GPL v3 o posterior. Ver COPYING.
+ */
 #include <string.h>
 #include <fcntl.h>
 #include <sys/stat.h>

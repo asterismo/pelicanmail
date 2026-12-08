@@ -1,5 +1,8 @@
 /* smtp.c - cliente SMTP mínimo sobre GIO
- * PelicanMail - GPLv3 o posterior */
+ *
+ * Copyright (C) 2026 Santiago Roland Alvarez (@asterismo)
+ * Licencia: GNU GPL v3 o posterior. Ver COPYING.
+ */
 #include <string.h>
 #include "smtp.h"
 #include "imap.h"

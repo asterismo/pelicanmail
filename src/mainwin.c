@@ -1,5 +1,8 @@
 /* mainwin.c - ventana principal: carpetas | lista / vista previa
- * PelicanMail - GPLv3 o posterior */
+ *
+ * Copyright (C) 2026 Santiago Roland Alvarez (@asterismo)
+ * Licencia: GNU GPL v3 o posterior. Ver COPYING.
+ */
 #include <string.h>
 #include <unistd.h>
 #include <glib/gstdio.h>
@@ -1239,7 +1242,7 @@ on_about(GtkWidget *w, MainWin *mw)
 {
     /* toda la información en el recuadro principal, igual en los cinco
      * programas: sin botones de créditos ni de licencia */
-    char *info = g_strdup_printf("%s\n%s", _("Developed by Santiago Roland Alvarez (@asterismo)"),
+    char *info = g_strdup_printf("%s\n%s", "Copyright © 2026 Santiago Roland Alvarez (@asterismo)",
                                  _("License: GNU GPL version 3 or later"));
     gtk_show_about_dialog(GTK_WINDOW(mw->window),
         "program-name", "PelicanMail",
