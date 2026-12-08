@@ -1337,7 +1337,10 @@ build_window(Compose *c, GtkWindow *parent)
     c->account_ids = g_ptr_array_new_with_free_func(g_free);
     for (i = 0; i < arr->len; i++) {
         Account *a = arr->pdata[i];
-        char    *t = a->fullname && *a->fullname
+        char    *t;
+        if (!a->enabled && accounts_any_enabled())   /* las deshabilitadas no */
+            continue;
+        t = a->fullname && *a->fullname
                      ? g_strdup_printf("%s <%s>  (%s)", a->fullname, a->email, a->name)
                      : g_strdup_printf("%s  (%s)", a->email, a->name);
         gtk_combo_box_append_text(GTK_COMBO_BOX(c->from), t);
@@ -1490,19 +1493,43 @@ select_account(Compose *c, const char *id)
 
 /* La cuenta a la que se le escribió (si el original iba a una propia) */
 static const char *
-account_for_message(GMimeMessage *m)
+account_for_message(GMimeMessage *m, gboolean draft)
 {
     GPtrArray *addrs = g_ptr_array_new_with_free_func(g_free);
     GPtrArray *arr = accounts_get();
     const char *id = NULL;
     guint      i, k;
 
+    /* un borrador es nuestro: manda el remitente */
+    if (draft)
+        collect_addrs(g_mime_message_get_addresses(m, GMIME_ADDRESS_TYPE_FROM), addrs);
+    /* primero las cabeceras que pone el servidor al entregar: dicen a
+     * qué buzón llegó aunque fuera en Cco o por una lista de correo */
+    {
+        static const char *hdrs[] = { "Delivered-To", "X-Original-To", "Envelope-To" };
+        guint h;
+        for (h = 0; h < G_N_ELEMENTS(hdrs); h++) {
+            GMimeHeaderList *hl = g_mime_object_get_header_list(GMIME_OBJECT(m));
+            int              j, n = g_mime_header_list_get_count(hl);
+            for (j = 0; j < n; j++) {
+                GMimeHeader *hd = g_mime_header_list_get_header_at(hl, j);
+                if (!g_ascii_strcasecmp(g_mime_header_get_name(hd), hdrs[h])) {
+                    InternetAddressList *l = internet_address_list_parse(
+                        NULL, g_mime_header_get_value(hd));
+                    collect_addrs(l, addrs);
+                    if (l)
+                        g_object_unref(l);
+                }
+            }
+        }
+    }
     collect_addrs(g_mime_message_get_addresses(m, GMIME_ADDRESS_TYPE_TO), addrs);
     collect_addrs(g_mime_message_get_addresses(m, GMIME_ADDRESS_TYPE_CC), addrs);
     collect_addrs(g_mime_message_get_addresses(m, GMIME_ADDRESS_TYPE_FROM), addrs);
     for (k = 0; k < addrs->len && !id; k++)
         for (i = 0; i < arr->len && !id; i++)
-            if (!g_ascii_strcasecmp(((Account *) arr->pdata[i])->email, addrs->pdata[k]))
+            if (((Account *) arr->pdata[i])->enabled &&
+                !g_ascii_strcasecmp(((Account *) arr->pdata[i])->email, addrs->pdata[k]))
                 id = ((Account *) arr->pdata[i])->id;
     g_ptr_array_free(addrs, TRUE);
     return id;
@@ -1538,11 +1565,12 @@ fill_from_source(Compose *c, const char *path)
     body = msg_body_text_obj(root);
     subj = g_mime_message_get_subject(m);
     mid = g_mime_message_get_message_id(m);
-    if (!c->src_account || !find_account(c->src_account) ||
-        c->mode == COMPOSE_DRAFT || account_for_message(m))
-        select_account(c, account_for_message(m) ? account_for_message(m) : c->src_account);
-    else
-        select_account(c, c->src_account);
+    {
+        /* la cuenta a la que llegó el mensaje; si no es de ninguna, la
+         * de la carpeta donde está */
+        const char *own = account_for_message(m, c->mode == COMPOSE_DRAFT);
+        select_account(c, own ? own : c->src_account);
+    }
 
     if (c->mode == COMPOSE_REPLY || c->mode == COMPOSE_REPLY_ALL) {
         InternetAddressList *rt = g_mime_message_get_addresses(m, GMIME_ADDRESS_TYPE_REPLY_TO);

@@ -54,6 +54,7 @@ void       accounts_add(Account *a);          /* toma posesión */
 void       accounts_remove(Account *a);
 void       accounts_set_default(Account *a);
 Account   *accounts_default(void);
+gboolean   accounts_any_enabled(void);
 char      *accounts_new_id(void);
 
 /* Completa servidores, puertos y usuario a partir de la dirección.
