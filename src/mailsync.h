@@ -12,7 +12,9 @@
  * Política por defecto: encabezados de todo y mensaje completo de los
  * últimos 30 días; los más viejos se bajan al abrirlos.
  *
- * PelicanMail - GPLv3 o posterior */
+ * Copyright (C) 2026 Santiago Roland Alvarez (@asterismo)
+ * Licencia: GNU GPL v3 o posterior. Ver COPYING.
+ */
 #ifndef PELICANMAIL_MAILSYNC_H
 #define PELICANMAIL_MAILSYNC_H
 

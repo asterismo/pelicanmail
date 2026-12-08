@@ -4,7 +4,9 @@
  * y prueba los nombres típicos (imap., mail., pop., smtp., el dominio)
  * en los puertos habituales. Todo es asíncrono: la interfaz no se traba.
  *
- * PelicanMail - GPLv3 o posterior */
+ * Copyright (C) 2026 Santiago Roland Alvarez (@asterismo)
+ * Licencia: GNU GPL v3 o posterior. Ver COPYING.
+ */
 #ifndef PELICANMAIL_PROBE_H
 #define PELICANMAIL_PROBE_H
 

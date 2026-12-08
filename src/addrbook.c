@@ -1,5 +1,7 @@
 /* addrbook.c - libreta de direcciones: conocidas, contactos y grupos
- * PelicanMail - GPLv3 o posterior */
+ * Copyright (C) 2026 Santiago Roland Alvarez (@asterismo)
+ * Licencia: GNU GPL v3 o posterior. Ver COPYING.
+ */
 #include <string.h>
 #include <gdk/gdkkeysyms.h>
 #include "addrbook.h"

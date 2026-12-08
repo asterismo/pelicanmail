@@ -4,7 +4,9 @@
  * dentro de cifrado) y PGP inline (bloques -----BEGIN PGP ...----- en el
  * texto). La frase de la clave la pide gpg-agent con su pinentry.
  *
- * PelicanMail - GPLv3 o posterior */
+ * Copyright (C) 2026 Santiago Roland Alvarez (@asterismo)
+ * Licencia: GNU GPL v3 o posterior. Ver COPYING.
+ */
 #ifndef PELICANMAIL_CRYPTO_H
 #define PELICANMAIL_CRYPTO_H
 

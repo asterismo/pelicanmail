@@ -3,7 +3,9 @@
  * No dependen del tema de íconos: GTK2 con temas viejos no trae
  * «mail-attachment» y mostraba una X roja.
  *
- * PelicanMail - GPLv3 o posterior */
+ * Copyright (C) 2026 Santiago Roland Alvarez (@asterismo)
+ * Licencia: GNU GPL v3 o posterior. Ver COPYING.
+ */
 #include "icons.h"
 
 static const char *xpm_clip[] = {

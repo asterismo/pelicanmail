@@ -1,5 +1,8 @@
 /* compose.h - ventana para escribir, responder y reenviar mensajes
- * PelicanMail - GPLv3 o posterior */
+ *
+ * Copyright (C) 2026 Santiago Roland Alvarez (@asterismo)
+ * Licencia: GNU GPL v3 o posterior. Ver COPYING.
+ */
 #ifndef PELICANMAIL_COMPOSE_H
 #define PELICANMAIL_COMPOSE_H
 
