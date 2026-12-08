@@ -1,6 +1,6 @@
 /* main.c - PelicanMail: cliente de correo en GTK2
  *
- * Copyright (C) 2026 Sculptor Astro Soft
+ * Copyright (C) 2026 Santiago Roland Alvarez (@asterismo)
  *
  * Este programa es software libre: podés redistribuirlo y/o modificarlo
  * bajo los términos de la Licencia Pública General GNU publicada por la

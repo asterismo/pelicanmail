@@ -1797,3 +1797,11 @@ msgstr "Objet :"
 
 #~ msgid "Reload"
 #~ msgstr "Recharger"
+
+#: src/mainwin.c
+msgid "Developed by Santiago Roland Alvarez (@asterismo)"
+msgstr "Développé par Santiago Roland Alvarez (@asterismo)"
+
+#: src/mainwin.c
+msgid "License: GNU GPL version 3 or later"
+msgstr "Licence : GNU GPL version 3 ou ultérieure"

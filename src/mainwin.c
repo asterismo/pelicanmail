@@ -12,7 +12,6 @@
 #include "mailsync.h"
 #include "imap.h"
 #include "i18n.h"
-#include "family.h"
 #include "icons.h"
 #include "compose.h"
 
@@ -1236,23 +1235,22 @@ on_reload(GtkWidget *w, MainWin *mw)
 }
 
 static void
-on_family(GtkWidget *w, MainWin *mw)
-{
-    family_show(GTK_WINDOW(mw->window), "pelicanmail");
-}
-
-static void
 on_about(GtkWidget *w, MainWin *mw)
 {
-    const char *authors[] = { "Sculptor Astro Soft", NULL };
+    /* toda la información en el recuadro principal, igual en los cinco
+     * programas: sin botones de créditos ni de licencia */
+    char *info = g_strdup_printf("%s\n%s", _("Developed by Santiago Roland Alvarez (@asterismo)"),
+                                 _("License: GNU GPL version 3 or later"));
     gtk_show_about_dialog(GTK_WINDOW(mw->window),
         "program-name", "PelicanMail",
         "version", PELICANMAIL_VERSION,
-        "comments", _("Lightweight GTK2 email client"),
-        "license", _("GNU GPL version 3 or later"),
-        "authors", authors,
         "logo-icon-name", "pelicanmail",
+        "comments", _("Lightweight GTK2 email client"),
+        "copyright", info,
+        "website", "https://github.com/asterismo",
+        "website-label", "github.com/asterismo",
         NULL);
+    g_free(info);
 }
 
 static void save_split(MainWin *mw);
@@ -2565,8 +2563,6 @@ build_menubar(MainWin *mw, GtkAccelGroup *accel)
     gtk_menu_shell_append(GTK_MENU_SHELL(bar), top);
 
     m = gtk_menu_new();
-    add_menu_item(m, GTK_STOCK_HOME, family_menu_label(), accel, FAMILY_ACCEL_KEY,
-                  FAMILY_ACCEL_MODS, G_CALLBACK(on_family), mw);
     add_menu_item(m, GTK_STOCK_ABOUT, _("_About"), accel, 0, 0,
                   G_CALLBACK(on_about), mw);
     top = gtk_menu_item_new_with_mnemonic(_("_Help"));
