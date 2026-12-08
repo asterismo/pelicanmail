@@ -8,6 +8,7 @@
 #include <glib/gstdio.h>
 #include "mailsync.h"
 #include "imap.h"
+#include "localstore.h"
 #include "i18n.h"
 
 #define RECENT_DAYS  30     /* mensajes completos de los últimos N días */
@@ -241,7 +242,8 @@ set_folder_unread(const char *acc, const char *folder, guint unread)
  * ==================================================================== */
 
 typedef enum { JOB_FOLDERS, JOB_FOLDER, JOB_BODY, JOB_SEEN, JOB_FLAG, JOB_MOVE,
-               JOB_DELETE, JOB_APPEND, JOB_DELETE_HDR, JOB_QUIT } JobType;
+               JOB_DELETE, JOB_APPEND, JOB_DELETE_HDR, JOB_COPY, JOB_TRANSFER,
+               JOB_QUIT } JobType;
 
 typedef struct {
     JobType  type;
@@ -253,6 +255,12 @@ typedef struct {
     char    *dest;       /* MOVE: carpeta destino */
     char    *flags;      /* APPEND: "\\Seen" */
     char    *delete_after; /* APPEND: archivo local a borrar si salió bien */
+    /* APPEND: mensaje IMAP de otra cuenta a borrar si salió bien (mover) */
+    char    *after_acc, *after_folder;
+    guint32  after_uid;
+    /* TRANSFER: destino en otra cuenta (dest_acc + dest) o carpeta local
+     * (dest_acc NULL, dest = ruta); seen = TRUE para mover */
+    char    *dest_acc;
     GBytes  *data;       /* APPEND: mensaje */
 } Job;
 
@@ -280,6 +288,9 @@ job_free(Job *j)
     g_free(j->dest);
     g_free(j->flags);
     g_free(j->delete_after);
+    g_free(j->after_acc);
+    g_free(j->after_folder);
+    g_free(j->dest_acc);
     if (j->data)
         g_bytes_unref(j->data);
     g_free(j);
@@ -826,15 +837,178 @@ out:
     return ok;
 }
 
+/* ---------- trabajo: copiar dentro de la cuenta ---------- */
+
+static gboolean
+do_copy(Worker *w, const char *folder, const char *uidset, const char *dest, GError **err)
+{
+    gboolean ok;
+
+    if (g_strcmp0(w->selected, folder) != 0 && !select_folder(w, folder, NULL, err))
+        return FALSE;
+    ok = imap_copy(w->conn, uidset, dest, err);
+    if (ok) {
+        GError *e2 = NULL;
+        refresh_unread(w, dest);
+        emit(SYNC_EV_FOLDERS, w->id, NULL, 0, NULL, NULL);
+        do_folder(w, dest, &e2);   /* que la carpeta destino ya lo muestre */
+        g_clear_error(&e2);
+    }
+    return ok;
+}
+
+/* ---------- trabajo: copiar o mover a otra cuenta o a una carpeta local ---------- */
+
+typedef struct {
+    GArray    *uids;
+    GPtrArray *data;    /* GBytes* */
+} Fetched;
+
+static void
+collect_full(guint32 uid, GBytes *data, gpointer user)
+{
+    Fetched *f = user;
+    g_array_append_val(f->uids, uid);
+    g_ptr_array_add(f->data, g_bytes_ref(data));
+}
+
+typedef struct {
+    char    *dest_acc, *dest, *src_acc, *src_folder;
+    guint32  uid;
+    gboolean move;
+    GBytes  *data;
+} QueueAppend;
+
+/* En el hilo principal: encargar el APPEND al hilo de la cuenta destino */
+static gboolean
+queue_append_idle(gpointer p)
+{
+    QueueAppend *q = p;
+    Job         *j = g_new0(Job, 1);
+
+    j->type = JOB_APPEND;
+    j->folder = g_strdup(q->dest);
+    j->flags = g_strdup("\\Seen");
+    j->data = q->data;
+    if (q->move) {
+        j->after_acc = g_strdup(q->src_acc);
+        j->after_folder = g_strdup(q->src_folder);
+        j->after_uid = q->uid;
+    }
+    if (!mailsync_running(q->dest_acc))
+        emit(SYNC_EV_ERROR, q->src_acc, NULL, 0, NULL,
+             _("The destination account is not connected: nothing was copied"));
+    push_job(q->dest_acc, j);
+    g_free(q->dest_acc); g_free(q->dest); g_free(q->src_acc); g_free(q->src_folder);
+    g_free(q);
+    return FALSE;
+}
+
+static gboolean
+do_transfer(Worker *w, Job *j, GError **err)
+{
+    Fetched  f;
+    gboolean ok;
+    guint    i;
+    GString *done = g_string_new(NULL);
+
+    if (g_strcmp0(w->selected, j->folder) != 0 && !select_folder(w, j->folder, NULL, err))
+        return FALSE;
+    f.uids = g_array_new(FALSE, FALSE, sizeof(guint32));
+    f.data = g_ptr_array_new_with_free_func((GDestroyNotify) g_bytes_unref);
+    {
+        char  **parts = g_strsplit(j->uidset, ",", -1);
+        GArray *want = g_array_new(FALSE, FALSE, sizeof(guint32));
+        int     k;
+        for (k = 0; parts[k]; k++) {
+            guint32 u = (guint32) strtoul(parts[k], NULL, 10);
+            if (u)
+                g_array_append_val(want, u);
+        }
+        g_strfreev(parts);
+        emit_status(w->id, _("Downloading %u messages to copy…"), want->len);
+        ok = imap_fetch_many(w->conn, (guint32 *) want->data, want->len, FALSE,
+                             collect_full, &f, err);
+        g_array_free(want, TRUE);
+    }
+    for (i = 0; ok && i < f.uids->len; i++) {
+        guint32 uid = g_array_index(f.uids, guint32, i);
+        GBytes *data = f.data->pdata[i];
+        if (!j->dest_acc) {
+            /* carpeta local: se escribe acá mismo */
+            char *p = local_store_bytes(j->dest, data, "S");
+            if (p) {
+                g_string_append_printf(done, "%s%u", done->len ? "," : "", uid);
+                g_free(p);
+            }
+        } else {
+            QueueAppend *q = g_new0(QueueAppend, 1);
+            q->dest_acc = g_strdup(j->dest_acc);
+            q->dest = g_strdup(j->dest);
+            q->src_acc = g_strdup(w->id);
+            q->src_folder = g_strdup(j->folder);
+            q->uid = uid;
+            q->move = j->seen;
+            q->data = g_bytes_ref(data);
+            g_idle_add(queue_append_idle, q);
+        }
+    }
+    /* a carpeta local y moviendo: borrar del servidor lo que se guardó */
+    if (ok && !j->dest_acc && j->seen && done->len) {
+        char *dir = mailsync_cache_dir(w->id, j->folder);
+        ok = imap_delete(w->conn, done->str, err);
+        if (ok)
+            local_forget(dir, done->str);
+        g_free(dir);
+        refresh_unread(w, j->folder);
+        emit(SYNC_EV_FOLDERS, w->id, NULL, 0, NULL, NULL);
+        emit(SYNC_EV_FOLDER, w->id, j->folder, 0, NULL, NULL);
+    }
+    if (ok)
+        emit_status(w->id, j->seen ? _("%u messages moved") : _("%u messages copied"),
+                    f.uids->len);
+    g_string_free(done, TRUE);
+    g_array_free(f.uids, TRUE);
+    g_ptr_array_free(f.data, TRUE);
+    return ok;
+}
+
 /* ---------- trabajo: guardar un mensaje en una carpeta ---------- */
+
+/* Pedido para el hilo principal: borrar un mensaje en otra cuenta (el
+ * paso final de mover entre cuentas, cuando el destino ya lo guardó) */
+typedef struct {
+    char   *acc, *folder;
+    guint32 uid;
+} AfterDelete;
+
+static gboolean
+after_delete_idle(gpointer data)
+{
+    AfterDelete *ad = data;
+    char         u[16];
+    g_snprintf(u, sizeof u, "%u", ad->uid);
+    mailsync_move(ad->acc, ad->folder, u, NULL);
+    g_free(ad->acc);
+    g_free(ad->folder);
+    g_free(ad);
+    return FALSE;
+}
 
 static gboolean
 do_append(Worker *w, const char *folder, const char *flags, GBytes *data,
-          const char *delete_after, GError **err)
+          const char *delete_after, Job *j, GError **err)
 {
     gboolean ok = imap_append(w->conn, folder, flags, data, err);
     if (ok && delete_after)
         g_unlink(delete_after);
+    if (ok && j->after_acc) {
+        AfterDelete *ad = g_new0(AfterDelete, 1);
+        ad->acc = g_strdup(j->after_acc);
+        ad->folder = g_strdup(j->after_folder);
+        ad->uid = j->after_uid;
+        g_idle_add(after_delete_idle, ad);
+    }
     if (ok) {
         GError *e2 = NULL;
         do_folder(w, folder, &e2);   /* que aparezca en la caché */
@@ -881,8 +1055,10 @@ worker_main(gpointer data)
             case JOB_FLAG:    ok = do_flag(w, j->folder, j->uidset, j->letter, j->seen, &err); break;
             case JOB_MOVE:    ok = do_move(w, j->folder, j->uidset, j->dest, &err); break;
             case JOB_DELETE:  ok = do_move(w, j->folder, j->uidset, NULL, &err); break;
+            case JOB_COPY:     ok = do_copy(w, j->folder, j->uidset, j->dest, &err); break;
+            case JOB_TRANSFER: ok = do_transfer(w, j, &err); break;
             case JOB_DELETE_HDR: ok = do_delete_hdr(w, j->folder, j->flags, &err); break;
-            case JOB_APPEND:  ok = do_append(w, j->folder, j->flags, j->data, j->delete_after, &err); break;
+            case JOB_APPEND:  ok = do_append(w, j->folder, j->flags, j->data, j->delete_after, j, &err); break;
             default: break;
             }
             if (ok || (err && err->domain == IMAP_ERROR &&
@@ -1016,6 +1192,31 @@ mailsync_append(const char *acc, const char *folder, const char *flags, GBytes *
     j->folder = g_strdup(folder);
     j->flags = g_strdup(flags);
     j->data = g_bytes_ref(data);
+    push_job(acc, j);
+}
+
+void
+mailsync_copy(const char *acc, const char *folder, const char *uidset, const char *dest)
+{
+    Job *j = g_new0(Job, 1);
+    j->type = JOB_COPY;
+    j->folder = g_strdup(folder);
+    j->uidset = g_strdup(uidset);
+    j->dest = g_strdup(dest);
+    push_job(acc, j);
+}
+
+void
+mailsync_transfer(const char *acc, const char *folder, const char *uidset,
+                  const char *dest_acc, const char *dest, gboolean move)
+{
+    Job *j = g_new0(Job, 1);
+    j->type = JOB_TRANSFER;
+    j->folder = g_strdup(folder);
+    j->uidset = g_strdup(uidset);
+    j->dest_acc = g_strdup(dest_acc);
+    j->dest = g_strdup(dest);
+    j->seen = move;
     push_job(acc, j);
 }
 

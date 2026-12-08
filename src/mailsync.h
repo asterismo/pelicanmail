@@ -70,6 +70,14 @@ void      mailsync_move(const char *account_id, const char *folder, const char *
                         const char *dest);
 void      mailsync_append(const char *account_id, const char *folder, const char *flags,
                           GBytes *data);
+/* Copiar dentro de la misma cuenta (UID COPY) */
+void      mailsync_copy(const char *account_id, const char *folder, const char *uidset,
+                        const char *dest);
+/* Copiar o mover a otra cuenta (dest_acc, dest = carpeta) o a una carpeta
+ * local (dest_acc NULL, dest = ruta): se bajan los mensajes completos. Al
+ * mover, el original se borra recién cuando el destino lo guardó. */
+void      mailsync_transfer(const char *account_id, const char *folder, const char *uidset,
+                            const char *dest_acc, const char *dest, gboolean move);
 /* Igual, y si el servidor lo guardó, borra el archivo local (mover) */
 void      mailsync_append_move(const char *account_id, const char *folder, const char *flags,
                                GBytes *data, const char *local_path);
