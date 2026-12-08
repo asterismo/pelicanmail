@@ -3,9 +3,9 @@
  * Copyright (C) 2026 Santiago Roland Alvarez (@asterismo)
  * Licencia: GNU GPL v3 o posterior. Ver COPYING.
  *
- * Es el mismo archivo en los seis programas de la familia (LynxView,
- * RhinoChat, PelicanMail, OtterNews, CrowFiler y OwlEdit), así la barra se
- * ve y se cambia igual en todos:
+ * Es el mismo archivo en los siete programas de la familia (LynxView,
+ * RhinoChat, PelicanMail, OtterNews, CrowFiler, OwlEdit y DogReader), así
+ * la barra se ve y se cambia igual en todos:
  *   - normal: íconos de 24 px con el nombre abajo (como NeXT y WindowMaker);
  *   - compacta: solo los íconos, de 16 px; el nombre queda en el globito.
  * Se cambia con Ver → Barra de herramientas compacta (Ctrl+Alt+H) y vale
