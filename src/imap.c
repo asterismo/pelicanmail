@@ -1209,6 +1209,15 @@ imap_move(ImapConn *c, const char *uidset, const char *dest, GError **err)
 }
 
 gboolean
+imap_copy(ImapConn *c, const char *uidset, const char *dest, GError **err)
+{
+    char    *q = quote_mailbox(dest);
+    gboolean ok = command(c, NULL, err, "UID COPY %s %s", uidset, q);
+    g_free(q);
+    return ok;
+}
+
+gboolean
 imap_delete(ImapConn *c, const char *uidset, GError **err)
 {
     return imap_store_flags(c, uidset, "\\Deleted", TRUE, err) &&

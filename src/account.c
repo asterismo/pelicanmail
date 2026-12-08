@@ -30,6 +30,7 @@ account_new(void)
     a->smtp_security = SEC_STARTTLS;
     a->smtp_port = 587;
     a->smtp_auth = TRUE;
+    a->signature = g_strdup(_("Sent with PelicanMail"));   /* firma por defecto */
     a->smtp_same_login = TRUE;
     a->remember_password = TRUE;
     a->enabled = TRUE;
@@ -383,7 +384,11 @@ accounts_load(void)
         a->smtp_same_login = kf_bool(kf, g, "smtp_mismo_usuario", TRUE);
         a->smtp_user = kf_str(kf, g, "smtp_usuario");
         a->remember_password = kf_bool(kf, g, "recordar_contrasena", TRUE);
-        a->signature = kf_str(kf, g, "firma");
+        /* sin la clave «firma»: la de por defecto; con «firma=» vacía: ninguna */
+        if (g_key_file_has_key(kf, g, "firma", NULL))
+            a->signature = kf_str(kf, g, "firma");
+        else
+            a->signature = g_strdup(_("Sent with PelicanMail"));
         a->tls_fpr = g_key_file_get_string(kf, g, "certificado_aceptado", NULL);
         a->smtp_tls_fpr = g_key_file_get_string(kf, g, "certificado_smtp_aceptado", NULL);
         a->is_default = g_strcmp0(def, g) == 0;
@@ -484,8 +489,7 @@ accounts_save(GError **err)
         g_key_file_set_boolean(kf, g, "smtp_mismo_usuario", a->smtp_same_login);
         g_key_file_set_string(kf, g, "smtp_usuario", a->smtp_user ? a->smtp_user : "");
         g_key_file_set_boolean(kf, g, "recordar_contrasena", a->remember_password);
-        if (a->signature && *a->signature)
-            g_key_file_set_string(kf, g, "firma", a->signature);
+        g_key_file_set_string(kf, g, "firma", a->signature ? a->signature : "");
         if (a->tls_fpr && *a->tls_fpr)
             g_key_file_set_string(kf, g, "certificado_aceptado", a->tls_fpr);
         if (a->smtp_tls_fpr && *a->smtp_tls_fpr)
