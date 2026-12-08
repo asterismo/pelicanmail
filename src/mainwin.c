@@ -68,7 +68,6 @@ struct _MainWin {
     guint         filter_timer;
     guint         filter_shown, filter_total;
     char         *filter_raw;         /* tal como se escribió (para el servidor) */
-    GtkWidget    *filter_fields_btn;
     ComposeMode   pending_compose;    /* responder/reenviar al llegar pending_uid */
     gboolean      syncing_menu;
     /* IMAP */
@@ -2732,46 +2731,23 @@ filter_reset(MainWin *mw)
 }
 
 static void
-on_filter_field(GtkCheckMenuItem *it, MainWin *mw)
+on_filter_field(GtkToggleButton *it, MainWin *mw)
 {
     guint bit = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(it), "bit"));
-    if (gtk_check_menu_item_get_active(it))
+    if (gtk_toggle_button_get_active(it))
         mw->filter_fields |= bit;
     else
         mw->filter_fields &= ~bit;
-    if (!mw->filter_fields)   /* al menos uno */
-        mw->filter_fields = FILTER_SUBJECT;
+    if (!mw->filter_fields) {   /* al menos uno */
+        g_signal_handlers_block_by_func(it, on_filter_field, mw);
+        gtk_toggle_button_set_active(it, TRUE);
+        g_signal_handlers_unblock_by_func(it, on_filter_field, mw);
+        mw->filter_fields = bit;
+        return;
+    }
     conf_set_int("filtro", "campos", mw->filter_fields);
     if (mw->filter_text)
         apply_filter(mw);
-}
-
-static void
-on_filter_fields(GtkWidget *b, MainWin *mw)
-{
-    static const struct { guint bit; const char *label; const char *tip; } f[] = {
-        { FILTER_SUBJECT, N_("Subject"), NULL },
-        { FILTER_FROM, N_("Sender"), NULL },
-        { FILTER_TO, N_("Recipients (To, Cc)"), NULL },
-        { FILTER_BODY, N_("Message contents"),
-          N_("On IMAP accounts the server searches. On local folders every message "
-             "is read, which is slower in big folders.") },
-    };
-    GtkWidget *menu = gtk_menu_new();
-    guint      i;
-
-    for (i = 0; i < G_N_ELEMENTS(f); i++) {
-        GtkWidget *it = gtk_check_menu_item_new_with_label(_(f[i].label));
-        gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(it),
-                                       (mw->filter_fields & f[i].bit) != 0);
-        g_object_set_data(G_OBJECT(it), "bit", GUINT_TO_POINTER(f[i].bit));
-        if (f[i].tip)
-            gtk_widget_set_tooltip_text(it, _(f[i].tip));
-        g_signal_connect(it, "toggled", G_CALLBACK(on_filter_field), mw);
-        gtk_menu_shell_append(GTK_MENU_SHELL(menu), it);
-    }
-    gtk_widget_show_all(menu);
-    gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL, 0, gtk_get_current_event_time());
 }
 
 static void
@@ -2803,14 +2779,30 @@ build_filter_bar(MainWin *mw)
     l = gtk_label_new_with_mnemonic(_("_Filter:"));
     gtk_label_set_mnemonic_widget(GTK_LABEL(l), mw->filter_entry);
     gtk_box_pack_start(GTK_BOX(hb), l, FALSE, FALSE, 2);
-    gtk_box_pack_start(GTK_BOX(hb), mw->filter_entry, TRUE, TRUE, 0);
-    b = gtk_button_new_with_label(_("Search in ▾"));
-    gtk_button_set_relief(GTK_BUTTON(b), GTK_RELIEF_NONE);
-    gtk_widget_set_tooltip_text(b, _("Choose where to look: subject, sender, recipients, "
-                                     "contents"));
-    g_signal_connect(b, "clicked", G_CALLBACK(on_filter_fields), mw);
-    gtk_box_pack_start(GTK_BOX(hb), b, FALSE, FALSE, 0);
-    mw->filter_fields_btn = b;
+    gtk_entry_set_width_chars(GTK_ENTRY(mw->filter_entry), 22);
+    gtk_box_pack_start(GTK_BOX(hb), mw->filter_entry, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(hb), gtk_vseparator_new(), FALSE, FALSE, 4);
+    {
+        static const struct { guint bit; const char *label; const char *tip; } f[] = {
+            { FILTER_SUBJECT, N_("Subject"), NULL },
+            { FILTER_FROM, N_("Sender"), NULL },
+            { FILTER_TO, N_("Recipients"), N_("To and Cc") },
+            { FILTER_BODY, N_("Contents"),
+              N_("On IMAP accounts the server searches. On local folders every message "
+                 "is read, which is slower in big folders.") },
+        };
+        guint i;
+        for (i = 0; i < G_N_ELEMENTS(f); i++) {
+            b = gtk_check_button_new_with_label(_(f[i].label));
+            gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(b),
+                                         (mw->filter_fields & f[i].bit) != 0);
+            g_object_set_data(G_OBJECT(b), "bit", GUINT_TO_POINTER(f[i].bit));
+            if (f[i].tip)
+                gtk_widget_set_tooltip_text(b, _(f[i].tip));
+            g_signal_connect(b, "toggled", G_CALLBACK(on_filter_field), mw);
+            gtk_box_pack_start(GTK_BOX(hb), b, FALSE, FALSE, 0);
+        }
+    }
     return hb;
 }
 
