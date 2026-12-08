@@ -247,7 +247,7 @@ Eso usa `slackbuild/build-all.sh`: arma el `.tgz` de
 PelicanMail con `slackbuild/pelicanmail.SlackBuild` y lo instala con `upgradepkg`.
 Los paquetes quedan en `/tmp`. El SlackBuild detecta solo si la máquina es
 i586/i686 (32 bits) o x86_64, y también sirve suelto, al estilo
-SlackBuilds.org, con `pelicanmail-0.2.0.tar.gz` en `slackbuild/`.
+SlackBuilds.org, con `pelicanmail-0.3.0.tar.gz` en `slackbuild/`.
 
 ## Desinstalar
 

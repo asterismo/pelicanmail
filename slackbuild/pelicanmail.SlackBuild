@@ -6,13 +6,13 @@
 # (eso usa build-all.sh, que arma el tar.gz, corre este script
 #  e instala el paquete con upgradepkg).
 #
-# A mano:  ./pelicanmail.SlackBuild   (con pelicanmail-0.2.0.tar.gz en esta carpeta)
-#          upgradepkg --install-new /tmp/pelicanmail-0.2.0-$ARCH-1_SBo.tgz
+# A mano:  ./pelicanmail.SlackBuild   (con pelicanmail-0.3.0.tar.gz en esta carpeta)
+#          upgradepkg --install-new /tmp/pelicanmail-0.3.0-$ARCH-1_SBo.tgz
 
 cd $(dirname $0) ; CWD=$(pwd)
 
 PRGNAM=pelicanmail
-VERSION=${VERSION:-0.2.0}
+VERSION=${VERSION:-0.3.0}
 BUILD=${BUILD:-1}
 TAG=${TAG:-_SBo}
 PKGTYPE=${PKGTYPE:-tgz}
