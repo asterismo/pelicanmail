@@ -271,6 +271,17 @@ accounts_default(void)
     return arr->len ? arr->pdata[0] : NULL;
 }
 
+gboolean
+accounts_any_enabled(void)
+{
+    GPtrArray *arr = accounts_get();
+    guint      i;
+    for (i = 0; i < arr->len; i++)
+        if (((Account *) arr->pdata[i])->enabled)
+            return TRUE;
+    return FALSE;
+}
+
 /* ---------- archivos ---------- */
 
 static char *

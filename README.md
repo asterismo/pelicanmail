@@ -88,6 +88,10 @@ igual.
     Cco.
   - Firma por defecto: «Enviado con PelicanMail» (se cambia o se borra en
     *Editar → Cuentas → Firma*).
+  - **De:** elige la cuenta con la que sale el mensaje (solo las
+    habilitadas). Al responder o reenviar se elige sola la cuenta a la que
+    te escribieron (mira *Delivered-To*, Para y Cc), aunque el mensaje esté
+    en una carpeta de otra cuenta; si no es de ninguna, la de la carpeta.
   - Responder cita el original con «El …, … escribió:» y pone la firma de
     la cuenta; responder a todos agrega a los demás destinatarios sin
     repetirte. Si el original venía cifrado, la respuesta sale cifrada.

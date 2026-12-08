@@ -1835,7 +1835,8 @@ remove_rows(MainWin *mw, GList *refs)
         char       *path;
         if (!ref_iter(mw, l->data, &it))
             continue;
-        g_free(next);
+        if (next)
+            gtk_tree_path_free(next);
         next = gtk_tree_model_get_path(GTK_TREE_MODEL(mw->list), &it);
         gtk_tree_model_get(GTK_TREE_MODEL(mw->list), &it, L_PATH, &path, -1);
         if (!g_strcmp0(path, mw->current_path)) {
