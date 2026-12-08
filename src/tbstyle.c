@@ -103,6 +103,8 @@ apply_item(GtkWidget *w, gpointer data)
 
     char       *have;
 
+    if (g_object_get_data(G_OBJECT(w), "tbstyle-compact-only"))
+        gtk_widget_set_visible(w, size == GTK_ICON_SIZE_SMALL_TOOLBAR);
     if (!GTK_IS_TOOL_BUTTON(w))
         return;
     /* en la compacta, el nombre del botón va en el globito */
@@ -199,22 +201,17 @@ tbstyle_watch(gpointer toggle)
     g_signal_connect(toggle, "toggled", G_CALLBACK(on_toggled), NULL);
 }
 
-/* Un botón que en la barra normal va sin el nombre abajo (para barras con
- * muchos botones, como la de LynxView): queda el ícono y, en el globito,
- * el nombre. Llamarla antes de tbstyle_add(). */
+/* Un botón (o separador) que solo está en la barra compacta. Sirve para
+ * barras con muchos botones, como la de LynxView: la normal lleva los
+ * principales con su nombre y la compacta, todos. Llamarla antes de
+ * tbstyle_add(). */
 void
-tbstyle_icon_only(GtkToolItem *item)
+tbstyle_compact_only(GtkToolItem *item)
 {
-    char *tip;
-
-    if (!GTK_IS_TOOL_BUTTON(item))
-        return;
-    tip = gtk_widget_get_tooltip_text(GTK_WIDGET(item));
-    if (!tip && gtk_tool_button_get_label(GTK_TOOL_BUTTON(item)))
-        gtk_widget_set_tooltip_text(GTK_WIDGET(item), gtk_tool_button_get_label(GTK_TOOL_BUTTON(item)));
-    g_free(tip);
-    gtk_tool_button_set_label(GTK_TOOL_BUTTON(item), "");
-    gtk_tool_item_set_homogeneous(item, FALSE);   /* angosto, del ancho del ícono */
+    g_object_set_data(G_OBJECT(item), "tbstyle-compact-only", GINT_TO_POINTER(1));
+    gtk_widget_show_all(GTK_WIDGET(item));                /* lo de adentro, listo */
+    gtk_widget_set_no_show_all(GTK_WIDGET(item), TRUE);   /* y el gtk_widget_show_all de la
+                                                             ventana no lo toca */
 }
 
 /* El ítem del menú Ver, ya con su atajo, para los programas que arman los

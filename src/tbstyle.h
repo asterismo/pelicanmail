@@ -15,7 +15,7 @@ gboolean   tbstyle_compact(void);
 void       tbstyle_set(gboolean compact);      /* aplica a todas las barras y guarda */
 void       tbstyle_add(GtkWidget *toolbar);    /* después de llenarla */
 void       tbstyle_watch(gpointer toggle);     /* GtkCheckMenuItem o GtkToggleAction */
-void       tbstyle_icon_only(GtkToolItem *item); /* sin el nombre abajo, también en la normal */
+void       tbstyle_compact_only(GtkToolItem *item); /* solo en la compacta */
 GtkWidget *tbstyle_menu_item(GtkAccelGroup *accel);
 
 #endif
