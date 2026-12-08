@@ -1676,3 +1676,11 @@ msgstr ""
 #: src/compose.c:1714
 msgid "Subject:"
 msgstr ""
+
+#: src/mainwin.c
+msgid "Developed by Santiago Roland Alvarez (@asterismo)"
+msgstr ""
+
+#: src/mainwin.c
+msgid "License: GNU GPL version 3 or later"
+msgstr ""
