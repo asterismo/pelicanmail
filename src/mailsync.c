@@ -243,7 +243,7 @@ set_folder_unread(const char *acc, const char *folder, guint unread)
 
 typedef enum { JOB_FOLDERS, JOB_FOLDER, JOB_BODY, JOB_SEEN, JOB_FLAG, JOB_MOVE,
                JOB_DELETE, JOB_APPEND, JOB_DELETE_HDR, JOB_COPY, JOB_TRANSFER,
-               JOB_QUIT } JobType;
+               JOB_SEARCH, JOB_QUIT } JobType;
 
 typedef struct {
     JobType  type;
@@ -973,6 +973,23 @@ do_transfer(Worker *w, Job *j, GError **err)
     return ok;
 }
 
+/* ---------- trabajo: buscar en el contenido (lo hace el servidor) ---------- */
+
+static gboolean
+do_search(Worker *w, const char *folder, const char *text, GError **err)
+{
+    char *uids;
+
+    if (g_strcmp0(w->selected, folder) != 0 && !select_folder(w, folder, NULL, err))
+        return FALSE;
+    uids = imap_search_body(w->conn, text, err);
+    if (!uids)
+        return FALSE;
+    emit(SYNC_EV_SEARCH, w->id, folder, 0, uids, text);
+    g_free(uids);
+    return TRUE;
+}
+
 /* ---------- trabajo: guardar un mensaje en una carpeta ---------- */
 
 /* Pedido para el hilo principal: borrar un mensaje en otra cuenta (el
@@ -1055,6 +1072,7 @@ worker_main(gpointer data)
             case JOB_FLAG:    ok = do_flag(w, j->folder, j->uidset, j->letter, j->seen, &err); break;
             case JOB_MOVE:    ok = do_move(w, j->folder, j->uidset, j->dest, &err); break;
             case JOB_DELETE:  ok = do_move(w, j->folder, j->uidset, NULL, &err); break;
+            case JOB_SEARCH:   ok = do_search(w, j->folder, j->flags, &err); break;
             case JOB_COPY:     ok = do_copy(w, j->folder, j->uidset, j->dest, &err); break;
             case JOB_TRANSFER: ok = do_transfer(w, j, &err); break;
             case JOB_DELETE_HDR: ok = do_delete_hdr(w, j->folder, j->flags, &err); break;
@@ -1192,6 +1210,16 @@ mailsync_append(const char *acc, const char *folder, const char *flags, GBytes *
     j->folder = g_strdup(folder);
     j->flags = g_strdup(flags);
     j->data = g_bytes_ref(data);
+    push_job(acc, j);
+}
+
+void
+mailsync_search(const char *acc, const char *folder, const char *text)
+{
+    Job *j = g_new0(Job, 1);
+    j->type = JOB_SEARCH;
+    j->folder = g_strdup(folder);
+    j->flags = g_strdup(text);
     push_job(acc, j);
 }
 

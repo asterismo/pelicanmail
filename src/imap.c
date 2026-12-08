@@ -1302,3 +1302,73 @@ imap_search_header(ImapConn *c, const char *header, const char *value, GError **
     g_ptr_array_free(u, TRUE);
     return g_string_free(out, FALSE);
 }
+
+/* Busca 'text' en el cuerpo de los mensajes de la carpeta seleccionada
+ * (lo hace el servidor). Devuelve los UIDs "3,5,9" ("" si ninguno). */
+char *
+imap_search_body(ImapConn *c, const char *text, GError **err)
+{
+    gboolean    ascii = TRUE;
+    const char *p;
+    GPtrArray  *u = NULL;
+    GString    *out;
+    guint       i, k;
+
+    for (p = text; *p; p++)
+        if ((guchar) *p >= 0x80 || *p == '"' || *p == '\\' || *p == '\r' || *p == '\n')
+            ascii = FALSE;
+    if (ascii) {
+        if (!command(c, &u, err, "UID SEARCH BODY \"%s\"", text))
+            return NULL;
+    } else {
+        /* texto con acentos: CHARSET UTF-8 y el texto como literal */
+        char     *tag = g_strdup_printf("p%u", ++c->tag);
+        char     *line = g_strdup_printf("%s UID SEARCH CHARSET UTF-8 BODY {%" G_GSIZE_FORMAT
+                                         "}\r\n", tag, strlen(text));
+        Response *r;
+        gboolean  ok = FALSE;
+
+        u = g_ptr_array_new_with_free_func((GDestroyNotify) response_free);
+        if (send_raw(c, line, strlen(line), err) && (r = read_response(c, err))) {
+            gboolean cont = g_strcmp0(item_str(r->items, 0), "+") == 0;
+            if (!cont) {
+                char *t = status_text(r);
+                g_set_error(err, IMAP_ERROR, IMAP_ERROR_NO, "%s", t);
+                g_free(t);
+            }
+            response_free(r);
+            if (cont && send_raw(c, text, strlen(text), err) && send_raw(c, "\r\n", 2, err)) {
+                while ((r = read_response(c, err))) {
+                    if (g_strcmp0(item_str(r->items, 0), tag) == 0) {
+                        const char *st = item_str(r->items, 1);
+                        ok = st && !g_ascii_strcasecmp(st, "OK");
+                        if (!ok) {
+                            char *t = status_text(r);
+                            g_set_error(err, IMAP_ERROR, IMAP_ERROR_NO, "%s", t);
+                            g_free(t);
+                        }
+                        response_free(r);
+                        break;
+                    }
+                    g_ptr_array_add(u, r);
+                }
+            }
+        }
+        g_free(line);
+        g_free(tag);
+        if (!ok) {
+            g_ptr_array_free(u, TRUE);
+            return NULL;
+        }
+    }
+    out = g_string_new(NULL);
+    for (i = 0; i < u->len; i++) {
+        Response *r = u->pdata[i];
+        if (g_ascii_strcasecmp(item_str(r->items, 1) ? item_str(r->items, 1) : "", "SEARCH"))
+            continue;
+        for (k = 2; k < r->items->len; k++)
+            g_string_append_printf(out, "%s%s", out->len ? "," : "", item_str(r->items, k));
+    }
+    g_ptr_array_free(u, TRUE);
+    return g_string_free(out, FALSE);
+}
