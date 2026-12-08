@@ -2779,8 +2779,7 @@ build_filter_bar(MainWin *mw)
     l = gtk_label_new_with_mnemonic(_("_Filter:"));
     gtk_label_set_mnemonic_widget(GTK_LABEL(l), mw->filter_entry);
     gtk_box_pack_start(GTK_BOX(hb), l, FALSE, FALSE, 2);
-    gtk_entry_set_width_chars(GTK_ENTRY(mw->filter_entry), 22);
-    gtk_box_pack_start(GTK_BOX(hb), mw->filter_entry, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(hb), mw->filter_entry, TRUE, TRUE, 0);
     gtk_box_pack_start(GTK_BOX(hb), gtk_vseparator_new(), FALSE, FALSE, 4);
     {
         static const struct { guint bit; const char *label; const char *tip; } f[] = {
