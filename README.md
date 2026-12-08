@@ -55,6 +55,12 @@ igual.
   (`~/.config/pelicanmail/pelicanmail.conf`). Los íconos de adjunto
   (clip), cifrado (candado) y firma (sello) están dibujados en pixel art
   dentro del programa: se ven igual con cualquier tema.
+- **Filtrar la lista** (cuadro *Filtrar* arriba de los mensajes, o
+  Ctrl+F): muestra solo los mensajes que tienen ese texto. Las casillas a
+  su derecha eligen dónde buscar: asunto, remitente, destinatarios (Para y
+  Cc) y contenido. En cuentas IMAP el contenido lo busca el servidor; en carpetas
+  locales se lee cada mensaje (más lento en carpetas muy grandes). Esc
+  borra el filtro; al cambiar de carpeta se limpia solo.
 - **Importantes**: clic en la columna **!** de un mensaje (o Ctrl+I) para
   marcarlo; la fila se resalta con fondo naranja claro y un **!** rojo. En
   IMAP es la marca estándar `\Flagged` (la ven también otros programas); en

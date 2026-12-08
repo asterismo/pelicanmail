@@ -30,8 +30,10 @@ typedef enum {
     SYNC_EV_ERROR,          /* error general: 'text' */
     SYNC_EV_AUTH_ERROR,     /* usuario/contraseña rechazados */
     SYNC_EV_CERT_ERROR,     /* certificado no confiable: cert_fpr, cert_info */
-    SYNC_EV_SECURITY        /* la seguridad correcta del puerto es otra: uid =
+    SYNC_EV_SECURITY,       /* la seguridad correcta del puerto es otra: uid =
                                AccountSecurity que funcionó */
+    SYNC_EV_SEARCH          /* resultado de buscar en el contenido: path =
+                               UIDs "3,5,9", text = lo buscado */
 } SyncEventType;
 
 typedef struct {
@@ -70,6 +72,9 @@ void      mailsync_move(const char *account_id, const char *folder, const char *
                         const char *dest);
 void      mailsync_append(const char *account_id, const char *folder, const char *flags,
                           GBytes *data);
+/* Buscar texto en el cuerpo de los mensajes de una carpeta (en el
+ * servidor); el resultado llega como SYNC_EV_SEARCH */
+void      mailsync_search(const char *account_id, const char *folder, const char *text);
 /* Copiar dentro de la misma cuenta (UID COPY) */
 void      mailsync_copy(const char *account_id, const char *folder, const char *uidset,
                         const char *dest);
