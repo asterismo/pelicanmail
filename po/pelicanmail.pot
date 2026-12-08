@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pelicanmail 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/asterismo/pelicanmail/issues\n"
-"POT-Creation-Date: 2026-12-07 22:55-0300\n"
+"POT-Creation-Date: 2026-12-08 00:41-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -29,74 +29,74 @@ msgid ""
 "Without arguments it opens ~/Mail if it exists.\n"
 msgstr ""
 
-#: src/crypto.c:14
+#: src/crypto.c:17
 msgid "ultimate"
 msgstr ""
 
-#: src/crypto.c:15
+#: src/crypto.c:18
 msgid "full"
 msgstr ""
 
-#: src/crypto.c:16
+#: src/crypto.c:19
 msgid "marginal"
 msgstr ""
 
-#: src/crypto.c:17
+#: src/crypto.c:20
 msgid "none"
 msgstr ""
 
-#: src/crypto.c:18
+#: src/crypto.c:21
 msgid "unknown"
 msgstr ""
 
-#: src/crypto.c:42
+#: src/crypto.c:45
 #, c-format
 msgid "the key 0x%s"
 msgstr ""
 
-#: src/crypto.c:43
+#: src/crypto.c:46
 msgid "an unknown key"
 msgstr ""
 
-#: src/crypto.c:68
+#: src/crypto.c:71
 #, c-format
 msgid ""
 "INVALID signature! The message was modified or the signature does not match "
 "(signer: %s)."
 msgstr ""
 
-#: src/crypto.c:73
+#: src/crypto.c:76
 #, c-format
 msgid "Signed with a REVOKED key: %s."
 msgstr ""
 
-#: src/crypto.c:76
+#: src/crypto.c:79
 #, c-format
 msgid ""
 "The signature cannot be checked: the public key 0x%s is missing. Import it "
 "to verify it."
 msgstr ""
 
-#: src/crypto.c:82
+#: src/crypto.c:85
 msgid "The signature could not be checked (GnuPG error)."
 msgstr ""
 
-#: src/crypto.c:85
+#: src/crypto.c:88
 #, c-format
 msgid "Correct signature from %s, but %s has expired."
 msgstr ""
 
-#: src/crypto.c:90
+#: src/crypto.c:93
 #, c-format
 msgid "Valid signature from %s."
 msgstr ""
 
-#: src/crypto.c:94
+#: src/crypto.c:97
 #, c-format
 msgid "Correct signature from %s, but the key is not verified (trust %s)."
 msgstr ""
 
-#: src/crypto.c:98
+#: src/crypto.c:101
 #, c-format
 msgid ""
 "Signer: %s\n"
@@ -105,100 +105,100 @@ msgid ""
 "Key trust: %s"
 msgstr ""
 
-#: src/crypto.c:99
+#: src/crypto.c:102
 msgid "(unknown)"
 msgstr ""
 
-#: src/crypto.c:99
+#: src/crypto.c:102
 msgid "(no date)"
 msgstr ""
 
-#: src/crypto.c:128
+#: src/crypto.c:131
 #, c-format
 msgid "The signature could not be checked: %s"
 msgstr ""
 
-#: src/crypto.c:178
+#: src/crypto.c:181
 msgid "unknown reason"
 msgstr ""
 
-#: src/crypto.c:182
+#: src/crypto.c:185
 msgid "You don't have the private key this message was encrypted for."
 msgstr ""
 
-#: src/crypto.c:185
+#: src/crypto.c:188
 msgid "The passphrase request was cancelled."
 msgstr ""
 
-#: src/crypto.c:187
+#: src/crypto.c:190
 msgid "The encrypted block is damaged or incomplete."
 msgstr ""
 
-#: src/crypto.c:189
+#: src/crypto.c:192
 msgid "The passphrase is not correct."
 msgstr ""
 
-#: src/crypto.c:191
+#: src/crypto.c:194
 #, c-format
 msgid "Could not decrypt: %s"
 msgstr ""
 
-#: src/mainwin.c:169
+#: src/mainwin.c:172
 msgid "disabled"
 msgstr ""
 
-#: src/mainwin.c:444
+#: src/mainwin.c:449
 #, c-format
 msgid "Reading messages… %u of %u"
 msgstr ""
 
-#: src/mainwin.c:450
+#: src/mainwin.c:455
 #, c-format
 msgid "%d message"
 msgid_plural "%d messages"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/mainwin.c:511
+#: src/mainwin.c:516
 msgid "Empty folder"
 msgstr ""
 
-#: src/mainwin.c:588
+#: src/mainwin.c:593
 msgid "Password"
 msgstr ""
 
-#: src/mainwin.c:595
+#: src/mainwin.c:600
 #, c-format
 msgid "%s%s<b>Password for %s</b> (%s on %s):"
 msgstr ""
 
-#: src/mainwin.c:608 src/accountdlg.c:431
+#: src/mainwin.c:613 src/accountdlg.c:434
 msgid "_Remember the password"
 msgstr ""
 
-#: src/mainwin.c:743 src/mainwin.c:1953 src/mailsync.c:595 src/mailsync.c:1145
+#: src/mainwin.c:748 src/mainwin.c:1958 src/mailsync.c:598 src/mailsync.c:1148
 msgid "Inbox"
 msgstr ""
 
-#: src/mainwin.c:744
+#: src/mainwin.c:749
 #, c-format
 msgid "Updating %s…"
 msgstr ""
 
-#: src/mainwin.c:748
+#: src/mainwin.c:753
 msgid "Offline: showing the local copy"
 msgstr ""
 
-#: src/mainwin.c:848 src/mainwin.c:2187
+#: src/mainwin.c:853 src/mainwin.c:2192
 msgid "Downloading the message…"
 msgstr ""
 
-#: src/mainwin.c:873 src/imap.c:488 src/compose.c:1077
+#: src/mainwin.c:878 src/imap.c:490 src/compose.c:931
 #, c-format
 msgid "The certificate of %s is not trusted"
 msgstr ""
 
-#: src/mainwin.c:875 src/compose.c:1080
+#: src/mainwin.c:880 src/compose.c:934
 #, c-format
 msgid ""
 "%s\n"
@@ -211,435 +211,447 @@ msgid ""
 "compared the fingerprint."
 msgstr ""
 
-#: src/mainwin.c:881 src/compose.c:1086
+#: src/mainwin.c:886 src/compose.c:940
 msgid "_Trust this certificate"
 msgstr ""
 
-#: src/mainwin.c:898
+#: src/mainwin.c:903
 #, c-format
 msgid "%s: connection cancelled (untrusted certificate)"
 msgstr ""
 
-#: src/mainwin.c:938 src/mainwin.c:945
+#: src/mainwin.c:943 src/mainwin.c:950
 msgid "Message downloaded"
 msgstr ""
 
-#: src/mainwin.c:942 src/mainwin.c:1168 src/mainwin.c:1592
+#: src/mainwin.c:947 src/mainwin.c:1173 src/mainwin.c:1597
 #, c-format
 msgid "Error: %s"
 msgstr ""
 
-#: src/mainwin.c:964
+#: src/mainwin.c:969
 #, c-format
 msgid ""
 "The server rejected the login:\n"
 "%s"
 msgstr ""
 
-#: src/mainwin.c:981
+#: src/mainwin.c:986
 #, c-format
 msgid "%s: offline (password rejected)"
 msgstr ""
 
-#: src/mainwin.c:988
+#: src/mainwin.c:993
 #, c-format
 msgid ""
 "%s: port %d uses STARTTLS; fix the account settings (it is still an "
 "encrypted connection)"
 msgstr ""
 
-#: src/mainwin.c:1071
+#: src/mainwin.c:1076
 #, c-format
 msgid "%s — POP3 is not supported yet; it comes in an upcoming stage."
 msgstr ""
 
-#: src/mainwin.c:1073
+#: src/mainwin.c:1078
 #, c-format
 msgid "%s — looking for folders on %s…"
 msgstr ""
 
-#: src/mainwin.c:1156
+#: src/mainwin.c:1161
 #, c-format
 msgid "%d message selected"
 msgid_plural "%d messages selected"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/mainwin.c:1183
+#: src/mainwin.c:1188
 msgid "Open Mail Folder"
 msgstr ""
 
-#: src/mainwin.c:1199
+#: src/mainwin.c:1204
 msgid "Open Message"
 msgstr ""
 
-#: src/mainwin.c:1206
+#: src/mainwin.c:1211
 msgid "Email messages (*.eml)"
 msgstr ""
 
-#: src/mainwin.c:1211
+#: src/mainwin.c:1216
 msgid "All files"
 msgstr ""
 
-#: src/mainwin.c:1251
+#: src/mainwin.c:1249
+msgid "License: GNU GPL version 3 or later"
+msgstr ""
+
+#: src/mainwin.c:1254
 msgid "Lightweight GTK2 email client"
 msgstr ""
 
-#: src/mainwin.c:1252
-msgid "GNU GPL version 3 or later"
-msgstr ""
-
-#: src/mainwin.c:1547 src/mainwin.c:2609
+#: src/mainwin.c:1552 src/mainwin.c:2634
 msgid "Reply"
 msgstr ""
 
-#: src/mainwin.c:1549 src/mainwin.c:2611
+#: src/mainwin.c:1554 src/mainwin.c:2636
 msgid "Reply All"
 msgstr ""
 
-#: src/mainwin.c:1551 src/mainwin.c:2614
+#: src/mainwin.c:1556 src/mainwin.c:2639
 msgid "Forward"
 msgstr ""
 
-#: src/mainwin.c:1554 src/mainwin.c:2617
+#: src/mainwin.c:1559 src/mainwin.c:2642 src/addrbook.c:1263
 msgid "Delete"
 msgstr ""
 
-#: src/mainwin.c:1641
+#: src/mainwin.c:1646
 msgid "Welcome to PelicanMail!"
 msgstr ""
 
-#: src/mainwin.c:1643
+#: src/mainwin.c:1648
 msgid ""
 "You have not set up any email account yet. Do you want to do it now? You can "
 "always do it later from the Accounts button."
 msgstr ""
 
-#: src/mainwin.c:1645
+#: src/mainwin.c:1650
 msgid "_Not now"
 msgstr ""
 
-#: src/mainwin.c:1646
+#: src/mainwin.c:1651
 msgid "_Set Up an Account"
 msgstr ""
 
-#: src/mainwin.c:1764
+#: src/mainwin.c:1769
 msgid "Offline: the mark will be lost when reconnecting"
 msgstr ""
 
-#: src/mainwin.c:1980 src/mainwin.c:2011
+#: src/mainwin.c:1985 src/mainwin.c:2016
 msgid "Offline: cannot move messages on the server"
 msgstr ""
 
-#: src/mainwin.c:2047
+#: src/mainwin.c:2052
 msgid "Moving messages between two different accounts is not supported yet"
 msgstr ""
 
-#: src/mainwin.c:2055
+#: src/mainwin.c:2060
 #, c-format
 msgid "%u message moved to %s"
 msgid_plural "%u messages moved to %s"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/mainwin.c:2059
+#: src/mainwin.c:2064
 #, c-format
 msgid ""
 "%u of %u messages could not be moved (not downloaded yet or write error)"
 msgstr ""
 
-#: src/mainwin.c:2101 src/mainwin.c:2118
+#: src/mainwin.c:2106 src/mainwin.c:2123
 #, c-format
 msgid "Delete %u message forever?"
 msgid_plural "Delete %u messages forever?"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/mainwin.c:2103
+#: src/mainwin.c:2108
 msgid "This account has no Trash folder."
 msgstr ""
 
-#: src/mainwin.c:2104 src/mainwin.c:2120
+#: src/mainwin.c:2109 src/mainwin.c:2125
 msgid "_Delete Forever"
 msgstr ""
 
-#: src/mainwin.c:2181
+#: src/mainwin.c:2186
 msgid "Select a message first"
 msgstr ""
 
-#: src/mainwin.c:2293 src/mainwin.c:2521
+#: src/mainwin.c:2311 src/mainwin.c:2547
 msgid "_Reply"
 msgstr ""
 
-#: src/mainwin.c:2295 src/mainwin.c:2523
+#: src/mainwin.c:2313 src/mainwin.c:2549
 msgid "Reply to _All"
 msgstr ""
 
-#: src/mainwin.c:2297 src/mainwin.c:2525
+#: src/mainwin.c:2315 src/mainwin.c:2551
 msgid "_Forward"
 msgstr ""
 
-#: src/mainwin.c:2300
+#: src/mainwin.c:2318
 msgid "Remove _Important Mark"
 msgstr ""
 
-#: src/mainwin.c:2300 src/mainwin.c:2528
+#: src/mainwin.c:2318 src/mainwin.c:2554
 msgid "Mark as _Important"
 msgstr ""
 
-#: src/mainwin.c:2303
+#: src/mainwin.c:2321
 msgid "Mark as R_ead"
 msgstr ""
 
-#: src/mainwin.c:2303 src/mainwin.c:2530
+#: src/mainwin.c:2321 src/mainwin.c:2556
 msgid "Mark as _Unread"
 msgstr ""
 
-#: src/mainwin.c:2305
+#: src/mainwin.c:2323
 msgid "_Move To"
 msgstr ""
 
-#: src/mainwin.c:2310 src/accountdlg.c:1278
+#: src/mainwin.c:2328 src/accountdlg.c:1281
 msgid "_Delete"
 msgstr ""
 
-#: src/mainwin.c:2497
+#: src/mainwin.c:2515
 msgid "Open _Folder…"
 msgstr ""
 
-#: src/mainwin.c:2499
+#: src/mainwin.c:2517
 msgid "Open _Message…"
 msgstr ""
 
-#: src/mainwin.c:2502
+#: src/mainwin.c:2520
 msgid "_Quit"
 msgstr ""
 
-#: src/mainwin.c:2504
+#: src/mainwin.c:2522
 msgid "_File"
 msgstr ""
 
-#: src/mainwin.c:2509
+#: src/mainwin.c:2527
 msgid "_Accounts…"
 msgstr ""
 
-#: src/mainwin.c:2511
+#: src/mainwin.c:2529
 msgid "_New Account…"
 msgstr ""
 
-#: src/mainwin.c:2513
+#: src/mainwin.c:2533
+msgid "Address _Book"
+msgstr ""
+
+#: src/mainwin.c:2539
 msgid "_Edit"
 msgstr ""
 
-#: src/mainwin.c:2518
+#: src/mainwin.c:2544
 msgid "_Write a Message"
 msgstr ""
 
-#: src/mainwin.c:2534
+#: src/mainwin.c:2560
 msgid "_Delete (Del)"
 msgstr ""
 
-#: src/mainwin.c:2536
+#: src/mainwin.c:2562
 msgid "_Message"
 msgstr ""
 
-#: src/mainwin.c:2541
+#: src/mainwin.c:2567
 msgid "Message _Preview"
 msgstr ""
 
-#: src/mainwin.c:2545
+#: src/mainwin.c:2571
 msgid "_Thumbnails of Attached Images"
 msgstr ""
 
-#: src/mainwin.c:2550
+#: src/mainwin.c:2576
 msgid "_Classic Layout (list on top, message below)"
 msgstr ""
 
-#: src/mainwin.c:2551
+#: src/mainwin.c:2577
 msgid "_3-Column Layout"
 msgstr ""
 
-#: src/mainwin.c:2561
+#: src/mainwin.c:2587
 msgid "_Reload Folder"
 msgstr ""
 
-#: src/mainwin.c:2563
+#: src/mainwin.c:2589
 msgid "_View"
 msgstr ""
 
-#: src/mainwin.c:2570
+#: src/mainwin.c:2594
 msgid "_About"
 msgstr ""
 
-#: src/mainwin.c:2572
+#: src/mainwin.c:2596
 msgid "_Help"
 msgstr ""
 
-#: src/mainwin.c:2604
+#: src/mainwin.c:2629
 msgid "Get Mail"
 msgstr ""
 
-#: src/mainwin.c:2605
+#: src/mainwin.c:2630
 msgid "Check for new mail (F5)"
 msgstr ""
 
-#: src/mainwin.c:2606
+#: src/mainwin.c:2631 src/addrbook.c:1273
 msgid "Write"
 msgstr ""
 
-#: src/mainwin.c:2607
+#: src/mainwin.c:2632
 msgid "Write a new message (Ctrl+N)"
 msgstr ""
 
-#: src/mainwin.c:2610
+#: src/mainwin.c:2635
 msgid "Reply to the sender (Ctrl+R)"
 msgstr ""
 
-#: src/mainwin.c:2612
+#: src/mainwin.c:2637
 msgid "Reply to the sender and all recipients (Ctrl+Shift+R)"
 msgstr ""
 
-#: src/mainwin.c:2615
+#: src/mainwin.c:2640
 msgid "Forward the message (Ctrl+L)"
 msgstr ""
 
-#: src/mainwin.c:2618
+#: src/mainwin.c:2643
 msgid "Move to the Trash (Del)"
 msgstr ""
 
-#: src/mainwin.c:2620 src/accountdlg.c:1228
+#: src/mainwin.c:2646 src/compose.c:1297
+msgid "Contacts"
+msgstr ""
+
+#: src/mainwin.c:2647
+msgid "Address book: contacts and groups (Ctrl+Shift+B)"
+msgstr ""
+
+#: src/mainwin.c:2653 src/accountdlg.c:1231
 msgid "Accounts"
 msgstr ""
 
-#: src/mainwin.c:2621
+#: src/mainwin.c:2654
 msgid "Add, edit or delete email accounts"
 msgstr ""
 
-#: src/mainwin.c:2635
+#: src/mainwin.c:2668
 msgid "Folders"
 msgstr ""
 
-#: src/mainwin.c:2799
+#: src/mainwin.c:2832
 msgid "Important: click a row to mark it"
 msgstr ""
 
-#: src/mainwin.c:2810
+#: src/mainwin.c:2843
 msgid "Sort by attachments"
 msgstr ""
 
-#: src/mainwin.c:2821
+#: src/mainwin.c:2854
 msgid "Sort by signature/encryption"
 msgstr ""
 
-#: src/mainwin.c:2824
+#: src/mainwin.c:2857
 msgid "From"
 msgstr ""
 
-#: src/mainwin.c:2825
+#: src/mainwin.c:2858
 msgid "Subject"
 msgstr ""
 
-#: src/mainwin.c:2826
+#: src/mainwin.c:2859
 msgid "Date"
 msgstr ""
 
-#: src/mainwin.c:2827
+#: src/mainwin.c:2860
 msgid "Size"
 msgstr ""
 
-#: src/mainwin.c:2834
+#: src/mainwin.c:2867
 msgid "Messages"
 msgstr ""
 
-#: src/mainwin.c:2880
+#: src/mainwin.c:2913
 msgid "Working offline: click to connect"
 msgstr ""
 
-#: src/mainwin.c:2881
+#: src/mainwin.c:2914
 msgid "Working online: click to work offline"
 msgstr ""
 
-#: src/mainwin.c:2896
+#: src/mainwin.c:2929
 msgid "Working offline: you can read what is already downloaded"
 msgstr ""
 
-#: src/mainwin.c:2898
+#: src/mainwin.c:2931
 msgid "Connecting…"
 msgstr ""
 
-#: src/mainwin.c:2981
+#: src/mainwin.c:3016
 msgid "Ready. Open a mail folder (Maildir or .eml) with File → Open Folder."
 msgstr ""
 
-#: src/msgview.c:13 src/compose.c:1712
+#: src/msgview.c:18 src/compose.c:1602
 msgid "From:"
 msgstr ""
 
-#: src/msgview.c:13 src/compose.c:1716
+#: src/msgview.c:18 src/compose.c:1606
 msgid "To:"
 msgstr ""
 
-#: src/msgview.c:13
+#: src/msgview.c:18
 msgid "Cc:"
 msgstr ""
 
-#: src/msgview.c:13 src/compose.c:1713
+#: src/msgview.c:18 src/compose.c:1603
 msgid "Date:"
 msgstr ""
 
-#: src/msgview.c:72
+#: src/msgview.c:80
 msgid "Could not open the attachment"
 msgstr ""
 
-#: src/msgview.c:87
+#: src/msgview.c:95
 msgid "Save Attachment"
 msgstr ""
 
-#: src/msgview.c:102
+#: src/msgview.c:110
 msgid "Could not save the attachment"
 msgstr ""
 
-#: src/msgview.c:139
+#: src/msgview.c:147
 msgid "Save All Attachments In…"
 msgstr ""
 
-#: src/msgview.c:156
+#: src/msgview.c:164
 msgid "Could not save an attachment"
 msgstr ""
 
-#: src/msgview.c:208
+#: src/msgview.c:216
 msgid "Open With…"
 msgstr ""
 
-#: src/msgview.c:218
+#: src/msgview.c:226
 #, c-format
 msgid ""
 "Choose the application to open <b>%s</b>\n"
 "<small>(%s)</small>"
 msgstr ""
 
-#: src/msgview.c:249
+#: src/msgview.c:257
 #, c-format
 msgid "_Always use for %s"
 msgstr ""
 
-#: src/msgview.c:365
+#: src/msgview.c:373
 msgid "_Open"
 msgstr ""
 
-#: src/msgview.c:379
+#: src/msgview.c:387
 msgid "Open _With"
 msgstr ""
 
-#: src/msgview.c:395
+#: src/msgview.c:403
 msgid "_Other Application…"
 msgstr ""
 
-#: src/msgview.c:399
+#: src/msgview.c:407
 msgid "_Save As…"
 msgstr ""
 
-#: src/msgview.c:630
+#: src/msgview.c:638
 #, c-format
 msgid ""
 "%u attachment\n"
@@ -650,394 +662,408 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/msgview.c:650
+#: src/msgview.c:658
 msgid "Hide header details"
 msgstr ""
 
-#: src/msgview.c:651
+#: src/msgview.c:659
 msgid "Show all header details"
 msgstr ""
 
-#: src/msgview.c:681
+#: src/msgview.c:689
 #, c-format
 msgid "<b>Encrypted message.</b> %s"
 msgstr ""
 
-#: src/msgview.c:691
+#: src/msgview.c:699
 #, c-format
 msgid "<b>Encrypted message</b>, decrypted with your key%s%s."
 msgstr ""
 
-#: src/msgview.c:789 src/msgview.c:833 src/message.c:420
+#: src/msgview.c:813
+#, c-format
+msgid "%s is in the address book (click to edit)"
+msgstr ""
+
+#: src/msgview.c:814
+#, c-format
+msgid "Add %s to the address book"
+msgstr ""
+
+#: src/msgview.c:969 src/msgview.c:1016 src/message.c:434
 msgid "(no subject)"
 msgstr ""
 
-#: src/msgview.c:964
+#: src/msgview.c:1157
 msgid "Open the selected attachment"
 msgstr ""
 
-#: src/msgview.c:967
+#: src/msgview.c:1160
 msgid "Save the selected attachment as…"
 msgstr ""
 
-#: src/msgview.c:979
+#: src/msgview.c:1172
 msgid ""
 "Double click: open with the system program · Right click: open with… / save "
 "as… · Drag: copy to a folder"
 msgstr ""
 
-#: src/msgview.c:1016
+#: src/msgview.c:1209
 msgid "Save _All…"
 msgstr ""
 
-#: src/msgview.c:1019
+#: src/msgview.c:1212
 msgid "Save all attachments to a folder"
 msgstr ""
 
-#: src/message.c:34
+#: src/message.c:37
 #, c-format
 msgid "“%s” does not look like a valid email message"
 msgstr ""
 
-#: src/message.c:61
+#: src/message.c:64
 msgid "(no sender)"
 msgstr ""
 
-#: src/attach.c:88
+#: src/attach.c:91
 msgid "The attachment is empty"
 msgstr ""
 
-#: src/attach.c:99
+#: src/attach.c:102
 #, c-format
 msgid "Could not write “%s”"
 msgstr ""
 
-#: src/attach.c:116
+#: src/attach.c:119
 #, c-format
 msgid "Could not create the temporary directory: %s"
 msgstr ""
 
-#: src/attach.c:164
+#: src/attach.c:167
 #, c-format
 msgid "“%s” may be an executable program."
 msgstr ""
 
-#: src/attach.c:166
+#: src/attach.c:169
 msgid ""
 "Opening programs received by email is dangerous. Do you want to open it "
 "anyway?"
 msgstr ""
 
-#: src/account.c:113
+#: src/account.c:33 src/account.c:391
+msgid "Sent with PelicanMail"
+msgstr ""
+
+#: src/account.c:116
 msgid ""
 "Gmail requires an “app password” (Google Account → Security → 2-Step "
 "Verification → App passwords). Your normal password will not work."
 msgstr ""
 
-#: src/account.c:118
+#: src/account.c:121
 msgid ""
 "Microsoft no longer accepts user name and password on Outlook.com/Hotmail: "
 "it requires OAuth2, which PelicanMail does not support yet."
 msgstr ""
 
-#: src/account.c:123
+#: src/account.c:126
 msgid ""
 "Yahoo requires an “app password” generated in the account's security "
 "settings."
 msgstr ""
 
-#: src/account.c:126
+#: src/account.c:129
 msgid "iCloud requires an “app-specific password” (appleid.apple.com)."
 msgstr ""
 
-#: src/account.c:137
+#: src/account.c:140
 msgid ""
 "Proton Mail only works through Proton Mail Bridge running on this computer; "
 "use the password the Bridge shows."
 msgstr ""
 
-#: src/account.c:417
+#: src/account.c:424
 #, c-format
 msgid "Could not write %s: %s"
 msgstr ""
 
-#: src/account.c:423
+#: src/account.c:430
 #, c-format
 msgid "Error writing %s: %s"
 msgstr ""
 
-#: src/account.c:431
+#: src/account.c:438
 #, c-format
 msgid "Could not replace %s: %s"
 msgstr ""
 
-#: src/account.c:456
+#: src/account.c:463
 msgid ""
 " PelicanMail accounts. The passwords are NOT here:\n"
 " they are kept separately in the “passwords” file (permissions 0600)."
 msgstr ""
 
-#: src/account.c:462
+#: src/account.c:469
 msgid ""
 " PelicanMail passwords, in plain text: only your user\n"
 " should be able to read this file (permissions 0600). Do not share it."
 msgstr ""
 
-#: src/accountdlg.c:63
+#: src/accountdlg.c:66
 msgid "None (insecure)"
 msgstr ""
 
-#: src/accountdlg.c:180 src/accountdlg.c:183
+#: src/accountdlg.c:183 src/accountdlg.c:186
 msgid " · announced by the domain"
 msgstr ""
 
-#: src/accountdlg.c:228
+#: src/accountdlg.c:231
 #, c-format
 msgid ""
 "<b>✓ Servers found.</b> Receive: %s (%d); send: %s (%d). There are more "
 "options in the drop-down list."
 msgstr ""
 
-#: src/accountdlg.c:234
+#: src/accountdlg.c:237
 msgid ""
 "<b>Only the server to receive mail was found.</b> Fill in the other one by "
 "hand with your provider's details."
 msgstr ""
 
-#: src/accountdlg.c:236
+#: src/accountdlg.c:239
 msgid ""
 "<b>Only the server to send mail was found.</b> Fill in the other one by hand "
 "with your provider's details."
 msgstr ""
 
-#: src/accountdlg.c:240
+#: src/accountdlg.c:243
 msgid ""
 "<b>No servers found</b> with the usual names. Enter your provider's "
 "(custom); they are usually on its help page."
 msgstr ""
 
-#: src/accountdlg.c:255
+#: src/accountdlg.c:258
 msgid "First enter your email address."
 msgstr ""
 
-#: src/accountdlg.c:261
+#: src/accountdlg.c:264
 #, c-format
 msgid "Looking for the servers of <b>%s</b>…"
 msgstr ""
 
-#: src/accountdlg.c:279
+#: src/accountdlg.c:282
 #, c-format
 msgid "<b>✓</b> %s answers."
 msgstr ""
 
-#: src/accountdlg.c:280
+#: src/accountdlg.c:283
 #, c-format
 msgid "<b>✗</b> %s does not answer: %s"
 msgstr ""
 
-#: src/accountdlg.c:294 src/accountdlg.c:387
+#: src/accountdlg.c:297 src/accountdlg.c:390
 msgid "The server is missing."
 msgstr ""
 
-#: src/accountdlg.c:298
+#: src/accountdlg.c:301
 msgid "Testing…"
 msgstr ""
 
-#: src/accountdlg.c:329
+#: src/accountdlg.c:332
 msgid "unknown error"
 msgstr ""
 
-#: src/accountdlg.c:349
+#: src/accountdlg.c:352
 #, c-format
 msgid "<b>✓</b> %s:%d answers, but it uses %s: already corrected."
 msgstr ""
 
-#: src/accountdlg.c:354
+#: src/accountdlg.c:357
 #, c-format
 msgid ""
 "<b>✓</b> %s:%d encrypts fine. Its certificate is not signed by a known "
 "authority: you will be asked to accept it when connecting."
 msgstr ""
 
-#: src/accountdlg.c:359
+#: src/accountdlg.c:362
 #, c-format
 msgid "<b>✓</b> %s:%d answers and the encrypted connection works."
 msgstr ""
 
-#: src/accountdlg.c:396
+#: src/accountdlg.c:399
 msgid "Testing the encrypted connection…"
 msgstr ""
 
-#: src/accountdlg.c:424
+#: src/accountdlg.c:427
 msgid "Your _name:"
 msgstr ""
 
-#: src/accountdlg.c:425
+#: src/accountdlg.c:428
 msgid "The name recipients see, e.g. “Ana Pérez”"
 msgstr ""
 
-#: src/accountdlg.c:427
+#: src/accountdlg.c:430 src/addrbook.c:565
 msgid "_Email:"
 msgstr ""
 
-#: src/accountdlg.c:427
+#: src/accountdlg.c:430
 msgid "Your address, e.g. ana@example.org"
 msgstr ""
 
-#: src/accountdlg.c:430 src/accountdlg.c:476
+#: src/accountdlg.c:433 src/accountdlg.c:479
 msgid "_Password:"
 msgstr ""
 
-#: src/accountdlg.c:433
+#: src/accountdlg.c:436
 msgid ""
 "It is saved in ~/.config/pelicanmail/passwords, a file only your user can "
 "read. If you don't remember it, it will be asked for when connecting."
 msgstr ""
 
-#: src/accountdlg.c:441
+#: src/accountdlg.c:444
 msgid "A_ccount name:"
 msgstr ""
 
-#: src/accountdlg.c:442
+#: src/accountdlg.c:445
 msgid "How the account shows in PelicanMail, e.g. “Personal” or “University”"
 msgstr ""
 
-#: src/accountdlg.c:455
+#: src/accountdlg.c:458
 msgid "IMAP (mail stays on the server)"
 msgstr ""
 
-#: src/accountdlg.c:457
+#: src/accountdlg.c:460
 msgid "POP3 (downloaded to this computer)"
 msgstr ""
 
-#: src/accountdlg.c:458
+#: src/accountdlg.c:461
 msgid "_Protocol:"
 msgstr ""
 
-#: src/accountdlg.c:461
+#: src/accountdlg.c:464
 msgid "_Server:"
 msgstr ""
 
-#: src/accountdlg.c:462 src/accountdlg.c:528
+#: src/accountdlg.c:465 src/accountdlg.c:531
 msgid "Choose one of those found or enter yours"
 msgstr ""
 
-#: src/accountdlg.c:468 src/accountdlg.c:534
+#: src/accountdlg.c:471 src/accountdlg.c:537
 msgid "Port:"
 msgstr ""
 
-#: src/accountdlg.c:470 src/accountdlg.c:536
+#: src/accountdlg.c:473 src/accountdlg.c:539
 msgid "S_ecurity:"
 msgstr ""
 
-#: src/accountdlg.c:472 src/accountdlg.c:548
+#: src/accountdlg.c:475 src/accountdlg.c:551
 msgid "_User name:"
 msgstr ""
 
-#: src/accountdlg.c:473
+#: src/accountdlg.c:476
 msgid "It is almost always the full email address"
 msgstr ""
 
-#: src/accountdlg.c:484
+#: src/accountdlg.c:487
 msgid "_Detect servers"
 msgstr ""
 
-#: src/accountdlg.c:488
+#: src/accountdlg.c:491
 msgid ""
 "Looks in the domain's DNS and tries imap., mail., pop., smtp. on the usual "
 "ports"
 msgstr ""
 
-#: src/accountdlg.c:490 src/accountdlg.c:556
+#: src/accountdlg.c:493 src/accountdlg.c:559
 msgid "_Test connection"
 msgstr ""
 
-#: src/accountdlg.c:527
+#: src/accountdlg.c:530
 msgid "_SMTP server:"
 msgstr ""
 
-#: src/accountdlg.c:537
+#: src/accountdlg.c:540
 msgid "The server requires _authentication"
 msgstr ""
 
-#: src/accountdlg.c:541
+#: src/accountdlg.c:544
 msgid "Use the _same user name and password as for receiving"
 msgstr ""
 
-#: src/accountdlg.c:550
+#: src/accountdlg.c:553
 msgid "Pass_word:"
 msgstr ""
 
-#: src/accountdlg.c:578
+#: src/accountdlg.c:581
 msgid "It is added at the end of each message, after “-- ”."
 msgstr ""
 
-#: src/accountdlg.c:693
+#: src/accountdlg.c:696
 msgid "The email address does not look valid."
 msgstr ""
 
-#: src/accountdlg.c:695
+#: src/accountdlg.c:698
 msgid "The incoming server is missing."
 msgstr ""
 
-#: src/accountdlg.c:697
+#: src/accountdlg.c:700
 msgid "The incoming server user name is missing."
 msgstr ""
 
-#: src/accountdlg.c:699
+#: src/accountdlg.c:702
 msgid "The outgoing server (SMTP) is missing."
 msgstr ""
 
-#: src/accountdlg.c:725
+#: src/accountdlg.c:728
 msgid "This account connects without encryption."
 msgstr ""
 
-#: src/accountdlg.c:727
+#: src/accountdlg.c:730
 msgid ""
 "Your user name, your password and your mail would travel in plain sight of "
 "anyone on the network. Use SSL/TLS or STARTTLS unless you know what you are "
 "doing (for example, a local server)."
 msgstr ""
 
-#: src/accountdlg.c:731
+#: src/accountdlg.c:734
 msgid "_Review"
 msgstr ""
 
-#: src/accountdlg.c:732
+#: src/accountdlg.c:735
 msgid "Save _anyway"
 msgstr ""
 
-#: src/accountdlg.c:776 src/probe.c:40
+#: src/accountdlg.c:779 src/probe.c:43
 msgid "unencrypted"
 msgstr ""
 
-#: src/accountdlg.c:798
+#: src/accountdlg.c:801
 #, c-format
 msgid ""
 "<b>Your provider was recognized: %s.</b> The details were filled in; "
 "normally there is nothing to change."
 msgstr ""
 
-#: src/accountdlg.c:803
+#: src/accountdlg.c:806
 msgid ""
 "Your provider is not known, so <b>its servers are looked up</b> (DNS and "
 "typical names like imap., mail. or smtp.). You can also enter them by hand."
 msgstr ""
 
-#: src/accountdlg.c:820
+#: src/accountdlg.c:823
 msgid "no authentication"
 msgstr ""
 
-#: src/accountdlg.c:821
+#: src/accountdlg.c:824
 msgid "same user name as for receiving"
 msgstr ""
 
-#: src/accountdlg.c:822
+#: src/accountdlg.c:825
 #, c-format
 msgid "user %s"
 msgstr ""
 
-#: src/accountdlg.c:824
+#: src/accountdlg.c:827
 #, c-format
 msgid ""
 "<b>%s</b> &lt;%s&gt;\n"
@@ -1053,27 +1079,27 @@ msgid ""
 "<i>Edit → Accounts</i>."
 msgstr ""
 
-#: src/accountdlg.c:833
+#: src/accountdlg.c:836
 msgid "not saved; it will be asked for when connecting"
 msgstr ""
 
-#: src/accountdlg.c:835
+#: src/accountdlg.c:838
 msgid "saved in ~/.config/pelicanmail/passwords (only you can read it)"
 msgstr ""
 
-#: src/accountdlg.c:836
+#: src/accountdlg.c:839
 msgid "you did not enter it; it will be asked for when connecting"
 msgstr ""
 
-#: src/accountdlg.c:858 src/accountdlg.c:1052
+#: src/accountdlg.c:861 src/accountdlg.c:1055
 msgid "Could not save the account"
 msgstr ""
 
-#: src/accountdlg.c:907
+#: src/accountdlg.c:910
 msgid "New Email Account"
 msgstr ""
 
-#: src/accountdlg.c:916
+#: src/accountdlg.c:919
 msgid ""
 "<big><b>Let's set up your email</b></big>\n"
 "\n"
@@ -1084,599 +1110,728 @@ msgid ""
 "provider asks for one)."
 msgstr ""
 
-#: src/accountdlg.c:924
+#: src/accountdlg.c:927
 msgid "Welcome"
 msgstr ""
 
-#: src/accountdlg.c:928
+#: src/accountdlg.c:931
 msgid "These details appear in the emails you send."
 msgstr ""
 
-#: src/accountdlg.c:932
+#: src/accountdlg.c:935
 msgid "Your details"
 msgstr ""
 
-#: src/accountdlg.c:938
+#: src/accountdlg.c:941
 msgid "Receiving mail"
 msgstr ""
 
-#: src/accountdlg.c:941
+#: src/accountdlg.c:944
 msgid "The SMTP server is the one that sends your mail."
 msgstr ""
 
-#: src/accountdlg.c:945
+#: src/accountdlg.c:948
 msgid "Sending mail"
 msgstr ""
 
-#: src/accountdlg.c:958
+#: src/accountdlg.c:961
 msgid "Done"
 msgstr ""
 
-#: src/accountdlg.c:1009
+#: src/accountdlg.c:1012
 #, c-format
 msgid "Account: %s"
 msgstr ""
 
-#: src/accountdlg.c:1022
+#: src/accountdlg.c:1025
 msgid "_General"
 msgstr ""
 
-#: src/accountdlg.c:1024
+#: src/accountdlg.c:1027
 msgid "_Receiving"
 msgstr ""
 
-#: src/accountdlg.c:1026
+#: src/accountdlg.c:1029
 msgid "_Sending"
 msgstr ""
 
-#: src/accountdlg.c:1028
+#: src/accountdlg.c:1031
 msgid "Si_gnature"
 msgstr ""
 
-#: src/accountdlg.c:1158
+#: src/accountdlg.c:1161
 #, c-format
 msgid "Delete the account “%s”?"
 msgstr ""
 
-#: src/accountdlg.c:1160
+#: src/accountdlg.c:1163
 msgid ""
 "The settings and the saved password are deleted. The mail on the server is "
 "not touched."
 msgstr ""
 
-#: src/accountdlg.c:1171 src/accountdlg.c:1187
+#: src/accountdlg.c:1174 src/accountdlg.c:1190
 msgid "Could not save"
 msgstr ""
 
-#: src/accountdlg.c:1244
+#: src/accountdlg.c:1247
 msgid "On"
 msgstr ""
 
-#: src/accountdlg.c:1253
+#: src/accountdlg.c:1256
 msgid "Account"
 msgstr ""
 
-#: src/accountdlg.c:1257
+#: src/accountdlg.c:1260 src/addrbook.c:796 src/addrbook.c:1216
 msgid "Email"
 msgstr ""
 
-#: src/accountdlg.c:1262
+#: src/accountdlg.c:1265
 msgid "Server"
 msgstr ""
 
-#: src/accountdlg.c:1275
+#: src/accountdlg.c:1278
 msgid "_Add…"
 msgstr ""
 
-#: src/accountdlg.c:1276
+#: src/accountdlg.c:1279
 msgid "_Edit…"
 msgstr ""
 
-#: src/accountdlg.c:1280
+#: src/accountdlg.c:1283
 msgid "De_fault"
 msgstr ""
 
-#: src/accountdlg.c:1281
+#: src/accountdlg.c:1284
 msgid "The account used to send if you don't choose another one"
 msgstr ""
 
-#: src/imap.c:221 src/smtp.c:94
+#: src/imap.c:223 src/smtp.c:97
 msgid "The server closed the connection"
 msgstr ""
 
-#: src/imap.c:239
+#: src/imap.c:241
 msgid "The connection was lost in the middle of a message"
-msgstr ""
-
-#: src/imap.c:412
-#, c-format
-msgid "Issued to: %s\n"
 msgstr ""
 
 #: src/imap.c:414
 #, c-format
-msgid "Issued by: %s\n"
+msgid "Issued to: %s\n"
 msgstr ""
 
 #: src/imap.c:416
+#, c-format
+msgid "Issued by: %s\n"
+msgstr ""
+
+#: src/imap.c:418
 msgid "• It is not signed by any authority the system trusts (self-signed?).\n"
 msgstr ""
 
-#: src/imap.c:419
+#: src/imap.c:421
 msgid "• It does not match the server name.\n"
 msgstr ""
 
-#: src/imap.c:421
+#: src/imap.c:423
 msgid "• It is not valid yet (wrong system time?).\n"
 msgstr ""
 
-#: src/imap.c:423
+#: src/imap.c:425
 msgid "• It has expired.\n"
 msgstr ""
 
-#: src/imap.c:425
+#: src/imap.c:427
 msgid "• It was revoked.\n"
 msgstr ""
 
-#: src/imap.c:427
+#: src/imap.c:429
 msgid "• It uses an insecure algorithm.\n"
 msgstr ""
 
-#: src/imap.c:478
+#: src/imap.c:480
 #, c-format
 msgid "TLS not available (is glib-networking missing?): %s"
 msgstr ""
 
-#: src/imap.c:492
+#: src/imap.c:494
 msgid "TLS error: "
 msgstr ""
 
-#: src/imap.c:596
+#: src/imap.c:598
 #, c-format
 msgid ""
 "TLS error on port %d: %s. Check that the port and the security match (993 = "
 "SSL/TLS, 143 = STARTTLS)."
 msgstr ""
 
-#: src/imap.c:632
+#: src/imap.c:634
 #, c-format
 msgid "The server rejected the connection: %s"
 msgstr ""
 
-#: src/imap.c:644
+#: src/imap.c:646
 #, c-format
 msgid ""
 "The server offers no encryption on port %d (neither direct TLS nor "
 "STARTTLS); try SSL/TLS on port 993"
 msgstr ""
 
-#: src/imap.c:761
+#: src/imap.c:763
 msgid "The server does not allow logging in without encryption"
 msgstr ""
 
-#: src/imap.c:765
+#: src/imap.c:767
 msgid ""
 "The server does not offer AUTH=PLAIN and the user name or password has "
 "characters LOGIN does not allow"
 msgstr ""
 
-#: src/imap.c:780
+#: src/imap.c:782
 #, c-format
 msgid "Wrong user name or password (%s)"
 msgstr ""
 
-#: src/imap.c:1090
+#: src/imap.c:1092
 #, c-format
 msgid "The server did not return message %u"
 msgstr ""
 
-#: src/mailsync.c:341
+#: src/mailsync.c:344
 #, c-format
 msgid "Connecting to %s…"
 msgstr ""
 
-#: src/mailsync.c:360
+#: src/mailsync.c:363
 msgid "Unknown error"
 msgstr ""
 
-#: src/mailsync.c:471
+#: src/mailsync.c:474
 #, c-format
 msgid "Downloading %u of %u…"
 msgstr ""
 
-#: src/mailsync.c:482
+#: src/mailsync.c:485
 #, c-format
 msgid "Downloading headers: %u of %u…"
 msgstr ""
 
-#: src/mailsync.c:596
+#: src/mailsync.c:599
 #, c-format
 msgid "%s up to date (%u unread)"
 msgstr ""
 
-#: src/smtp.c:102
+#: src/smtp.c:105
 #, c-format
 msgid "Unexpected response from the server: %s"
 msgstr ""
 
-#: src/smtp.c:238
+#: src/smtp.c:241
 #, c-format
 msgid "The server rejected the connection: %d %s"
 msgstr ""
 
-#: src/smtp.c:251
+#: src/smtp.c:254
 #, c-format
 msgid ""
 "The server does not offer encryption on port %d (neither direct TLS nor "
 "STARTTLS); try SSL/TLS on port 465"
 msgstr ""
 
-#: src/smtp.c:292
+#: src/smtp.c:295
 #, c-format
 msgid ""
 "TLS error on port %d: %s. Check that port and security match (465 = SSL/TLS, "
 "587 = STARTTLS)."
 msgstr ""
 
-#: src/smtp.c:374
+#: src/smtp.c:377
 #, c-format
 msgid "The server rejected the user or password: %s"
 msgstr ""
 
-#: src/smtp.c:417
+#: src/smtp.c:420
 #, c-format
 msgid "The server did not accept the message: %d %s"
 msgstr ""
 
-#: src/smtp.c:443
+#: src/smtp.c:446
 #, c-format
 msgid "The server rejected the recipient %s: %s"
 msgstr ""
 
-#: src/compose.c:383
+#: src/compose.c:237
 #, c-format
 msgid "Cannot attach %s: it is not a readable file"
 msgstr ""
 
-#: src/compose.c:426
+#: src/compose.c:280
 msgid "Attach Files"
 msgstr ""
 
-#: src/compose.c:429
+#: src/compose.c:283
 msgid "_Attach"
 msgstr ""
 
-#: src/compose.c:592
+#: src/compose.c:446
 msgid "Spanish"
 msgstr ""
 
-#: src/compose.c:592
+#: src/compose.c:446
 msgid "English"
 msgstr ""
 
-#: src/compose.c:592
+#: src/compose.c:446
 msgid "Portuguese"
 msgstr ""
 
-#: src/compose.c:593
+#: src/compose.c:447
 msgid "French"
 msgstr ""
 
-#: src/compose.c:593
+#: src/compose.c:447
 msgid "German"
 msgstr ""
 
-#: src/compose.c:593
+#: src/compose.c:447
 msgid "Italian"
 msgstr ""
 
-#: src/compose.c:594
+#: src/compose.c:448
 msgid "Catalan"
 msgstr ""
 
-#: src/compose.c:594
+#: src/compose.c:448
 msgid "Galician"
 msgstr ""
 
-#: src/compose.c:594
+#: src/compose.c:448
 msgid "Basque"
 msgstr ""
 
-#: src/compose.c:595
+#: src/compose.c:449
 msgid "Dutch"
 msgstr ""
 
-#: src/compose.c:595
+#: src/compose.c:449
 msgid "Esperanto"
 msgstr ""
 
-#: src/compose.c:595
+#: src/compose.c:449
 msgid "Latin"
 msgstr ""
 
-#: src/compose.c:598
+#: src/compose.c:452
 msgid "Uruguay"
 msgstr ""
 
-#: src/compose.c:598
+#: src/compose.c:452
 msgid "Argentina"
 msgstr ""
 
-#: src/compose.c:598
+#: src/compose.c:452
 msgid "Spain"
 msgstr ""
 
-#: src/compose.c:599
+#: src/compose.c:453
 msgid "Mexico"
 msgstr ""
 
-#: src/compose.c:599
+#: src/compose.c:453
 msgid "Chile"
 msgstr ""
 
-#: src/compose.c:599
+#: src/compose.c:453
 msgid "United States"
 msgstr ""
 
-#: src/compose.c:600
+#: src/compose.c:454
 msgid "United Kingdom"
 msgstr ""
 
-#: src/compose.c:600
+#: src/compose.c:454
 msgid "Brazil"
 msgstr ""
 
-#: src/compose.c:600
+#: src/compose.c:454
 msgid "Portugal"
 msgstr ""
 
-#: src/compose.c:601
+#: src/compose.c:455
 msgid "France"
 msgstr ""
 
-#: src/compose.c:601
+#: src/compose.c:455
 msgid "Germany"
 msgstr ""
 
-#: src/compose.c:601
+#: src/compose.c:455
 msgid "Italy"
 msgstr ""
 
-#: src/compose.c:602
+#: src/compose.c:456
 msgid "Paraguay"
 msgstr ""
 
-#: src/compose.c:602
+#: src/compose.c:456
 msgid "Canada"
 msgstr ""
 
-#: src/compose.c:602
+#: src/compose.c:456
 msgid "Australia"
 msgstr ""
 
-#: src/compose.c:636 src/compose.c:640
+#: src/compose.c:490 src/compose.c:494
 #, c-format
 msgid "Spell checking: %s"
 msgstr ""
 
-#: src/compose.c:680
+#: src/compose.c:534
 msgid "No dictionaries installed (hunspell-es, hunspell-en…)"
 msgstr ""
 
-#: src/compose.c:1114
+#: src/compose.c:968
 msgid "Not sent: untrusted certificate"
 msgstr ""
 
-#: src/compose.c:1116
+#: src/compose.c:970
 msgid "The server rejected the password"
 msgstr ""
 
-#: src/compose.c:1119 src/compose.c:1121
+#: src/compose.c:973 src/compose.c:975
 msgid "The draft could not be saved"
 msgstr ""
 
-#: src/compose.c:1120 src/compose.c:1122
+#: src/compose.c:974 src/compose.c:976
 msgid "The message could not be sent"
 msgstr ""
 
-#: src/compose.c:1137
+#: src/compose.c:991
 msgid "Draft saved"
 msgstr ""
 
-#: src/compose.c:1187
+#: src/compose.c:1041
 msgid "There is no account to send from"
 msgstr ""
 
-#: src/compose.c:1188
+#: src/compose.c:1042
 msgid "Set up an account first (Edit → New Account)."
 msgstr ""
 
-#: src/compose.c:1202
+#: src/compose.c:1056
 #, c-format
 msgid "«%s» is not a valid email address."
 msgstr ""
 
-#: src/compose.c:1204
+#: src/compose.c:1058
 msgid "Check the recipients"
 msgstr ""
 
-#: src/compose.c:1211
+#: src/compose.c:1065
 msgid "The message has no recipients"
 msgstr ""
 
-#: src/compose.c:1212
+#: src/compose.c:1066
 msgid "Write at least one address in To, Cc or Bcc."
 msgstr ""
 
-#: src/compose.c:1219
+#: src/compose.c:1073
 msgid "Send the message without a subject?"
 msgstr ""
 
-#: src/compose.c:1220
+#: src/compose.c:1074
 msgid "_Add a Subject"
 msgstr ""
 
-#: src/compose.c:1221
+#: src/compose.c:1075
 msgid "_Send Anyway"
 msgstr ""
 
-#: src/compose.c:1246
+#: src/compose.c:1100
 msgid "Not sent: no password"
 msgstr ""
 
-#: src/compose.c:1252
+#: src/compose.c:1106
 msgid "Saving draft…"
 msgstr ""
 
-#: src/compose.c:1253
+#: src/compose.c:1107
 msgid "Encrypting and sending…"
 msgstr ""
 
-#: src/compose.c:1254
+#: src/compose.c:1108
 msgid "Signing and sending…"
 msgstr ""
 
-#: src/compose.c:1254
+#: src/compose.c:1108
 msgid "Sending…"
 msgstr ""
 
-#: src/compose.c:1279
+#: src/compose.c:1161
 msgid "Save the message as a draft?"
 msgstr ""
 
-#: src/compose.c:1281
+#: src/compose.c:1163
 msgid "If you close without saving, the changes are lost."
 msgstr ""
 
-#: src/compose.c:1282
+#: src/compose.c:1164
 msgid "Close _Without Saving"
 msgstr ""
 
-#: src/compose.c:1284
+#: src/compose.c:1166
 msgid "_Save Draft"
 msgstr ""
 
-#: src/compose.c:1384
+#: src/compose.c:1267
 msgid "Write a Message"
 msgstr ""
 
-#: src/compose.c:1398
+#: src/compose.c:1281
 msgid "Send"
 msgstr ""
 
-#: src/compose.c:1398
+#: src/compose.c:1281
 msgid "Send now (Ctrl+Enter)"
 msgstr ""
 
-#: src/compose.c:1403
+#: src/compose.c:1286
 msgid "Save Draft"
 msgstr ""
 
-#: src/compose.c:1404
+#: src/compose.c:1287
 msgid "Save in Drafts to finish later (Ctrl+S)"
 msgstr ""
 
-#: src/compose.c:1410
+#: src/compose.c:1293
 msgid "Attach"
 msgstr ""
 
-#: src/compose.c:1411
+#: src/compose.c:1294
 msgid "Attach files (you can also drag them onto the window)"
 msgstr ""
 
-#: src/compose.c:1414
+#: src/compose.c:1298
+msgid "Choose recipients from the address book"
+msgstr ""
+
+#: src/compose.c:1304
 msgid "Sign"
 msgstr ""
 
-#: src/compose.c:1415
+#: src/compose.c:1305
 msgid "Sign with your GnuPG key (PGP/MIME)"
 msgstr ""
 
-#: src/compose.c:1416
+#: src/compose.c:1306
 msgid "Encrypt"
 msgstr ""
 
-#: src/compose.c:1417
+#: src/compose.c:1307
 msgid ""
 "Encrypt with the recipients' GnuPG keys (PGP/MIME). A copy is also encrypted "
 "to you."
 msgstr ""
 
-#: src/compose.c:1426
+#: src/compose.c:1316
 msgid "Spelling"
 msgstr ""
 
-#: src/compose.c:1426
+#: src/compose.c:1316
 msgid "Underline spelling mistakes"
 msgstr ""
 
-#: src/compose.c:1429
+#: src/compose.c:1319
 msgid "Language"
 msgstr ""
 
-#: src/compose.c:1429
+#: src/compose.c:1319
 msgid "Dictionary language"
 msgstr ""
 
-#: src/compose.c:1438
+#: src/compose.c:1328
 msgid "Close"
 msgstr ""
 
-#: src/compose.c:1457
+#: src/compose.c:1347
 msgid "_From:"
 msgstr ""
 
-#: src/compose.c:1464
+#: src/compose.c:1354 src/addrbook.c:1270
 msgid "Bcc"
 msgstr ""
 
-#: src/compose.c:1465
+#: src/compose.c:1355
 msgid ""
 "Show the blind copy field: those recipients are not visible to the others"
 msgstr ""
 
-#: src/compose.c:1471
+#: src/compose.c:1361
 msgid "_To:"
 msgstr ""
 
-#: src/compose.c:1477
+#: src/compose.c:1367
 msgid "_Cc:"
 msgstr ""
 
-#: src/compose.c:1478
+#: src/compose.c:1368
 msgid "_Bcc:"
 msgstr ""
 
-#: src/compose.c:1482
+#: src/compose.c:1372
 msgid "_Subject:"
 msgstr ""
 
-#: src/compose.c:1523
+#: src/compose.c:1413
 msgid "<b>Attachments</b>"
 msgstr ""
 
-#: src/compose.c:1533
+#: src/compose.c:1423
 msgid "Remove the selected attachment (Del)"
 msgstr ""
 
-#: src/compose.c:1641
+#: src/compose.c:1531
 #, c-format
 msgid "Cannot read the original message: %s"
 msgstr ""
 
-#: src/compose.c:1694
+#: src/compose.c:1584
 #, c-format
 msgid "On %s, %s wrote:"
 msgstr ""
 
-#: src/compose.c:1711
+#: src/compose.c:1601
 msgid "Forwarded Message"
 msgstr ""
 
-#: src/compose.c:1714
+#: src/compose.c:1604
 msgid "Subject:"
 msgstr ""
 
-#: src/mainwin.c
-msgid "License: GNU GPL version 3 or later"
+#: src/addrbook.c:560
+msgid "_Name:"
+msgstr ""
+
+#: src/addrbook.c:589
+msgid "Write a valid email address."
+msgstr ""
+
+#: src/addrbook.c:609
+msgid "Add to Address Book"
+msgstr ""
+
+#: src/addrbook.c:609 src/addrbook.c:1014
+msgid "_Add"
+msgstr ""
+
+#: src/addrbook.c:747
+msgid "Edit Group"
+msgstr ""
+
+#: src/addrbook.c:747 src/addrbook.c:1259
+msgid "New Group"
+msgstr ""
+
+#: src/addrbook.c:757
+msgid "Group _name:"
+msgstr ""
+
+#: src/addrbook.c:764
+msgid "Check the contacts that belong to the group:"
+msgstr ""
+
+#: src/addrbook.c:794 src/addrbook.c:1209
+msgid "Name"
+msgstr ""
+
+#: src/addrbook.c:809
+msgid ""
+"Another address for the group (it does not need to be in the address book)"
+msgstr ""
+
+#: src/addrbook.c:889
+#, c-format
+msgid "%u member"
+msgid_plural "%u members"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/addrbook.c:913
+#, c-format
+msgid "All Known Addresses (%u)"
+msgstr ""
+
+#: src/addrbook.c:1014 src/addrbook.c:1257
+msgid "New Contact"
+msgstr ""
+
+#: src/addrbook.c:1054
+msgid "Edit Contact"
+msgstr ""
+
+#: src/addrbook.c:1089
+msgid "Delete the selected contacts and groups from the address book?"
+msgstr ""
+
+#: src/addrbook.c:1216
+msgid "Email / Members"
+msgstr ""
+
+#: src/addrbook.c:1242
+msgid "Address Book"
+msgstr ""
+
+#: src/addrbook.c:1260
+msgid "A group of contacts: writing its name in To fills in all its addresses"
+msgstr ""
+
+#: src/addrbook.c:1262
+msgid "Edit"
+msgstr ""
+
+#: src/addrbook.c:1266
+msgid "To"
+msgstr ""
+
+#: src/addrbook.c:1266
+msgid "Add to the To field"
+msgstr ""
+
+#: src/addrbook.c:1268
+msgid "Cc"
+msgstr ""
+
+#: src/addrbook.c:1268
+msgid "Add to the Cc field"
+msgstr ""
+
+#: src/addrbook.c:1270
+msgid "Add to the Bcc field"
+msgstr ""
+
+#: src/addrbook.c:1273
+msgid "Write a message to the selected contacts and groups"
+msgstr ""
+
+#: src/addrbook.c:1283
+msgid "Search by name or address"
+msgstr ""
+
+#: src/addrbook.c:1285
+msgid "_Search:"
+msgstr ""
+
+#: src/addrbook.c:1310
+msgid "Contacts and Groups"
+msgstr ""
+
+#: src/addrbook.c:1319
+msgid ""
+"Addresses collected from the messages you received and sent. Double click "
+"(or Edit) to add one to the address book."
+msgstr ""
+
+#: src/addrbook.c:1326
+msgid ""
+"<small>Tip: the <b>+</b> button next to each address of a message adds it "
+"here.</small>"
 msgstr ""

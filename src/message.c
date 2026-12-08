@@ -417,6 +417,17 @@ msg_summary_new(const char *path)
     s = g_new0(MsgSummary, 1);
     s->path = g_strdup(path);
     s->from = msg_from_display(msg);
+    {
+        InternetAddressList *l = g_mime_message_get_from(msg);
+        InternetAddress     *ia = (l && internet_address_list_length(l))
+                                  ? internet_address_list_get_address(l, 0) : NULL;
+        if (ia && INTERNET_ADDRESS_IS_MAILBOX(ia)) {
+            const char *n = internet_address_get_name(ia);
+            s->from_email = make_valid(internet_address_mailbox_get_addr(
+                                           INTERNET_ADDRESS_MAILBOX(ia)));
+            s->from_name = (n && *n) ? make_valid(n) : NULL;
+        }
+    }
     s->subject = make_valid(g_mime_message_get_subject(msg));
     if (!*s->subject) {
         g_free(s->subject);
@@ -444,6 +455,8 @@ msg_summary_free(MsgSummary *s)
         return;
     g_free(s->path);
     g_free(s->from);
+    g_free(s->from_name);
+    g_free(s->from_email);
     g_free(s->subject);
     g_free(s);
 }
