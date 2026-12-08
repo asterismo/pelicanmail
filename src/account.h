@@ -14,6 +14,7 @@ typedef struct {
     char            *fullname;     /* nombre del remitente */
     char            *email;
     gboolean         is_default;
+    gboolean         enabled;      /* FALSE: no se conecta ni se revisa */
 
     AccountProto     in_proto;
     char            *in_server;
@@ -35,6 +36,7 @@ typedef struct {
     char            *signature;
     char            *tls_fpr;          /* huella SHA-256 de un certificado
                                           que el usuario aceptó a mano */
+    char            *smtp_tls_fpr;     /* ídem, del servidor de envío */
 } Account;
 
 Account   *account_new(void);

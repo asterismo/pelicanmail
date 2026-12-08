@@ -461,31 +461,31 @@ set_streams(ImapConn *c, GIOStream *io)
     c->out = g_io_stream_get_output_stream(io);
 }
 
-static gboolean
-start_tls(ImapConn *c, int port, const char *trusted, char **cert_fpr,
-          char **cert_info, GError **err)
+GIOStream *
+tls_wrap(GIOStream *base, const char *host, int port, const char *trusted,
+         GCancellable *cancel, char **cert_fpr, char **cert_info, GError **err)
 {
-    GSocketConnectable *id = g_network_address_new(c->host, port);
+    GSocketConnectable *id = g_network_address_new(host, port);
     GIOStream          *tls;
     CertCheck           cc = { trusted, NULL, NULL };
     GError             *e = NULL;
     gboolean            ok;
 
-    tls = g_tls_client_connection_new(G_IO_STREAM(c->sock), id, &e);
+    tls = g_tls_client_connection_new(base, id, &e);
     g_object_unref(id);
     if (!tls) {
         g_set_error(err, IMAP_ERROR, IMAP_ERROR_PROTOCOL,
                     _("TLS not available (is glib-networking missing?): %s"), e->message);
         g_error_free(e);
-        return FALSE;
+        return NULL;
     }
     g_signal_connect(tls, "accept-certificate", G_CALLBACK(on_accept_cert), &cc);
-    ok = g_tls_connection_handshake(G_TLS_CONNECTION(tls), c->cancel, &e);
+    ok = g_tls_connection_handshake(G_TLS_CONNECTION(tls), cancel, &e);
     g_signal_handlers_disconnect_by_data(tls, &cc);
     if (!ok) {
         if (cc.fpr) {
             g_set_error(err, IMAP_ERROR, IMAP_ERROR_CERT,
-                        _("The certificate of %s is not trusted"), c->host);
+                        _("The certificate of %s is not trusted"), host);
             if (cert_fpr) *cert_fpr = g_strdup(cc.fpr);
             if (cert_info) *cert_info = g_strdup(cc.info);
         } else {
@@ -494,12 +494,21 @@ start_tls(ImapConn *c, int port, const char *trusted, char **cert_fpr,
         }
         g_clear_error(&e);
         g_object_unref(tls);
-        g_free(cc.fpr);
-        g_free(cc.info);
-        return FALSE;
+        tls = NULL;
     }
     g_free(cc.fpr);
     g_free(cc.info);
+    return tls;
+}
+
+static gboolean
+start_tls(ImapConn *c, int port, const char *trusted, char **cert_fpr,
+          char **cert_info, GError **err)
+{
+    GIOStream *tls = tls_wrap(G_IO_STREAM(c->sock), c->host, port, trusted, c->cancel,
+                              cert_fpr, cert_info, err);
+    if (!tls)
+        return FALSE;
     set_streams(c, tls);   /* c->io pasa a ser la conexión TLS (ref propia) */
     return TRUE;
 }
@@ -1155,4 +1164,130 @@ imap_store_seen(ImapConn *c, guint32 uid, gboolean seen, GError **err)
 {
     return command(c, NULL, err, "UID STORE %u %cFLAGS.SILENT (\\Seen)", uid,
                    seen ? '+' : '-');
+}
+
+/* ====================================================================
+ * Marcas, mover, borrar y agregar mensajes
+ * ==================================================================== */
+
+/* uidset: "12" o "3,5,9" (lista de UIDs separados por coma) */
+gboolean
+imap_store_flags(ImapConn *c, const char *uidset, const char *flags, gboolean on,
+                 GError **err)
+{
+    return command(c, NULL, err, "UID STORE %s %cFLAGS.SILENT (%s)", uidset,
+                   on ? '+' : '-', flags);
+}
+
+/* Borra de verdad los mensajes ya marcados \Deleted. Con UIDPLUS solo
+ * esos; sin él, EXPUNGE borra todos los marcados de la carpeta. */
+static gboolean
+expunge_uids(ImapConn *c, const char *uidset, GError **err)
+{
+    if (has_cap(c, "UIDPLUS"))
+        return command(c, NULL, err, "UID EXPUNGE %s", uidset);
+    return command(c, NULL, err, "EXPUNGE");
+}
+
+gboolean
+imap_move(ImapConn *c, const char *uidset, const char *dest, GError **err)
+{
+    char    *q = quote_mailbox(dest);
+    gboolean ok;
+
+    if (has_cap(c, "MOVE")) {
+        ok = command(c, NULL, err, "UID MOVE %s %s", uidset, q);
+    } else {
+        ok = command(c, NULL, err, "UID COPY %s %s", uidset, q) &&
+             imap_store_flags(c, uidset, "\\Deleted", TRUE, err) &&
+             expunge_uids(c, uidset, err);
+    }
+    g_free(q);
+    return ok;
+}
+
+gboolean
+imap_delete(ImapConn *c, const char *uidset, GError **err)
+{
+    return imap_store_flags(c, uidset, "\\Deleted", TRUE, err) &&
+           expunge_uids(c, uidset, err);
+}
+
+gboolean
+imap_append(ImapConn *c, const char *mailbox, const char *flags, GBytes *data,
+            GError **err)
+{
+    gsize       len;
+    const char *buf = g_bytes_get_data(data, &len);
+    char       *q = quote_mailbox(mailbox);
+    char       *tag = g_strdup_printf("p%u", ++c->tag);
+    char       *line = g_strdup_printf("%s APPEND %s (%s) {%" G_GSIZE_FORMAT "}\r\n",
+                                       tag, q, flags ? flags : "", len);
+    gboolean    ok = FALSE;
+    Response   *r;
+
+    g_free(q);
+    if (!send_raw(c, line, strlen(line), err))
+        goto out;
+    /* el servidor contesta «+ listo» antes de recibir el mensaje */
+    r = read_response(c, err);
+    if (!r)
+        goto out;
+    if (g_strcmp0(item_str(r->items, 0), "+") != 0) {
+        char *t = status_text(r);
+        g_set_error(err, IMAP_ERROR, IMAP_ERROR_NO, "%s", t);
+        g_free(t);
+        response_free(r);
+        goto out;
+    }
+    response_free(r);
+    if (!send_raw(c, buf, len, err) || !send_raw(c, "\r\n", 2, err))
+        goto out;
+    for (;;) {
+        const char *st;
+        if (!(r = read_response(c, err)))
+            goto out;
+        if (g_strcmp0(item_str(r->items, 0), tag) == 0) {
+            st = item_str(r->items, 1);
+            ok = st && !g_ascii_strcasecmp(st, "OK");
+            if (!ok) {
+                char *t = status_text(r);
+                g_set_error(err, IMAP_ERROR, IMAP_ERROR_NO, "%s", t);
+                g_free(t);
+            }
+            response_free(r);
+            break;
+        }
+        response_free(r);
+    }
+out:
+    g_free(line);
+    g_free(tag);
+    return ok;
+}
+
+/* UIDs de los mensajes con ese encabezado y valor: "3,5" (vacío si no hay) */
+char *
+imap_search_header(ImapConn *c, const char *header, const char *value, GError **err)
+{
+    GPtrArray *u = NULL;
+    GString   *out;
+    char      *qv = quote(value);
+    guint      i, k;
+
+    if (!command(c, &u, err, "UID SEARCH HEADER %s %s", header, qv)) {
+        g_free(qv);
+        return NULL;
+    }
+    g_free(qv);
+    out = g_string_new(NULL);
+    for (i = 0; i < u->len; i++) {
+        Response *r = u->pdata[i];
+        if (g_ascii_strcasecmp(item_str(r->items, 1) ? item_str(r->items, 1) : "", "SEARCH"))
+            continue;
+        for (k = 2; k < r->items->len; k++)
+            g_string_append_printf(out, "%s%s", out->len ? "," : "", item_str(r->items, k));
+    }
+    g_ptr_array_free(u, TRUE);
+    return g_string_free(out, FALSE);
 }

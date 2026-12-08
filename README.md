@@ -30,14 +30,15 @@ Todos se compilan con `make`, se instalan con `make install` y traen
 SlackBuild; los que ya tienen `./install.sh` y `./uninstall.sh` los usan
 igual.
 
-## Qué hace (versión 0.2.0)
+## Qué hace (versión 0.3.0)
 
 - **Dos diseños** (*Ver*): clásico (lista arriba, mensaje abajo) o
   **3 columnas** (carpetas | lista | mensaje), con la lista en filas de dos
   líneas. La **vista previa se puede ocultar** (F8) para ver solo la lista;
   entonces el doble clic abre el mensaje en su propia ventana. Se recuerda
   el diseño y la posición de los divisores.
-- Lee carpetas **Maildir** (`cur/`, `new/`) y carpetas con archivos `.eml`.
+- Lee carpetas **Maildir** (`cur/`, `new/`), carpetas **MH** como las de
+  Sylpheed (`~/Mail/inbox/1, 2, 3…`) y carpetas con archivos `.eml`.
 - Asuntos y remitentes decodificados (RFC 2047) en cualquier codificación,
   **emojis incluidos**.
 - Cuerpo en texto plano; los mensajes que solo traen HTML se convierten a
@@ -45,9 +46,53 @@ igual.
 - **Encabezado compacto**: asunto, remitente y fecha en dos líneas. El
   botón **(+)** despliega De/Para/Cc/Fecha completos; el estado se mantiene
   al cambiar de mensaje.
-- **Lista de mensajes ordenable** por adjuntos, firma/cifrado, remitente,
-  asunto (ignorando "Re:"/"Fwd:"), fecha o tamaño: clic en el encabezado de
-  la columna. El orden elegido se recuerda (`~/.config/pelicanmail/pelicanmail.conf`).
+- **Lista de mensajes ordenable** por importante, adjuntos, firma/cifrado,
+  remitente, asunto (ignorando "Re:"/"Fwd:"), fecha o tamaño: clic en el
+  encabezado de la columna. El orden elegido se recuerda
+  (`~/.config/pelicanmail/pelicanmail.conf`). Los íconos de adjunto
+  (clip), cifrado (candado) y firma (sello) están dibujados en pixel art
+  dentro del programa: se ven igual con cualquier tema.
+- **Importantes**: clic en la columna **!** de un mensaje (o Ctrl+I) para
+  marcarlo; la fila se resalta con fondo naranja claro y un **!** rojo. En
+  IMAP es la marca estándar `\Flagged` (la ven también otros programas); en
+  Maildir, la letra `F` del nombre del archivo.
+- **Varios mensajes a la vez**: Shift y Ctrl para seleccionar.
+  - **Mover**: arrastrar a una carpeta del árbol, o clic derecho → *Mover
+    a ▸*. Funciona dentro de una cuenta IMAP (lo hace el servidor), entre
+    carpetas locales, de local al servidor (sirve para subir el correo
+    viejo de Sylpheed) y del servidor a una carpeta local.
+  - **Borrar** (Supr): a la Papelera de la cuenta; en la Papelera, o si la
+    cuenta no tiene, pregunta antes de borrar para siempre. En carpetas
+    locales usa `trash` (la de Sylpheed) si existe.
+  - Marcar como leído o no leído (Ctrl+U).
+- **Escribir, responder y reenviar** (Ctrl+N, Ctrl+R, Ctrl+Shift+R, Ctrl+L,
+  o los botones de la barra; también en la ventana de un mensaje abierto
+  con doble clic):
+  - De (elegís la cuenta), Para, Cc, Cco (botón *Cco*), Asunto. Al escribir
+    una dirección se completa con las que ya usaste (`~/.local/share/pelicanmail/direcciones`).
+  - Responder cita el original con «El …, … escribió:» y pone la firma de
+    la cuenta; responder a todos agrega a los demás destinatarios sin
+    repetirte. Si el original venía cifrado, la respuesta sale cifrada.
+  - Reenviar incluye los adjuntos del original.
+  - **Adjuntos**: botón *Adjuntar* o **arrastrando archivos** a la ventana;
+    aparecen en una barra lateral a la derecha, como en la lectura.
+  - **Firmar** y **cifrar** con GnuPG (PGP/MIME). Al cifrar también va una
+    copia para vos, así podés leer lo que está en Enviados.
+  - **Corrector ortográfico** (gtkspell): botón *Ortografía* para activarlo
+    o desactivarlo y botón de **idioma** con los diccionarios instalados
+    (por ejemplo «Español (Uruguay)»). Clic derecho sobre una palabra
+    subrayada para ver sugerencias. Se recuerda la elección.
+  - **Borradores** (Ctrl+S): se guardan en la carpeta Borradores del
+    servidor; cada vez que guardás se reemplaza el anterior. En Borradores,
+    doble clic sigue escribiendo el borrador. Al cerrar con cambios
+    pregunta si guardarlo.
+  - **Envío por SMTP** (SSL/TLS o STARTTLS, AUTH PLAIN/LOGIN) en un hilo
+    aparte; la copia queda en Enviados y el original se marca como
+    respondido. Si el puerto y la seguridad no coinciden (SSL/TLS en 587,
+    STARTTLS en 465) se corrige solo, nunca sin cifrar.
+- **Con conexión / sin conexión**: el cable de la barra de estado (abajo a
+  la derecha). Clic para trabajar sin conexión: no se conecta a ningún
+  servidor y se puede leer lo ya descargado.
 - **Barra lateral de adjuntos** a la derecha del cuerpo del mensaje:
   ícono, nombre y debajo tamaño · tipo. Aparece solo si hay adjuntos y se
   ensancha arrastrando el divisor:
@@ -80,9 +125,11 @@ igual.
   **detecta los servidores**: consulta el DNS del dominio (registros SRV,
   RFC 6186/8314) y prueba `imap.`, `mail.`, `pop.`, `smtp.` y el dominio en
   los puertos habituales; lo encontrado aparece en una lista desplegable y
-  siempre se puede escribir uno personalizado. Botón **Probar conexión**. Diálogo *Editar → Cuentas* para
-  agregar, editar (General, Recepción, Envío, Firma), eliminar y elegir la
-  predeterminada. Avisa si una cuenta se conecta sin cifrar.
+  siempre se puede escribir uno personalizado. Botón **Probar conexión**,
+  que negocia TLS de verdad. Diálogo *Editar → Cuentas* para agregar,
+  editar (General, Recepción, Envío, Firma), eliminar, elegir la
+  predeterminada y **habilitar o deshabilitar** cada cuenta (una
+  deshabilitada no se conecta). Avisa si una cuenta se conecta sin cifrar.
 - **Contraseñas**: en `~/.config/pelicanmail/passwords`, aparte de la
   configuración (`accounts.conf`) y con permisos 0600. Se puede elegir no
   recordarlas. En la etapa 2 se podrán cifrar con tu clave GnuPG.
@@ -110,6 +157,8 @@ igual.
 | `gtk+2`, `glib2`, `gmime` | l | interfaz y mensajes MIME |
 | `glib-networking` | l | TLS para IMAP |
 | `gpgme`, `gnupg2`, `pinentry` | n | OpenPGP (GMime tiene que estar compilado con GPGME, como el de Slackware) |
+| `gtkspell`, `enchant`, `hunspell` | l | corrector ortográfico (opcional: sin `gtkspell` compila igual, sin corrector) |
+| diccionarios hunspell | SlackBuilds.org | por ejemplo `hunspell-es`, `hunspell-en` |
 | `gcc`, `make`, `pkg-config` | d | compilar |
 | `gettext-tools` | d | traducciones (opcional) |
 
@@ -119,7 +168,7 @@ Todo viene en la instalación completa de Slackware 15.0 (GMime 3.2.7).
 
 ```sh
 sudo apt install build-essential pkg-config gettext libgtk2.0-dev libgmime-3.0-dev \
-    glib-networking gnupg pinentry-gtk2
+    glib-networking gnupg pinentry-gtk2 libgtkspell-dev hunspell-es
 ```
 
 ## Instalar
@@ -239,10 +288,13 @@ ves cuadraditos, el problema es de fuentes, no del programa.
 2. ~~OpenPGP con GPGME (vía GMime): descifrar PGP/MIME e inline, verificar
    firmas, indicador verde/amarillo/rojo~~ ✔
 3. ~~IMAP: TLS/STARTTLS, carpetas, caché Maildir, leído/no leído~~ ✔
-   (pendiente: IDLE para correo instantáneo, mover y borrar mensajes)
-4. Redactar y enviar (SMTP): firmar y cifrar al enviar; adjuntar
-   arrastrando archivos a la ventana de redacción
-5. Varias cuentas, POP3
+4. ~~Redactar y enviar (SMTP), firmar y cifrar, borradores, corrector;
+   importantes, mover y borrar; sin conexión~~ ✔
+5. Respaldo completo de una cuenta en `.tar.gz` (carpetas, mensajes y
+   configuración) y restaurarlo; panel de cuentas
+6. Carpetas grandes (40–50 mil mensajes): índice por carpeta y menos
+   memoria
+7. IDLE (correo instantáneo), POP3
 
 La red irá siempre en hilos aparte para no bloquear la interfaz.
 
@@ -265,6 +317,10 @@ src/probe.c     detección de servidores (SRV + nombres típicos) y pruebas
 src/crypto.c    OpenPGP: descifrar y verificar (GMime + GPGME)
 src/imap.c      cliente IMAP sobre GIO (TLS, AUTH PLAIN/LOGIN, LIST, FETCH…)
 src/mailsync.c  hilo por cuenta, sincronización y caché Maildir
+src/smtp.c      cliente SMTP sobre GIO (SSL/TLS, STARTTLS, AUTH PLAIN/LOGIN)
+src/compose.c   ventana de redacción: responder, reenviar, adjuntos,
+                firmar y cifrar, borradores, corrector, direcciones
+src/icons.c     íconos chicos en pixel art (clip, candado, sello, cable)
 tests/          generadores de correos de prueba (make samples,
                 make crypto-samples)
 ```
