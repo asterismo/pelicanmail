@@ -1,5 +1,5 @@
 # Portuguese translations for pelicanmail.
-# Copyright (C) 2026 Sculptor Astro Soft
+# Copyright (C) 2026 Santiago Roland Alvarez (@asterismo)
 # This file is distributed under the same license as pelicanmail.
 #
 msgid ""
@@ -8,7 +8,7 @@ msgstr ""
 "Report-Msgid-Bugs-To: https://github.com/asterismo/pelicanmail/issues\n"
 "POT-Creation-Date: 2026-12-07 22:51-0300\n"
 "PO-Revision-Date: 2026-12-07 20:00-0300\n"
-"Last-Translator: Sculptor Astro Soft\n"
+"Last-Translator: Santiago Roland Alvarez (@asterismo)\n"
 "Language-Team: Portuguese\n"
 "Language: pt\n"
 "MIME-Version: 1.0\n"
