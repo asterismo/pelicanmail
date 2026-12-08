@@ -185,6 +185,30 @@ save_kf(GKeyFile *kf, const char *path)
     g_free(data);
 }
 
+/* Los nombres de carpeta pueden tener «[», «]» o caracteres de control
+ * (p. ej. «[Gmail]/Enviados»), que GKeyFile no acepta como grupo: se
+ * guardan escapados con %XX. */
+static char *
+group_of(const char *raw)
+{
+    GString    *g = g_string_new(NULL);
+    const char *p;
+    for (p = raw; *p; p++) {
+        if (*p == '[' || *p == ']' || *p == '%' || (guchar) *p < 0x20)
+            g_string_append_printf(g, "%%%02X", (guchar) *p);
+        else
+            g_string_append_c(g, *p);
+    }
+    return g_string_free(g, FALSE);
+}
+
+static char *
+raw_of(const char *group)
+{
+    char *r = g_uri_unescape_string(group, NULL);
+    return r ? r : g_strdup(group);
+}
+
 static char *
 folders_file(const char *acc)
 {
@@ -199,10 +223,12 @@ set_folder_unread(const char *acc, const char *folder, guint unread)
 {
     char     *f = folders_file(acc);
     GKeyFile *kf = load_kf(f);
-    if (g_key_file_has_group(kf, folder)) {
-        g_key_file_set_integer(kf, folder, "no_leidos", unread);
+    char     *g = group_of(folder);
+    if (g_key_file_has_group(kf, g)) {
+        g_key_file_set_integer(kf, g, "no_leidos", unread);
         save_kf(kf, f);
     }
+    g_free(g);
     g_key_file_free(kf);
     g_free(f);
 }
@@ -211,13 +237,20 @@ set_folder_unread(const char *acc, const char *folder, guint unread)
  * Hilo por cuenta
  * ==================================================================== */
 
-typedef enum { JOB_FOLDERS, JOB_FOLDER, JOB_BODY, JOB_SEEN, JOB_QUIT } JobType;
+typedef enum { JOB_FOLDERS, JOB_FOLDER, JOB_BODY, JOB_SEEN, JOB_FLAG, JOB_MOVE,
+               JOB_DELETE, JOB_APPEND, JOB_DELETE_HDR, JOB_QUIT } JobType;
 
 typedef struct {
     JobType  type;
     char    *folder;
     guint32  uid;
-    gboolean seen;
+    gboolean seen;       /* SEEN/FLAG: activar o quitar */
+    char     letter;     /* FLAG: letra Maildir (F, S...) */
+    char    *uidset;     /* FLAG/MOVE/DELETE: "3,5,9" */
+    char    *dest;       /* MOVE: carpeta destino */
+    char    *flags;      /* APPEND: "\\Seen" */
+    char    *delete_after; /* APPEND: archivo local a borrar si salió bien */
+    GBytes  *data;       /* APPEND: mensaje */
 } Job;
 
 typedef struct {
@@ -240,7 +273,24 @@ static void
 job_free(Job *j)
 {
     g_free(j->folder);
+    g_free(j->uidset);
+    g_free(j->dest);
+    g_free(j->flags);
+    g_free(j->delete_after);
+    if (j->data)
+        g_bytes_unref(j->data);
     g_free(j);
+}
+
+static void
+push_job(const char *acc, Job *j)
+{
+    Worker *w = workers ? g_hash_table_lookup(workers, acc) : NULL;
+    if (!w) {
+        job_free(j);
+        return;
+    }
+    g_async_queue_push(w->queue, j);
 }
 
 static void
@@ -367,17 +417,19 @@ do_folders(Worker *w, GError **err)
         ImapFolder *fo = list->pdata[i];
         char        d[2] = { fo->delim, 0 };
         guint       unseen = 0;
+        char       *g = group_of(fo->raw);
 
-        g_key_file_set_string(kf, fo->raw, "nombre", fo->name);
-        g_key_file_set_string(kf, fo->raw, "separador", d);
-        g_key_file_set_boolean(kf, fo->raw, "noselect", fo->noselect);
+        g_key_file_set_string(kf, g, "nombre", fo->name);
+        g_key_file_set_string(kf, g, "separador", d);
+        g_key_file_set_boolean(kf, g, "noselect", fo->noselect);
         if (fo->special)
-            g_key_file_set_string(kf, fo->raw, "especial", fo->special);
+            g_key_file_set_string(kf, g, "especial", fo->special);
         if (!fo->noselect && imap_status_unseen(w->conn, fo->raw, &unseen, NULL))
-            g_key_file_set_integer(kf, fo->raw, "no_leidos", unseen);
+            g_key_file_set_integer(kf, g, "no_leidos", unseen);
         else
-            g_key_file_set_integer(kf, fo->raw, "no_leidos",
-                                   g_key_file_get_integer(old, fo->raw, "no_leidos", NULL));
+            g_key_file_set_integer(kf, g, "no_leidos",
+                                   g_key_file_get_integer(old, g, "no_leidos", NULL));
+        g_free(g);
     }
     save_kf(kf, f);
     g_key_file_free(kf);
@@ -591,54 +643,74 @@ do_body(Worker *w, const char *folder, guint32 uid, GError **err)
     return data != NULL;
 }
 
-/* ---------- trabajo: marcar leído / no leído ---------- */
+/* ---------- trabajo: marcas (leído, importante) ---------- */
+
+static const char *
+imap_flag_name(char letter)
+{
+    switch (letter) {
+    case 'S': return "\\Seen";
+    case 'F': return "\\Flagged";
+    case 'R': return "\\Answered";
+    case 'T': return "\\Deleted";
+    case 'D': return "\\Draft";
+    }
+    return NULL;
+}
+
+/* Cambia una letra en las marcas guardadas y en el nombre del archivo */
+static void
+local_set_flag(const char *dir, GKeyFile *kf, GHashTable *full, guint32 uid,
+               char letter, gboolean on)
+{
+    char        key[16], *old, *nf;
+    const char *have, *c;
+    GString    *s = g_string_new(NULL);
+
+    g_snprintf(key, sizeof key, "%u", uid);
+    old = g_key_file_get_string(kf, "marcas", key, NULL);
+    for (c = "DFRST"; *c; c++) {   /* rehacer las marcas en orden */
+        gboolean set = (*c == letter) ? on : (old && strchr(old, *c));
+        if (set)
+            g_string_append_c(s, *c);
+    }
+    nf = g_string_free(s, FALSE);
+    g_key_file_set_string(kf, "marcas", key, nf);
+    have = g_hash_table_lookup(full, GUINT_TO_POINTER(uid));
+    if (have) {
+        char *nn = g_strdup_printf("%u:2,%s", uid, nf);
+        char *a = g_build_filename(dir, "cur", have, NULL);
+        char *b = g_build_filename(dir, "cur", nn, NULL);
+        g_rename(a, b);
+        g_free(a); g_free(b); g_free(nn);
+    }
+    g_free(old);
+    g_free(nf);
+}
 
 static gboolean
-do_seen(Worker *w, const char *folder, guint32 uid, gboolean seen, GError **err)
+do_flag(Worker *w, const char *folder, const char *uidset, char letter, gboolean on,
+        GError **err)
 {
     char       *dir = mailsync_cache_dir(w->id, folder);
     char       *estado = g_build_filename(dir, ".estado", NULL);
-    GKeyFile   *kf;
-    GHashTable *full;
-    char        key[16], *old, *nf;
-    const char *have;
-    GString    *s;
-    gboolean    ok;
+    gboolean    ok = FALSE;
 
-    if (g_strcmp0(w->selected, folder) != 0 && !select_folder(w, folder, NULL, err)) {
-        g_free(estado); g_free(dir);
-        return FALSE;
-    }
-    ok = imap_store_seen(w->conn, uid, seen, err);
+    if (g_strcmp0(w->selected, folder) != 0 && !select_folder(w, folder, NULL, err))
+        goto out;
+    ok = imap_store_flags(w->conn, uidset, imap_flag_name(letter), on, err);
     if (ok) {
-        const char *c;
-        kf = load_kf(estado);
-        g_snprintf(key, sizeof key, "%u", uid);
-        old = g_key_file_get_string(kf, "marcas", key, NULL);
-        s = g_string_new(NULL);
-        for (c = "DFRST"; *c; c++) {   /* rehacer las marcas en orden */
-            gboolean on = (*c == 'S') ? seen : (old && strchr(old, *c));
-            if (on)
-                g_string_append_c(s, *c);
-        }
-        nf = g_string_free(s, FALSE);
-        g_key_file_set_string(kf, "marcas", key, nf);
+        GKeyFile   *kf = load_kf(estado);
+        GHashTable *full = scan_dir(dir, "cur");
+        char      **uids = g_strsplit(uidset, ",", -1);
+        int         i;
+        for (i = 0; uids[i]; i++)
+            local_set_flag(dir, kf, full, (guint32) strtoul(uids[i], NULL, 10), letter, on);
         save_kf(kf, estado);
-        g_key_file_free(kf);
-
-        full = scan_dir(dir, "cur");
-        have = g_hash_table_lookup(full, GUINT_TO_POINTER(uid));
-        if (have) {
-            char *nn = g_strdup_printf("%u:2,%s", uid, nf);
-            char *a = g_build_filename(dir, "cur", have, NULL);
-            char *b = g_build_filename(dir, "cur", nn, NULL);
-            g_rename(a, b);
-            g_free(a); g_free(b); g_free(nn);
-        }
+        g_strfreev(uids);
         g_hash_table_destroy(full);
-        g_free(old);
-        g_free(nf);
-        {
+        g_key_file_free(kf);
+        if (letter == 'S') {
             guint unseen = 0;
             if (imap_status_unseen(w->conn, folder, &unseen, NULL)) {
                 set_folder_unread(w->id, folder, unseen);
@@ -646,8 +718,125 @@ do_seen(Worker *w, const char *folder, guint32 uid, gboolean seen, GError **err)
             }
         }
     }
+out:
     g_free(estado);
     g_free(dir);
+    return ok;
+}
+
+/* ---------- trabajo: mover y borrar ---------- */
+
+/* Saca de la caché local los mensajes que ya no están en la carpeta */
+static void
+local_forget(const char *dir, const char *uidset)
+{
+    char       *estado = g_build_filename(dir, ".estado", NULL);
+    GKeyFile   *kf = load_kf(estado);
+    GHashTable *full = scan_dir(dir, "cur"), *hdrs = scan_dir(dir, ".encabezados");
+    char      **uids = g_strsplit(uidset, ",", -1);
+    int         i;
+
+    for (i = 0; uids[i]; i++) {
+        guint32     uid = (guint32) strtoul(uids[i], NULL, 10);
+        const char *f;
+        if ((f = g_hash_table_lookup(full, GUINT_TO_POINTER(uid)))) {
+            char *p = g_build_filename(dir, "cur", f, NULL);
+            g_unlink(p);
+            g_free(p);
+        }
+        if ((f = g_hash_table_lookup(hdrs, GUINT_TO_POINTER(uid)))) {
+            char *p = g_build_filename(dir, ".encabezados", f, NULL);
+            g_unlink(p);
+            g_free(p);
+        }
+        g_key_file_remove_key(kf, "marcas", uids[i], NULL);
+    }
+    save_kf(kf, estado);
+    g_strfreev(uids);
+    g_hash_table_destroy(full);
+    g_hash_table_destroy(hdrs);
+    g_key_file_free(kf);
+    g_free(estado);
+}
+
+static void
+refresh_unread(Worker *w, const char *folder)
+{
+    guint unseen = 0;
+    if (folder && imap_status_unseen(w->conn, folder, &unseen, NULL))
+        set_folder_unread(w->id, folder, unseen);
+}
+
+static gboolean
+do_move(Worker *w, const char *folder, const char *uidset, const char *dest, GError **err)
+{
+    char    *dir = mailsync_cache_dir(w->id, folder);
+    gboolean ok = FALSE;
+
+    if (g_strcmp0(w->selected, folder) != 0 && !select_folder(w, folder, NULL, err))
+        goto out;
+    ok = dest ? imap_move(w->conn, uidset, dest, err) : imap_delete(w->conn, uidset, err);
+    if (ok) {
+        local_forget(dir, uidset);
+        refresh_unread(w, folder);
+        refresh_unread(w, dest);
+        emit(SYNC_EV_FOLDERS, w->id, NULL, 0, NULL, NULL);
+        if (dest) {
+            /* traer a la caché lo movido, así la carpeta destino ya lo muestra */
+            GError *e2 = NULL;
+            do_folder(w, dest, &e2);
+            g_clear_error(&e2);
+        }
+    }
+    emit(SYNC_EV_FOLDER, w->id, folder, 0, NULL, NULL);
+out:
+    g_free(dir);
+    return ok;
+}
+
+/* Borra los mensajes de 'folder' que tengan ese encabezado (borradores
+ * viejos de la misma redacción). 'flags' lleva «encabezado\nvalor». */
+static gboolean
+do_delete_hdr(Worker *w, const char *folder, const char *hv, GError **err)
+{
+    char   **p = g_strsplit(hv, "\n", 2);
+    char    *uids;
+    gboolean ok = FALSE;
+
+    if (!p[0] || !p[1])
+        goto out;
+    if (g_strcmp0(w->selected, folder) != 0 && !select_folder(w, folder, NULL, err))
+        goto out;
+    uids = imap_search_header(w->conn, p[0], p[1], err);
+    if (uids) {
+        ok = !*uids || imap_delete(w->conn, uids, err);
+        if (ok && *uids) {
+            char *dir = mailsync_cache_dir(w->id, folder);
+            local_forget(dir, uids);
+            g_free(dir);
+            emit(SYNC_EV_FOLDER, w->id, folder, 0, NULL, NULL);
+        }
+        g_free(uids);
+    }
+out:
+    g_strfreev(p);
+    return ok;
+}
+
+/* ---------- trabajo: guardar un mensaje en una carpeta ---------- */
+
+static gboolean
+do_append(Worker *w, const char *folder, const char *flags, GBytes *data,
+          const char *delete_after, GError **err)
+{
+    gboolean ok = imap_append(w->conn, folder, flags, data, err);
+    if (ok && delete_after)
+        g_unlink(delete_after);
+    if (ok) {
+        GError *e2 = NULL;
+        do_folder(w, folder, &e2);   /* que aparezca en la caché */
+        g_clear_error(&e2);
+    }
     return ok;
 }
 
@@ -680,7 +869,17 @@ worker_main(gpointer data)
             case JOB_FOLDERS: ok = do_folders(w, &err); break;
             case JOB_FOLDER:  ok = do_folder(w, j->folder, &err); break;
             case JOB_BODY:    ok = do_body(w, j->folder, j->uid, &err); break;
-            case JOB_SEEN:    ok = do_seen(w, j->folder, j->uid, j->seen, &err); break;
+            case JOB_SEEN: {
+                char u[16];
+                g_snprintf(u, sizeof u, "%u", j->uid);
+                ok = do_flag(w, j->folder, u, 'S', j->seen, &err);
+                break;
+            }
+            case JOB_FLAG:    ok = do_flag(w, j->folder, j->uidset, j->letter, j->seen, &err); break;
+            case JOB_MOVE:    ok = do_move(w, j->folder, j->uidset, j->dest, &err); break;
+            case JOB_DELETE:  ok = do_move(w, j->folder, j->uidset, NULL, &err); break;
+            case JOB_DELETE_HDR: ok = do_delete_hdr(w, j->folder, j->flags, &err); break;
+            case JOB_APPEND:  ok = do_append(w, j->folder, j->flags, j->data, j->delete_after, &err); break;
             default: break;
             }
             if (ok || (err && err->domain == IMAP_ERROR &&
@@ -782,6 +981,98 @@ void mailsync_sync_folder(const char *acc, const char *f) { push(acc, JOB_FOLDER
 void mailsync_fetch_body(const char *acc, const char *f, guint32 uid) { push(acc, JOB_BODY, f, uid, FALSE); }
 void mailsync_set_seen(const char *acc, const char *f, guint32 uid, gboolean seen) { push(acc, JOB_SEEN, f, uid, seen); }
 
+void
+mailsync_set_flag(const char *acc, const char *folder, const char *uidset, char letter,
+                  gboolean on)
+{
+    Job *j = g_new0(Job, 1);
+    j->type = JOB_FLAG;
+    j->folder = g_strdup(folder);
+    j->uidset = g_strdup(uidset);
+    j->letter = letter;
+    j->seen = on;
+    push_job(acc, j);
+}
+
+void
+mailsync_move(const char *acc, const char *folder, const char *uidset, const char *dest)
+{
+    Job *j = g_new0(Job, 1);
+    j->type = dest ? JOB_MOVE : JOB_DELETE;
+    j->folder = g_strdup(folder);
+    j->uidset = g_strdup(uidset);
+    j->dest = g_strdup(dest);
+    push_job(acc, j);
+}
+
+void
+mailsync_append(const char *acc, const char *folder, const char *flags, GBytes *data)
+{
+    Job *j = g_new0(Job, 1);
+    j->type = JOB_APPEND;
+    j->folder = g_strdup(folder);
+    j->flags = g_strdup(flags);
+    j->data = g_bytes_ref(data);
+    push_job(acc, j);
+}
+
+void
+mailsync_append_move(const char *acc, const char *folder, const char *flags, GBytes *data,
+                     const char *local_path)
+{
+    Job *j = g_new0(Job, 1);
+    j->type = JOB_APPEND;
+    j->folder = g_strdup(folder);
+    j->flags = g_strdup(flags);
+    j->data = g_bytes_ref(data);
+    j->delete_after = g_strdup(local_path);
+    push_job(acc, j);
+}
+
+void
+mailsync_delete_by_header(const char *acc, const char *folder, const char *header,
+                          const char *value)
+{
+    Job *j = g_new0(Job, 1);
+    j->type = JOB_DELETE_HDR;
+    j->folder = g_strdup(folder);
+    j->flags = g_strconcat(header, "\n", value, NULL);
+    push_job(acc, j);
+}
+
+/* Carpeta con ese uso especial (\Sent, \Trash, \Drafts), o una con
+ * nombre típico si el servidor no marca usos especiales */
+char *
+mailsync_special_folder(const char *acc, const char *special)
+{
+    GPtrArray  *fl = mailsync_cached_folders(acc);
+    const char *names_sent[] = { "Sent", "Enviados", "Sent Items", "Sent Messages",
+                                 "INBOX.Sent", "INBOX.Enviados", "Elementos enviados", NULL };
+    const char *names_trash[] = { "Trash", "Papelera", "Deleted Items", "Deleted Messages",
+                                  "INBOX.Trash", "INBOX.Papelera", "Elementos eliminados", NULL };
+    const char *names_drafts[] = { "Drafts", "Borradores", "INBOX.Drafts",
+                                   "INBOX.Borradores", NULL };
+    const char **names = !strcmp(special, "\\Sent") ? names_sent
+                       : !strcmp(special, "\\Trash") ? names_trash : names_drafts;
+    char       *found = NULL;
+    guint       i;
+    int         k;
+
+    for (i = 0; i < fl->len && !found; i++) {
+        SyncFolder *f = fl->pdata[i];
+        if (f->special && !strcmp(f->special, special))
+            found = g_strdup(f->raw);
+    }
+    for (k = 0; names[k] && !found; k++)
+        for (i = 0; i < fl->len && !found; i++) {
+            SyncFolder *f = fl->pdata[i];
+            if (!g_ascii_strcasecmp(f->raw, names[k]) || !g_ascii_strcasecmp(f->name, names[k]))
+                found = g_strdup(f->raw);
+        }
+    g_ptr_array_free(fl, TRUE);
+    return found;
+}
+
 /* ---------- lectura de la caché ---------- */
 
 static void
@@ -830,7 +1121,7 @@ mailsync_cached_folders(const char *acc)
         char        d = (sep && *sep) ? sep[0] : '/';
         const char *last;
 
-        sf->raw = g_strdup(groups[i]);
+        sf->raw = raw_of(groups[i]);
         sf->special = g_key_file_get_string(kf, groups[i], "especial", NULL);
         sf->noselect = g_key_file_get_boolean(kf, groups[i], "noselect", NULL);
         sf->unread = g_key_file_get_integer(kf, groups[i], "no_leidos", NULL);
@@ -839,10 +1130,12 @@ mailsync_cached_folders(const char *acc)
             const char *p = strrchr(sf->raw, d);
             if (p && p != sf->raw) {
                 char *parent = g_strndup(sf->raw, p - sf->raw);
-                if (g_key_file_has_group(kf, parent))
+                char *pg = group_of(parent);
+                if (g_key_file_has_group(kf, pg))
                     sf->parent = parent;
                 else
                     g_free(parent);
+                g_free(pg);
             }
         }
         last = name ? strrchr(name, d) : NULL;
@@ -888,6 +1181,7 @@ mailsync_cached_entries(const char *acc, const char *folder)
         e->path = g_build_filename(dir, "cur", (char *) v, NULL);
         e->full = TRUE;
         e->seen = strchr(flags_of(v), 'S') != NULL;
+        e->flagged = strchr(flags_of(v), 'F') != NULL;
         g_ptr_array_add(out, e);
     }
     g_hash_table_iter_init(&it, hdrs);
@@ -902,6 +1196,7 @@ mailsync_cached_entries(const char *acc, const char *folder)
         g_snprintf(key, sizeof key, "%u", e->uid);
         fl = g_key_file_get_string(kf, "marcas", key, NULL);
         e->seen = fl && strchr(fl, 'S');
+        e->flagged = fl && strchr(fl, 'F');
         g_free(fl);
         g_ptr_array_add(out, e);
     }

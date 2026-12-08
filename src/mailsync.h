@@ -60,6 +60,23 @@ void      mailsync_fetch_body(const char *account_id, const char *folder, guint3
 void      mailsync_set_seen(const char *account_id, const char *folder, guint32 uid,
                             gboolean seen);
 
+/* letter: 'F' importante, 'S' leído. uidset: "3,5,9" */
+void      mailsync_set_flag(const char *account_id, const char *folder, const char *uidset,
+                            char letter, gboolean on);
+/* dest NULL: borrar para siempre */
+void      mailsync_move(const char *account_id, const char *folder, const char *uidset,
+                        const char *dest);
+void      mailsync_append(const char *account_id, const char *folder, const char *flags,
+                          GBytes *data);
+/* Igual, y si el servidor lo guardó, borra el archivo local (mover) */
+void      mailsync_append_move(const char *account_id, const char *folder, const char *flags,
+                               GBytes *data, const char *local_path);
+/* Borra de 'folder' los mensajes con ese encabezado y valor */
+void      mailsync_delete_by_header(const char *account_id, const char *folder,
+                                    const char *header, const char *value);
+/* Nombre en el servidor de Enviados/Papelera/Borradores ("\\Sent"...) o NULL */
+char     *mailsync_special_folder(const char *account_id, const char *special);
+
 /* ---------- lectura de la caché (hilo principal) ---------- */
 
 typedef struct {
@@ -76,6 +93,7 @@ typedef struct {
     guint32   uid;
     gboolean  full;       /* TRUE: mensaje completo en caché */
     gboolean  seen;
+    gboolean  flagged;    /* importante (\\Flagged) */
 } SyncEntry;
 
 GPtrArray *mailsync_cached_folders(const char *account_id);       /* SyncFolder* */

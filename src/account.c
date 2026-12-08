@@ -30,6 +30,7 @@ account_new(void)
     a->smtp_auth = TRUE;
     a->smtp_same_login = TRUE;
     a->remember_password = TRUE;
+    a->enabled = TRUE;
     return a;
 }
 
@@ -50,6 +51,7 @@ account_copy(const Account *a)
     c->smtp_password = g_strdup(a->smtp_password);
     c->signature = g_strdup(a->signature);
     c->tls_fpr = g_strdup(a->tls_fpr);
+    c->smtp_tls_fpr = g_strdup(a->smtp_tls_fpr);
     return c;
 }
 
@@ -74,6 +76,7 @@ account_free(Account *a)
     secure_free(a->smtp_password);
     g_free(a->signature);
     g_free(a->tls_fpr);
+    g_free(a->smtp_tls_fpr);
     g_free(a);
 }
 
@@ -374,11 +377,13 @@ accounts_load(void)
         a->smtp_port = kf_int(kf, g, "smtp_puerto",
                               account_default_port(TRUE, 0, a->smtp_security));
         a->smtp_auth = kf_bool(kf, g, "smtp_autenticacion", TRUE);
+        a->enabled = kf_bool(kf, g, "habilitada", TRUE);
         a->smtp_same_login = kf_bool(kf, g, "smtp_mismo_usuario", TRUE);
         a->smtp_user = kf_str(kf, g, "smtp_usuario");
         a->remember_password = kf_bool(kf, g, "recordar_contrasena", TRUE);
         a->signature = kf_str(kf, g, "firma");
         a->tls_fpr = g_key_file_get_string(kf, g, "certificado_aceptado", NULL);
+        a->smtp_tls_fpr = g_key_file_get_string(kf, g, "certificado_smtp_aceptado", NULL);
         a->is_default = g_strcmp0(def, g) == 0;
         if (a->remember_password) {
             a->in_password = g_key_file_get_string(pw, g, "entrada", NULL);
@@ -473,6 +478,7 @@ accounts_save(GError **err)
         g_key_file_set_integer(kf, g, "smtp_puerto", a->smtp_port);
         g_key_file_set_string(kf, g, "smtp_seguridad", sec_to(a->smtp_security));
         g_key_file_set_boolean(kf, g, "smtp_autenticacion", a->smtp_auth);
+        g_key_file_set_boolean(kf, g, "habilitada", a->enabled);
         g_key_file_set_boolean(kf, g, "smtp_mismo_usuario", a->smtp_same_login);
         g_key_file_set_string(kf, g, "smtp_usuario", a->smtp_user ? a->smtp_user : "");
         g_key_file_set_boolean(kf, g, "recordar_contrasena", a->remember_password);
@@ -480,6 +486,8 @@ accounts_save(GError **err)
             g_key_file_set_string(kf, g, "firma", a->signature);
         if (a->tls_fpr && *a->tls_fpr)
             g_key_file_set_string(kf, g, "certificado_aceptado", a->tls_fpr);
+        if (a->smtp_tls_fpr && *a->smtp_tls_fpr)
+            g_key_file_set_string(kf, g, "certificado_smtp_aceptado", a->smtp_tls_fpr);
 
         if (a->remember_password) {
             if (a->in_password && *a->in_password)

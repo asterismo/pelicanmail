@@ -1064,7 +1064,7 @@ account_edit_run(GtkWindow *parent, Account *a)
  * Lista de cuentas
  * ==================================================================== */
 
-enum { C_DEFAULT, C_NAME, C_EMAIL, C_TYPE, C_PTR, C_N };
+enum { C_DEFAULT, C_NAME, C_EMAIL, C_TYPE, C_PTR, C_ENABLED, C_N };
 
 typedef struct {
     GtkWidget           *dlg, *view, *edit_btn, *del_btn, *def_btn;
@@ -1087,7 +1087,7 @@ refill(AccountsDlg *d, Account *select)
                                         a->in_server);
         gtk_list_store_append(d->store, &it);
         gtk_list_store_set(d->store, &it,
-                           C_DEFAULT, a->is_default ? "emblem-default" : NULL,
+                           C_DEFAULT, a->is_default ? "★" : NULL, C_ENABLED, a->enabled,
                            C_NAME, a->name, C_EMAIL, a->email, C_TYPE, type,
                            C_PTR, a, -1);
         if (a == select)
@@ -1200,6 +1200,20 @@ side_button(const char *stock, const char *label, GCallback cb, AccountsDlg *d)
     return b;
 }
 
+/* Habilitar o deshabilitar una cuenta: deshabilitada no se conecta */
+static void
+on_enabled_toggled(GtkCellRendererToggle *r, char *path, AccountsDlg *d)
+{
+    GtkTreeIter it;
+    Account    *a;
+    if (!gtk_tree_model_get_iter_from_string(GTK_TREE_MODEL(d->store), &it, path))
+        return;
+    gtk_tree_model_get(GTK_TREE_MODEL(d->store), &it, C_PTR, &a, -1);
+    a->enabled = !a->enabled;
+    accounts_save(NULL);
+    refill(d, a);
+}
+
 void
 accounts_dialog_run(GtkWindow *parent, AccountsChangedFunc cb, gpointer data)
 {
@@ -1221,13 +1235,19 @@ accounts_dialog_run(GtkWindow *parent, AccountsChangedFunc cb, gpointer data)
     gtk_box_pack_start(GTK_BOX(area), hb, TRUE, TRUE, 0);
 
     d.store = gtk_list_store_new(C_N, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING,
-                                 G_TYPE_STRING, G_TYPE_POINTER);
+                                 G_TYPE_STRING, G_TYPE_POINTER, G_TYPE_BOOLEAN);
     d.view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(d.store));
     g_object_unref(d.store);
     gtk_tree_view_set_rules_hint(GTK_TREE_VIEW(d.view), TRUE);
 
-    r = gtk_cell_renderer_pixbuf_new();
-    col = gtk_tree_view_column_new_with_attributes("", r, "icon-name", C_DEFAULT, NULL);
+    r = gtk_cell_renderer_toggle_new();
+    col = gtk_tree_view_column_new_with_attributes(_("On"), r, "active", C_ENABLED, NULL);
+    g_signal_connect(r, "toggled", G_CALLBACK(on_enabled_toggled), &d);
+    gtk_tree_view_append_column(GTK_TREE_VIEW(d.view), col);
+    gtk_widget_set_tooltip_text(d.view, NULL);
+    r = gtk_cell_renderer_text_new();
+    g_object_set(r, "foreground", "#C89600", NULL);
+    col = gtk_tree_view_column_new_with_attributes("", r, "text", C_DEFAULT, NULL);
     gtk_tree_view_append_column(GTK_TREE_VIEW(d.view), col);
     r = gtk_cell_renderer_text_new();
     col = gtk_tree_view_column_new_with_attributes(_("Account"), r, "text", C_NAME, NULL);

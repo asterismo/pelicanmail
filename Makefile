@@ -4,7 +4,7 @@
 # Debian/Ubuntu. Ver README.md, o usar ./install.sh, que hace todo.
 
 APP      = pelicanmail
-VERSION  = 0.2.0
+VERSION  = 0.3.0
 
 PREFIX  ?= /usr/local
 BINDIR  ?= $(PREFIX)/bin
@@ -14,17 +14,23 @@ DESTDIR ?=
 
 CC      ?= gcc
 PKGS     = gtk+-2.0 gmime-3.0 gio-2.0
+# corrector ortográfico: opcional (gtkspell 2, serie l de Slackware)
+SPELL   := $(shell pkg-config --exists gtkspell-2.0 && echo gtkspell-2.0)
+ifneq ($(SPELL),)
+PKGS    += $(SPELL)
+SPELL_FLAGS = -DHAVE_GTKSPELL
+endif
 CFLAGS  ?= -O2 -g
 # flags propias aparte, para que CFLAGS="..." desde un SlackBuild no las pise
 ALL_CFLAGS = $(CFLAGS) -std=gnu99 -Wall -Wextra -Wno-unused-parameter \
            -Wno-deprecated-declarations \
-           -DDATADIR=\"$(DATADIR)\" -DLOCALEDIR=\"$(LOCALEDIR)\" \
+           -DDATADIR=\"$(DATADIR)\" -DLOCALEDIR=\"$(LOCALEDIR)\" $(SPELL_FLAGS) \
            $(shell pkg-config --cflags $(PKGS))
 ALL_LIBS = $(shell pkg-config --libs $(PKGS)) $(LDLIBS)
 
 SRC = src/main.c src/crypto.c src/mainwin.c src/msgview.c src/message.c src/attach.c \
       src/account.c src/accountdlg.c src/probe.c \
-      src/imap.c src/mailsync.c src/family.c
+      src/imap.c src/mailsync.c src/family.c src/icons.c src/smtp.c src/compose.c
 OBJ = $(SRC:.c=.o)
 
 ICON_SIZES = 16 22 24 32 48 64 128 256

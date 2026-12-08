@@ -77,9 +77,29 @@ gboolean   imap_fetch_many(ImapConn *c, const guint32 *uids, guint n, gboolean h
 /* Cantidad de no leídos de una carpeta sin seleccionarla */
 gboolean   imap_status_unseen(ImapConn *c, const char *raw, guint *unseen, GError **err);
 gboolean   imap_store_seen(ImapConn *c, guint32 uid, gboolean seen, GError **err);
+/* uidset: "12" o "3,5,9". flags: "\\Flagged", "\\Seen"... */
+gboolean   imap_store_flags(ImapConn *c, const char *uidset, const char *flags,
+                            gboolean on, GError **err);
+/* Mueve de la carpeta seleccionada a 'dest' (MOVE, o COPY + borrar) */
+gboolean   imap_move(ImapConn *c, const char *uidset, const char *dest, GError **err);
+/* Borra para siempre (\Deleted + EXPUNGE) */
+gboolean   imap_delete(ImapConn *c, const char *uidset, GError **err);
+/* Agrega un mensaje a una carpeta (Enviados, Borradores) */
+gboolean   imap_append(ImapConn *c, const char *mailbox, const char *flags,
+                       GBytes *data, GError **err);
 
 void       imap_folder_free(ImapFolder *f);
 void       imap_msginfo_free(ImapMsgInfo *m);
+
+/* UIDs (en la carpeta seleccionada) con ese encabezado: "3,5" o "" */
+char      *imap_search_header(ImapConn *c, const char *header, const char *value,
+                              GError **err);
+
+/* Negocia TLS sobre una conexión ya abierta (también la usa SMTP). Si el
+ * certificado no es confiable: NULL con IMAP_ERROR_CERT y la huella y
+ * descripción en *cert_fpr / *cert_info. */
+GIOStream *tls_wrap(GIOStream *base, const char *host, int port, const char *trusted,
+                    GCancellable *cancel, char **cert_fpr, char **cert_info, GError **err);
 
 /* Utilidad: UTF-7 modificado de IMAP (RFC 3501 §5.1.3) a UTF-8 */
 char      *imap_mutf7_to_utf8(const char *s);
