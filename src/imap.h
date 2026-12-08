@@ -99,6 +99,9 @@ void       imap_msginfo_free(ImapMsgInfo *m);
 char      *imap_search_header(ImapConn *c, const char *header, const char *value,
                               GError **err);
 
+/* Busca texto en el cuerpo (UID SEARCH BODY, en el servidor): "3,5" o "" */
+char      *imap_search_body(ImapConn *c, const char *text, GError **err);
+
 /* Negocia TLS sobre una conexión ya abierta (también la usa SMTP). Si el
  * certificado no es confiable: NULL con IMAP_ERROR_CERT y la huella y
  * descripción en *cert_fpr / *cert_info. */

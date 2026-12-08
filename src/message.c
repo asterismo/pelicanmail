@@ -418,6 +418,13 @@ msg_summary_new(const char *path)
     s->path = g_strdup(path);
     s->from = msg_from_display(msg);
     {
+        char *t = msg_addr_list(g_mime_message_get_to(msg));
+        char *c = msg_addr_list(g_mime_message_get_cc(msg));
+        s->to = g_strdup_printf("%s %s", t ? t : "", c ? c : "");
+        g_free(t);
+        g_free(c);
+    }
+    {
         InternetAddressList *l = g_mime_message_get_from(msg);
         InternetAddress     *ia = (l && internet_address_list_length(l))
                                   ? internet_address_list_get_address(l, 0) : NULL;
@@ -457,6 +464,7 @@ msg_summary_free(MsgSummary *s)
     g_free(s->from);
     g_free(s->from_name);
     g_free(s->from_email);
+    g_free(s->to);
     g_free(s->subject);
     g_free(s);
 }

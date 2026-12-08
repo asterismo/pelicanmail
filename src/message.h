@@ -24,6 +24,7 @@ typedef struct {
     char      *from_name;   /* nombre del remitente o NULL */
     char      *from_email;  /* dirección del remitente o NULL (libreta) */
     char      *subject;     /* asunto decodificado (RFC 2047), UTF-8 */
+    char      *to;          /* Para y Cc, para mostrar (filtro de la lista) */
     gint64     date;        /* epoch UTC, 0 si no hay */
     gint64     size;        /* tamaño del archivo en bytes */
     guint      n_attach;
