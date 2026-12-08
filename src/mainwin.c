@@ -1248,15 +1248,20 @@ on_about(GtkWidget *w, MainWin *mw)
      * programas: sin botones de créditos ni de licencia */
     char *info = g_strdup_printf("%s\n%s", "Copyright © 2026 Santiago Roland Alvarez (@asterismo)",
                                  _("License: GNU GPL version 3 or later"));
+    /* el logo grande (el animal con su objeto), no el ícono de la ventana */
+    GdkPixbuf *logo = gtk_icon_theme_load_icon(gtk_icon_theme_get_default(), "pelicanmail-logo",
+                                               128, 0, NULL);
     gtk_show_about_dialog(GTK_WINDOW(mw->window),
         "program-name", "PelicanMail",
         "version", PELICANMAIL_VERSION,
-        "logo-icon-name", "pelicanmail",
+        "logo", logo,
         "comments", _("Lightweight GTK2 email client"),
         "copyright", info,
         "website", "https://github.com/asterismo",
         "website-label", "github.com/asterismo",
         NULL);
+    if (logo)
+        g_object_unref(logo);
     g_free(info);
 }
 

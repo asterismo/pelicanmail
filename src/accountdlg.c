@@ -901,7 +901,7 @@ account_wizard_run(GtkWindow *parent)
     GtkAssistant *as;
     GtkWidget    *p, *logo = NULL;
     GtkIconTheme *it = gtk_icon_theme_get_default();
-    GdkPixbuf    *pix = gtk_icon_theme_load_icon(it, "pelicanmail", 48, 0, NULL);
+    GdkPixbuf    *pix = gtk_icon_theme_load_icon(it, "pelicanmail-logo", 48, 0, NULL);
     Account      *defaults = account_new();
 
     memset(&wz, 0, sizeof wz);
