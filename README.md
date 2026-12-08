@@ -58,10 +58,15 @@ igual.
   IMAP es la marca estándar `\Flagged` (la ven también otros programas); en
   Maildir, la letra `F` del nombre del archivo.
 - **Varios mensajes a la vez**: Shift y Ctrl para seleccionar.
-  - **Mover**: arrastrar a una carpeta del árbol, o clic derecho → *Mover
-    a ▸*. Funciona dentro de una cuenta IMAP (lo hace el servidor), entre
-    carpetas locales, de local al servidor (sirve para subir el correo
-    viejo de Sylpheed) y del servidor a una carpeta local.
+  - **Mover o copiar**: arrastrar a una carpeta del árbol abre un menú
+    con *Mover aquí* y *Copiar aquí* (con Ctrl apretado al soltar copia
+    directo; con Mayús, mueve). También clic derecho → *Mover a ▸* o
+    *Copiar a ▸*. Funciona dentro de una cuenta IMAP (lo hace el servidor),
+    **entre cuentas distintas**, entre carpetas locales, de local al
+    servidor (sirve para subir el correo viejo de Sylpheed) y del servidor
+    a una carpeta local. Los mensajes que todavía no se bajaron se bajan
+    completos para pasarlos; al mover, el original se borra recién cuando
+    el destino confirmó que lo guardó.
   - **Borrar** (Supr): a la Papelera de la cuenta; en la Papelera, o si la
     cuenta no tiene, pregunta antes de borrar para siempre. En carpetas
     locales usa `trash` (la de Sylpheed) si existe.
@@ -341,6 +346,7 @@ src/mailsync.c  hilo por cuenta, sincronización y caché Maildir
 src/smtp.c      cliente SMTP sobre GIO (SSL/TLS, STARTTLS, AUTH PLAIN/LOGIN)
 src/addrbook.c  libreta: direcciones conocidas, contactos, grupos,
                 autocompletar y ventana de la libreta
+src/localstore.c guardar mensajes en carpetas locales (Maildir, MH, .eml)
 src/compose.c   ventana de redacción: responder, reenviar, adjuntos,
                 firmar y cifrar, borradores, corrector, direcciones
 src/icons.c     íconos chicos en pixel art (clip, candado, sello, cable,

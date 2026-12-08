@@ -84,6 +84,8 @@ gboolean   imap_store_flags(ImapConn *c, const char *uidset, const char *flags,
                             gboolean on, GError **err);
 /* Mueve de la carpeta seleccionada a 'dest' (MOVE, o COPY + borrar) */
 gboolean   imap_move(ImapConn *c, const char *uidset, const char *dest, GError **err);
+/* Copia de la carpeta seleccionada a 'dest' (misma cuenta) */
+gboolean   imap_copy(ImapConn *c, const char *uidset, const char *dest, GError **err);
 /* Borra para siempre (\Deleted + EXPUNGE) */
 gboolean   imap_delete(ImapConn *c, const char *uidset, GError **err);
 /* Agrega un mensaje a una carpeta (Enviados, Borradores) */

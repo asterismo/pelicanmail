@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pelicanmail 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/asterismo/pelicanmail/issues\n"
-"POT-Creation-Date: 2026-12-08 00:41-0300\n"
+"POT-Creation-Date: 2026-12-08 00:46-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -143,62 +143,62 @@ msgstr ""
 msgid "Could not decrypt: %s"
 msgstr ""
 
-#: src/mainwin.c:172
+#: src/mainwin.c:173
 msgid "disabled"
 msgstr ""
 
-#: src/mainwin.c:449
+#: src/mainwin.c:450
 #, c-format
 msgid "Reading messages… %u of %u"
 msgstr ""
 
-#: src/mainwin.c:455
+#: src/mainwin.c:456
 #, c-format
 msgid "%d message"
 msgid_plural "%d messages"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/mainwin.c:516
+#: src/mainwin.c:517
 msgid "Empty folder"
 msgstr ""
 
-#: src/mainwin.c:593
+#: src/mainwin.c:594
 msgid "Password"
 msgstr ""
 
-#: src/mainwin.c:600
+#: src/mainwin.c:601
 #, c-format
 msgid "%s%s<b>Password for %s</b> (%s on %s):"
 msgstr ""
 
-#: src/mainwin.c:613 src/accountdlg.c:434
+#: src/mainwin.c:614 src/accountdlg.c:434
 msgid "_Remember the password"
 msgstr ""
 
-#: src/mainwin.c:748 src/mainwin.c:1958 src/mailsync.c:598 src/mailsync.c:1148
+#: src/mainwin.c:749 src/mainwin.c:1886 src/mailsync.c:609 src/mailsync.c:1349
 msgid "Inbox"
 msgstr ""
 
-#: src/mainwin.c:749
+#: src/mainwin.c:750
 #, c-format
 msgid "Updating %s…"
 msgstr ""
 
-#: src/mainwin.c:753
+#: src/mainwin.c:754
 msgid "Offline: showing the local copy"
 msgstr ""
 
-#: src/mainwin.c:853 src/mainwin.c:2192
+#: src/mainwin.c:854 src/mainwin.c:2128
 msgid "Downloading the message…"
 msgstr ""
 
-#: src/mainwin.c:878 src/imap.c:490 src/compose.c:931
+#: src/mainwin.c:879 src/imap.c:490 src/compose.c:931
 #, c-format
 msgid "The certificate of %s is not trusted"
 msgstr ""
 
-#: src/mainwin.c:880 src/compose.c:934
+#: src/mainwin.c:881 src/compose.c:934
 #, c-format
 msgid ""
 "%s\n"
@@ -211,375 +211,410 @@ msgid ""
 "compared the fingerprint."
 msgstr ""
 
-#: src/mainwin.c:886 src/compose.c:940
+#: src/mainwin.c:887 src/compose.c:940
 msgid "_Trust this certificate"
 msgstr ""
 
-#: src/mainwin.c:903
+#: src/mainwin.c:904
 #, c-format
 msgid "%s: connection cancelled (untrusted certificate)"
 msgstr ""
 
-#: src/mainwin.c:943 src/mainwin.c:950
+#: src/mainwin.c:944 src/mainwin.c:951
 msgid "Message downloaded"
 msgstr ""
 
-#: src/mainwin.c:947 src/mainwin.c:1173 src/mainwin.c:1597
+#: src/mainwin.c:948 src/mainwin.c:1174 src/mainwin.c:1598
 #, c-format
 msgid "Error: %s"
 msgstr ""
 
-#: src/mainwin.c:969
+#: src/mainwin.c:970
 #, c-format
 msgid ""
 "The server rejected the login:\n"
 "%s"
 msgstr ""
 
-#: src/mainwin.c:986
+#: src/mainwin.c:987
 #, c-format
 msgid "%s: offline (password rejected)"
 msgstr ""
 
-#: src/mainwin.c:993
+#: src/mainwin.c:994
 #, c-format
 msgid ""
 "%s: port %d uses STARTTLS; fix the account settings (it is still an "
 "encrypted connection)"
 msgstr ""
 
-#: src/mainwin.c:1076
+#: src/mainwin.c:1077
 #, c-format
 msgid "%s — POP3 is not supported yet; it comes in an upcoming stage."
 msgstr ""
 
-#: src/mainwin.c:1078
+#: src/mainwin.c:1079
 #, c-format
 msgid "%s — looking for folders on %s…"
 msgstr ""
 
-#: src/mainwin.c:1161
+#: src/mainwin.c:1162
 #, c-format
 msgid "%d message selected"
 msgid_plural "%d messages selected"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/mainwin.c:1188
+#: src/mainwin.c:1189
 msgid "Open Mail Folder"
 msgstr ""
 
-#: src/mainwin.c:1204
+#: src/mainwin.c:1205
 msgid "Open Message"
 msgstr ""
 
-#: src/mainwin.c:1211
+#: src/mainwin.c:1212
 msgid "Email messages (*.eml)"
 msgstr ""
 
-#: src/mainwin.c:1216
+#: src/mainwin.c:1217
 msgid "All files"
 msgstr ""
 
-#: src/mainwin.c:1249
+#: src/mainwin.c:1250
 msgid "License: GNU GPL version 3 or later"
 msgstr ""
 
-#: src/mainwin.c:1254
+#: src/mainwin.c:1255
 msgid "Lightweight GTK2 email client"
 msgstr ""
 
-#: src/mainwin.c:1552 src/mainwin.c:2634
+#: src/mainwin.c:1553 src/mainwin.c:2666
 msgid "Reply"
 msgstr ""
 
-#: src/mainwin.c:1554 src/mainwin.c:2636
+#: src/mainwin.c:1555 src/mainwin.c:2668
 msgid "Reply All"
 msgstr ""
 
-#: src/mainwin.c:1556 src/mainwin.c:2639
+#: src/mainwin.c:1557 src/mainwin.c:2671
 msgid "Forward"
 msgstr ""
 
-#: src/mainwin.c:1559 src/mainwin.c:2642 src/addrbook.c:1263
+#: src/mainwin.c:1560 src/mainwin.c:2674 src/addrbook.c:1265
 msgid "Delete"
 msgstr ""
 
-#: src/mainwin.c:1646
+#: src/mainwin.c:1647
 msgid "Welcome to PelicanMail!"
 msgstr ""
 
-#: src/mainwin.c:1648
+#: src/mainwin.c:1649
 msgid ""
 "You have not set up any email account yet. Do you want to do it now? You can "
 "always do it later from the Accounts button."
 msgstr ""
 
-#: src/mainwin.c:1650
+#: src/mainwin.c:1651
 msgid "_Not now"
 msgstr ""
 
-#: src/mainwin.c:1651
+#: src/mainwin.c:1652
 msgid "_Set Up an Account"
 msgstr ""
 
-#: src/mainwin.c:1769
+#: src/mainwin.c:1770
 msgid "Offline: the mark will be lost when reconnecting"
 msgstr ""
 
-#: src/mainwin.c:1985 src/mainwin.c:2016
-msgid "Offline: cannot move messages on the server"
+#: src/mainwin.c:1917 src/mainwin.c:1939
+msgid "Offline: cannot copy or move messages on the server"
 msgstr ""
 
-#: src/mainwin.c:2052
-msgid "Moving messages between two different accounts is not supported yet"
-msgstr ""
+#: src/mainwin.c:1984
+#, c-format
+msgid "Moving %u message to %s…"
+msgid_plural "Moving %u messages to %s…"
+msgstr[0] ""
+msgstr[1] ""
 
-#: src/mainwin.c:2060
+#: src/mainwin.c:1986
+#, c-format
+msgid "Copying %u message to %s…"
+msgid_plural "Copying %u messages to %s…"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/mainwin.c:1989
 #, c-format
 msgid "%u message moved to %s"
 msgid_plural "%u messages moved to %s"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/mainwin.c:2064
+#: src/mainwin.c:1991
 #, c-format
-msgid ""
-"%u of %u messages could not be moved (not downloaded yet or write error)"
+msgid "%u message copied to %s"
+msgid_plural "%u messages copied to %s"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/mainwin.c:1995
+#, c-format
+msgid "%u of %u messages could not be copied (write error)"
 msgstr ""
 
-#: src/mainwin.c:2106 src/mainwin.c:2123
+#: src/mainwin.c:2042 src/mainwin.c:2059
 #, c-format
 msgid "Delete %u message forever?"
 msgid_plural "Delete %u messages forever?"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/mainwin.c:2108
+#: src/mainwin.c:2044
 msgid "This account has no Trash folder."
 msgstr ""
 
-#: src/mainwin.c:2109 src/mainwin.c:2125
+#: src/mainwin.c:2045 src/mainwin.c:2061
 msgid "_Delete Forever"
 msgstr ""
 
-#: src/mainwin.c:2186
+#: src/mainwin.c:2122
 msgid "Select a message first"
 msgstr ""
 
-#: src/mainwin.c:2311 src/mainwin.c:2547
+#: src/mainwin.c:2250 src/mainwin.c:2579
 msgid "_Reply"
 msgstr ""
 
-#: src/mainwin.c:2313 src/mainwin.c:2549
+#: src/mainwin.c:2252 src/mainwin.c:2581
 msgid "Reply to _All"
 msgstr ""
 
-#: src/mainwin.c:2315 src/mainwin.c:2551
+#: src/mainwin.c:2254 src/mainwin.c:2583
 msgid "_Forward"
 msgstr ""
 
-#: src/mainwin.c:2318
+#: src/mainwin.c:2257
 msgid "Remove _Important Mark"
 msgstr ""
 
-#: src/mainwin.c:2318 src/mainwin.c:2554
+#: src/mainwin.c:2257 src/mainwin.c:2586
 msgid "Mark as _Important"
 msgstr ""
 
-#: src/mainwin.c:2321
+#: src/mainwin.c:2260
 msgid "Mark as R_ead"
 msgstr ""
 
-#: src/mainwin.c:2321 src/mainwin.c:2556
+#: src/mainwin.c:2260 src/mainwin.c:2588
 msgid "Mark as _Unread"
 msgstr ""
 
-#: src/mainwin.c:2323
+#: src/mainwin.c:2262
 msgid "_Move To"
 msgstr ""
 
-#: src/mainwin.c:2328 src/accountdlg.c:1281
+#: src/mainwin.c:2266
+msgid "_Copy To"
+msgstr ""
+
+#: src/mainwin.c:2271 src/accountdlg.c:1281
 msgid "_Delete"
 msgstr ""
 
-#: src/mainwin.c:2515
+#: src/mainwin.c:2464
+#, c-format
+msgid "%u message → %s"
+msgid_plural "%u messages → %s"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/mainwin.c:2469
+msgid "_Move Here"
+msgstr ""
+
+#: src/mainwin.c:2474
+msgid "_Copy Here"
+msgstr ""
+
+#: src/mainwin.c:2547
 msgid "Open _Folder…"
 msgstr ""
 
-#: src/mainwin.c:2517
+#: src/mainwin.c:2549
 msgid "Open _Message…"
 msgstr ""
 
-#: src/mainwin.c:2520
+#: src/mainwin.c:2552
 msgid "_Quit"
 msgstr ""
 
-#: src/mainwin.c:2522
+#: src/mainwin.c:2554
 msgid "_File"
 msgstr ""
 
-#: src/mainwin.c:2527
+#: src/mainwin.c:2559
 msgid "_Accounts…"
 msgstr ""
 
-#: src/mainwin.c:2529
+#: src/mainwin.c:2561
 msgid "_New Account…"
 msgstr ""
 
-#: src/mainwin.c:2533
+#: src/mainwin.c:2565
 msgid "Address _Book"
 msgstr ""
 
-#: src/mainwin.c:2539
+#: src/mainwin.c:2571
 msgid "_Edit"
 msgstr ""
 
-#: src/mainwin.c:2544
+#: src/mainwin.c:2576
 msgid "_Write a Message"
 msgstr ""
 
-#: src/mainwin.c:2560
+#: src/mainwin.c:2592
 msgid "_Delete (Del)"
 msgstr ""
 
-#: src/mainwin.c:2562
+#: src/mainwin.c:2594
 msgid "_Message"
 msgstr ""
 
-#: src/mainwin.c:2567
+#: src/mainwin.c:2599
 msgid "Message _Preview"
 msgstr ""
 
-#: src/mainwin.c:2571
+#: src/mainwin.c:2603
 msgid "_Thumbnails of Attached Images"
 msgstr ""
 
-#: src/mainwin.c:2576
+#: src/mainwin.c:2608
 msgid "_Classic Layout (list on top, message below)"
 msgstr ""
 
-#: src/mainwin.c:2577
+#: src/mainwin.c:2609
 msgid "_3-Column Layout"
 msgstr ""
 
-#: src/mainwin.c:2587
+#: src/mainwin.c:2619
 msgid "_Reload Folder"
 msgstr ""
 
-#: src/mainwin.c:2589
+#: src/mainwin.c:2621
 msgid "_View"
 msgstr ""
 
-#: src/mainwin.c:2594
+#: src/mainwin.c:2626
 msgid "_About"
 msgstr ""
 
-#: src/mainwin.c:2596
+#: src/mainwin.c:2628
 msgid "_Help"
 msgstr ""
 
-#: src/mainwin.c:2629
+#: src/mainwin.c:2661
 msgid "Get Mail"
 msgstr ""
 
-#: src/mainwin.c:2630
+#: src/mainwin.c:2662
 msgid "Check for new mail (F5)"
 msgstr ""
 
-#: src/mainwin.c:2631 src/addrbook.c:1273
+#: src/mainwin.c:2663 src/addrbook.c:1275
 msgid "Write"
 msgstr ""
 
-#: src/mainwin.c:2632
+#: src/mainwin.c:2664
 msgid "Write a new message (Ctrl+N)"
 msgstr ""
 
-#: src/mainwin.c:2635
+#: src/mainwin.c:2667
 msgid "Reply to the sender (Ctrl+R)"
 msgstr ""
 
-#: src/mainwin.c:2637
+#: src/mainwin.c:2669
 msgid "Reply to the sender and all recipients (Ctrl+Shift+R)"
 msgstr ""
 
-#: src/mainwin.c:2640
+#: src/mainwin.c:2672
 msgid "Forward the message (Ctrl+L)"
 msgstr ""
 
-#: src/mainwin.c:2643
+#: src/mainwin.c:2675
 msgid "Move to the Trash (Del)"
 msgstr ""
 
-#: src/mainwin.c:2646 src/compose.c:1297
+#: src/mainwin.c:2678 src/compose.c:1297
 msgid "Contacts"
 msgstr ""
 
-#: src/mainwin.c:2647
+#: src/mainwin.c:2679
 msgid "Address book: contacts and groups (Ctrl+Shift+B)"
 msgstr ""
 
-#: src/mainwin.c:2653 src/accountdlg.c:1231
+#: src/mainwin.c:2685 src/accountdlg.c:1231
 msgid "Accounts"
 msgstr ""
 
-#: src/mainwin.c:2654
+#: src/mainwin.c:2686
 msgid "Add, edit or delete email accounts"
 msgstr ""
 
-#: src/mainwin.c:2668
+#: src/mainwin.c:2700
 msgid "Folders"
 msgstr ""
 
-#: src/mainwin.c:2832
+#: src/mainwin.c:2864
 msgid "Important: click a row to mark it"
 msgstr ""
 
-#: src/mainwin.c:2843
+#: src/mainwin.c:2875
 msgid "Sort by attachments"
 msgstr ""
 
-#: src/mainwin.c:2854
+#: src/mainwin.c:2886
 msgid "Sort by signature/encryption"
 msgstr ""
 
-#: src/mainwin.c:2857
+#: src/mainwin.c:2889
 msgid "From"
 msgstr ""
 
-#: src/mainwin.c:2858
+#: src/mainwin.c:2890
 msgid "Subject"
 msgstr ""
 
-#: src/mainwin.c:2859
+#: src/mainwin.c:2891
 msgid "Date"
 msgstr ""
 
-#: src/mainwin.c:2860
+#: src/mainwin.c:2892
 msgid "Size"
 msgstr ""
 
-#: src/mainwin.c:2867
+#: src/mainwin.c:2899
 msgid "Messages"
 msgstr ""
 
-#: src/mainwin.c:2913
+#: src/mainwin.c:2945
 msgid "Working offline: click to connect"
 msgstr ""
 
-#: src/mainwin.c:2914
+#: src/mainwin.c:2946
 msgid "Working online: click to work offline"
 msgstr ""
 
-#: src/mainwin.c:2929
+#: src/mainwin.c:2961
 msgid "Working offline: you can read what is already downloaded"
 msgstr ""
 
-#: src/mainwin.c:2931
+#: src/mainwin.c:2963
 msgid "Connecting…"
 msgstr ""
 
-#: src/mainwin.c:3016
+#: src/mainwin.c:3048
 msgid "Ready. Open a mail folder (Maildir or .eml) with File → Open Folder."
 msgstr ""
 
@@ -902,7 +937,7 @@ msgstr ""
 msgid "The name recipients see, e.g. “Ana Pérez”"
 msgstr ""
 
-#: src/accountdlg.c:430 src/addrbook.c:565
+#: src/accountdlg.c:430 src/addrbook.c:567
 msgid "_Email:"
 msgstr ""
 
@@ -1182,7 +1217,7 @@ msgstr ""
 msgid "Account"
 msgstr ""
 
-#: src/accountdlg.c:1260 src/addrbook.c:796 src/addrbook.c:1216
+#: src/accountdlg.c:1260 src/addrbook.c:798 src/addrbook.c:1218
 msgid "Email"
 msgstr ""
 
@@ -1296,28 +1331,47 @@ msgstr ""
 msgid "The server did not return message %u"
 msgstr ""
 
-#: src/mailsync.c:344
+#: src/mailsync.c:355
 #, c-format
 msgid "Connecting to %s…"
 msgstr ""
 
-#: src/mailsync.c:363
+#: src/mailsync.c:374
 msgid "Unknown error"
-msgstr ""
-
-#: src/mailsync.c:474
-#, c-format
-msgid "Downloading %u of %u…"
 msgstr ""
 
 #: src/mailsync.c:485
 #, c-format
+msgid "Downloading %u of %u…"
+msgstr ""
+
+#: src/mailsync.c:496
+#, c-format
 msgid "Downloading headers: %u of %u…"
 msgstr ""
 
-#: src/mailsync.c:599
+#: src/mailsync.c:610
 #, c-format
 msgid "%s up to date (%u unread)"
+msgstr ""
+
+#: src/mailsync.c:900
+msgid "The destination account is not connected: nothing was copied"
+msgstr ""
+
+#: src/mailsync.c:929
+#, c-format
+msgid "Downloading %u messages to copy…"
+msgstr ""
+
+#: src/mailsync.c:968
+#, c-format
+msgid "%u messages moved"
+msgstr ""
+
+#: src/mailsync.c:968
+#, c-format
+msgid "%u messages copied"
 msgstr ""
 
 #: src/smtp.c:105
@@ -1656,7 +1710,7 @@ msgstr ""
 msgid "_From:"
 msgstr ""
 
-#: src/compose.c:1354 src/addrbook.c:1270
+#: src/compose.c:1354 src/addrbook.c:1272
 msgid "Bcc"
 msgstr ""
 
@@ -1707,130 +1761,130 @@ msgstr ""
 msgid "Subject:"
 msgstr ""
 
-#: src/addrbook.c:560
+#: src/addrbook.c:562
 msgid "_Name:"
 msgstr ""
 
-#: src/addrbook.c:589
+#: src/addrbook.c:591
 msgid "Write a valid email address."
 msgstr ""
 
-#: src/addrbook.c:609
+#: src/addrbook.c:611
 msgid "Add to Address Book"
 msgstr ""
 
-#: src/addrbook.c:609 src/addrbook.c:1014
+#: src/addrbook.c:611 src/addrbook.c:1016
 msgid "_Add"
 msgstr ""
 
-#: src/addrbook.c:747
+#: src/addrbook.c:749
 msgid "Edit Group"
 msgstr ""
 
-#: src/addrbook.c:747 src/addrbook.c:1259
+#: src/addrbook.c:749 src/addrbook.c:1261
 msgid "New Group"
 msgstr ""
 
-#: src/addrbook.c:757
+#: src/addrbook.c:759
 msgid "Group _name:"
 msgstr ""
 
-#: src/addrbook.c:764
+#: src/addrbook.c:766
 msgid "Check the contacts that belong to the group:"
 msgstr ""
 
-#: src/addrbook.c:794 src/addrbook.c:1209
+#: src/addrbook.c:796 src/addrbook.c:1211
 msgid "Name"
 msgstr ""
 
-#: src/addrbook.c:809
+#: src/addrbook.c:811
 msgid ""
 "Another address for the group (it does not need to be in the address book)"
 msgstr ""
 
-#: src/addrbook.c:889
+#: src/addrbook.c:891
 #, c-format
 msgid "%u member"
 msgid_plural "%u members"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/addrbook.c:913
+#: src/addrbook.c:915
 #, c-format
 msgid "All Known Addresses (%u)"
 msgstr ""
 
-#: src/addrbook.c:1014 src/addrbook.c:1257
+#: src/addrbook.c:1016 src/addrbook.c:1259
 msgid "New Contact"
 msgstr ""
 
-#: src/addrbook.c:1054
+#: src/addrbook.c:1056
 msgid "Edit Contact"
 msgstr ""
 
-#: src/addrbook.c:1089
+#: src/addrbook.c:1091
 msgid "Delete the selected contacts and groups from the address book?"
 msgstr ""
 
-#: src/addrbook.c:1216
+#: src/addrbook.c:1218
 msgid "Email / Members"
 msgstr ""
 
-#: src/addrbook.c:1242
+#: src/addrbook.c:1244
 msgid "Address Book"
 msgstr ""
 
-#: src/addrbook.c:1260
+#: src/addrbook.c:1262
 msgid "A group of contacts: writing its name in To fills in all its addresses"
 msgstr ""
 
-#: src/addrbook.c:1262
+#: src/addrbook.c:1264
 msgid "Edit"
 msgstr ""
 
-#: src/addrbook.c:1266
+#: src/addrbook.c:1268
 msgid "To"
 msgstr ""
 
-#: src/addrbook.c:1266
+#: src/addrbook.c:1268
 msgid "Add to the To field"
 msgstr ""
 
-#: src/addrbook.c:1268
+#: src/addrbook.c:1270
 msgid "Cc"
 msgstr ""
 
-#: src/addrbook.c:1268
+#: src/addrbook.c:1270
 msgid "Add to the Cc field"
 msgstr ""
 
-#: src/addrbook.c:1270
+#: src/addrbook.c:1272
 msgid "Add to the Bcc field"
 msgstr ""
 
-#: src/addrbook.c:1273
+#: src/addrbook.c:1275
 msgid "Write a message to the selected contacts and groups"
 msgstr ""
 
-#: src/addrbook.c:1283
+#: src/addrbook.c:1285
 msgid "Search by name or address"
 msgstr ""
 
-#: src/addrbook.c:1285
+#: src/addrbook.c:1287
 msgid "_Search:"
 msgstr ""
 
-#: src/addrbook.c:1310
+#: src/addrbook.c:1312
 msgid "Contacts and Groups"
 msgstr ""
 
-#: src/addrbook.c:1319
+#: src/addrbook.c:1321
 msgid ""
 "Addresses collected from the messages you received and sent. Double click "
 "(or Edit) to add one to the address book."
 msgstr ""
 
-#: src/addrbook.c:1326
+#: src/addrbook.c:1328
 msgid ""
 "<small>Tip: the <b>+</b> button next to each address of a message adds it "
 "here.</small>"
