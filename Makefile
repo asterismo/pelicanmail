@@ -33,7 +33,7 @@ MO         = $(foreach l,$(LINGUAS),locale/$(l)/LC_MESSAGES/$(APP).mo)
 MSGFMT    := $(shell command -v msgfmt 2>/dev/null)
 
 # Si falta alguna dependencia, avisar claro antes de compilar
-ifeq ($(filter clean dist uninstall pot,$(MAKECMDGOALS)),)
+ifeq ($(filter clean dist icons uninstall pot,$(MAKECMDGOALS)),)
 MISSING := $(shell for p in $(PKGS); do pkg-config --exists $$p || printf '%s ' $$p; done)
 ifneq ($(strip $(MISSING)),)
 $(error Falta: $(MISSING)-- Slackware 15.0: viene en la serie l (gtk+2, gmime, glib2). Debian/Ubuntu: sudo apt install build-essential pkg-config gettext libgtk2.0-dev libgmime-3.0-dev glib-networking)
@@ -85,6 +85,11 @@ crypto-samples: tests/make-crypto-samples
 	@test -n "$(KEY)" || { echo "Usá: make crypto-samples KEY=tu@correo"; exit 1; }
 	tests/make-crypto-samples tests/samples "$(KEY)"
 
+# Regenera el logo (estilo GNUstep, igual en toda la familia) desde
+# data/icons/make_icons.py; necesita rsvg-convert
+icons:
+	python3 data/icons/make_icons.py
+
 install: all
 	install -Dm755 $(APP) $(DESTDIR)$(BINDIR)/$(APP)
 	install -Dm644 data/$(APP).desktop $(DESTDIR)$(DATADIR)/applications/$(APP).desktop
@@ -128,4 +133,4 @@ dist: clean
 	tar -C /tmp -czf $(APP)-$(VERSION).tar.gz $(APP)-$(VERSION)
 	rm -rf /tmp/$(APP)-$(VERSION)
 
-.PHONY: all translations pot install uninstall clean dist samples crypto-samples
+.PHONY: all translations pot install uninstall clean dist samples crypto-samples icons
