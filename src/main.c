@@ -11,6 +11,7 @@
 #include <gtk/gtk.h>
 #include <gmime/gmime.h>
 #include "mainwin.h"
+#include "tbstyle.h"
 #include "attach.h"
 #include "account.h"
 #include "i18n.h"
@@ -44,6 +45,7 @@ main(int argc, char **argv)
     bind_textdomain_codeset(GETTEXT_PACKAGE, "UTF-8");
     textdomain(GETTEXT_PACKAGE);
     gtk_init(&argc, &argv);
+    tbstyle_init("pelicanmail");   /* barra normal o compacta */
     g_mime_init();
     g_set_application_name("PelicanMail");
     attach_cleanup_stale();

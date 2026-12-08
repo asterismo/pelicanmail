@@ -28,7 +28,7 @@ ALL_CFLAGS = $(CFLAGS) -std=gnu99 -Wall -Wextra -Wno-unused-parameter \
            $(shell pkg-config --cflags $(PKGS))
 ALL_LIBS = $(shell pkg-config --libs $(PKGS)) $(LDLIBS)
 
-SRC = src/main.c src/crypto.c src/mainwin.c src/msgview.c src/message.c src/attach.c \
+SRC = src/main.c src/tbstyle.c src/crypto.c src/mainwin.c src/msgview.c src/message.c src/attach.c \
       src/account.c src/accountdlg.c src/probe.c \
       src/imap.c src/mailsync.c src/icons.c src/smtp.c src/compose.c src/addrbook.c src/localstore.c
 OBJ = $(SRC:.c=.o)

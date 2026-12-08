@@ -15,6 +15,7 @@
 #include <gdk/gdkkeysyms.h>
 #include <gmime/gmime.h>
 #include "compose.h"
+#include "tbstyle.h"
 #include "message.h"
 #include "crypto.h"
 #include "smtp.h"
@@ -1277,7 +1278,6 @@ build_window(Compose *c, GtkWindow *parent)
     gtk_container_add(GTK_CONTAINER(c->window), vbox);
 
     tb = gtk_toolbar_new();
-    gtk_toolbar_set_style(GTK_TOOLBAR(tb), GTK_TOOLBAR_BOTH);
     send = tool(tb, "mail-send", GTK_STOCK_OK, _("Send"), _("Send now (Ctrl+Enter)"),
                 G_CALLBACK(on_send), c, FALSE);
     gtk_widget_add_accelerator(GTK_WIDGET(send), "clicked", accel, GDK_KEY_Return,
@@ -1326,6 +1326,7 @@ build_window(Compose *c, GtkWindow *parent)
         gtk_toolbar_insert(GTK_TOOLBAR(tb), sp, -1);
     }
     tool(tb, NULL, GTK_STOCK_CLOSE, _("Close"), NULL, G_CALLBACK(on_close), c, FALSE);
+    tbstyle_add(tb);
     gtk_box_pack_start(GTK_BOX(vbox), tb, FALSE, FALSE, 0);
 
     /* encabezados */
