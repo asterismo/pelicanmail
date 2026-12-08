@@ -10,6 +10,7 @@
 #include "mailsync.h"
 #include "imap.h"
 #include "i18n.h"
+#include "family.h"
 
 #define PELICANMAIL_VERSION "0.2.0"
 #define LOAD_BATCH 40
@@ -979,6 +980,12 @@ on_reload(GtkWidget *w, MainWin *mw)
 }
 
 static void
+on_family(GtkWidget *w, MainWin *mw)
+{
+    family_show(GTK_WINDOW(mw->window), "pelicanmail");
+}
+
+static void
 on_about(GtkWidget *w, MainWin *mw)
 {
     const char *authors[] = { "Sculptor Astro Soft", NULL };
@@ -1393,6 +1400,8 @@ build_menubar(MainWin *mw, GtkAccelGroup *accel)
     gtk_menu_shell_append(GTK_MENU_SHELL(bar), top);
 
     m = gtk_menu_new();
+    add_menu_item(m, GTK_STOCK_HOME, family_menu_label(), accel, FAMILY_ACCEL_KEY,
+                  FAMILY_ACCEL_MODS, G_CALLBACK(on_family), mw);
     add_menu_item(m, GTK_STOCK_ABOUT, _("_About"), accel, 0, 0,
                   G_CALLBACK(on_about), mw);
     top = gtk_menu_item_new_with_mnemonic(_("_Help"));
