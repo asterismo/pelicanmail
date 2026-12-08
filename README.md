@@ -2,16 +2,31 @@
 
 # PelicanMail
 
-*El pelícano lleva tu correo en el buche.*
+*El pelícano lleva tu correo en el buche.* — *A lightweight GTK2 mail
+client in C, Sylpheed-style, with OpenPGP.*
 
 Cliente de correo liviano, escrito en C con GTK+ 2, en la línea
 de Sylpheed y de Evolution 2.x: tres paneles, rápido y sin opciones de más.
 
-Licencia: GNU GPL v3 o posterior (ver `COPYING`).
+Solo correo: para chat está **RhinoChat** (XMPP) y para grupos de noticias
+**TildeNews** (Usenet/NNTP).
 
-Solo correo: para chat está **RhinoChat** (XMPP) y para grupos de noticias **TildeNews** (Usenet/NNTP), de la misma familia.
+## La familia Sculptor Astro Soft
 
-## Estado: etapas 1 a 3 (lector, OpenPGP, IMAP)
+Tres programas chicos y rápidos en C con GTK+ 2, con el mismo aspecto, el
+mismo instalador y las mismas traducciones. Andan bien en máquinas viejas y
+en Slackware 15.0 de 32 bits.
+
+| | Programa | Para qué |
+|---|---|---|
+| <img src="https://raw.githubusercontent.com/asterismo/lynxview/main/data/icons/hicolor/48x48/apps/lynxview.png" width="32" alt=""> | [**LynxView**](https://github.com/asterismo/lynxview) | visor de imágenes al estilo IrfanView |
+| <img src="https://raw.githubusercontent.com/asterismo/rhinochat/main/data/icons/rhinochat-48.png" width="32" alt=""> | [**RhinoChat**](https://github.com/asterismo/rhinochat) | mensajería XMPP (Jabber) al estilo Pidgin |
+| <img src="https://raw.githubusercontent.com/asterismo/pelicanmail/main/data/icons/hicolor/48x48/apps/pelicanmail.png" width="32" alt=""> | [**PelicanMail**](https://github.com/asterismo/pelicanmail) | correo al estilo Sylpheed, con OpenPGP |
+
+Los tres se instalan igual (`./install.sh`), se desinstalan igual
+(`./uninstall.sh`) y traen SlackBuild.
+
+## Qué hace (versión 0.2.0)
 
 - **Dos diseños** (*Ver*): clásico (lista arriba, mensaje abajo) o
   **3 columnas** (carpetas | lista | mensaje), con la lista en filas de dos
@@ -84,21 +99,122 @@ Solo correo: para chat está **RhinoChat** (XMPP) y para grupos de noticias **Ti
 
 ## Dependencias
 
-| Paquete | Versión mínima | Slackware 15 |
-|---|---|---|
-| GTK+ 2 | 2.24 | `gtk+2` (serie l) |
-| GMime | 3.2 | `gmime` (serie l); si no lo tenés, está en SlackBuilds.org |
-| GLib/GIO | 2.52 | incluido |
-| glib-networking | — | `glib-networking` (serie l): TLS para IMAP |
-| GPGME + GnuPG 2 + pinentry | — | `gpgme`, `gnupg2`, `pinentry` (serie n); GMime tiene que estar compilado con GPGME |
+**Slackware 15.0** (32 o 64 bits)
 
-Para comprobarlas:
+| Paquete | Serie | Para qué |
+|---|---|---|
+| `gtk+2`, `glib2`, `gmime` | l | interfaz y mensajes MIME |
+| `glib-networking` | l | TLS para IMAP |
+| `gpgme`, `gnupg2`, `pinentry` | n | OpenPGP (GMime tiene que estar compilado con GPGME, como el de Slackware) |
+| `gcc`, `make`, `pkg-config` | d | compilar |
+| `gettext-tools` | d | traducciones (opcional) |
+
+Todo viene en la instalación completa de Slackware 15.0 (GMime 3.2.7).
+
+**Debian / Ubuntu**
 
 ```sh
-pkg-config --modversion gtk+-2.0 gmime-3.0
+sudo apt install build-essential pkg-config gettext libgtk2.0-dev libgmime-3.0-dev \
+    glib-networking gnupg pinentry-gtk2
 ```
 
-## Compilar y probar
+## Instalar
+
+La forma fácil, desde la carpeta del código:
+
+```sh
+./install.sh                  # compila e instala en /usr/local
+./install.sh --deps           # además instala lo que falte (ver abajo)
+./install.sh --prefix /usr    # en otro lugar
+```
+
+`install.sh` detecta el sistema y revisa las dependencias. Si falta algo,
+dice qué instalar; con `--deps` lo instala solo: con `apt` en
+Debian/Ubuntu; en Slackware no hace falta, ya viene todo. Pide la contraseña de root (con `sudo` o
+`su`) solo para el paso de instalar.
+
+Queda en el menú, en *Internet* (y como programa para abrir archivos `.eml`), con su ícono en todos
+los tamaños.
+
+**A mano, con make**
+
+```sh
+make
+sudo make install             # PREFIX=/usr/local por defecto
+```
+
+**Paquete de Slackware (SlackBuild)**
+
+```sh
+./install.sh --package
+```
+
+Eso usa `slackbuild/build-all.sh`: arma el `.tgz` de
+PelicanMail con `slackbuild/pelicanmail.SlackBuild` y lo instala con `upgradepkg`.
+Los paquetes quedan en `/tmp`. El SlackBuild detecta solo si la máquina es
+i586/i686 (32 bits) o x86_64, y también sirve suelto, al estilo
+SlackBuilds.org, con `pelicanmail-0.2.0.tar.gz` en `slackbuild/`.
+
+## Desinstalar
+
+```sh
+./uninstall.sh                # quita lo que instaló install.sh o el paquete
+./uninstall.sh --purge        # además borra tu configuración (pregunta antes)
+```
+
+Si se instaló como paquete de Slackware, `uninstall.sh` usa `removepkg`
+(también se puede correr `removepkg pelicanmail` directamente). Si se instaló a
+mano: `sudo make uninstall`, con el mismo `PREFIX`.
+
+`--purge` borra `~/.config/pelicanmail`, `~/.local/share/pelicanmail` y
+`~/.cache/pelicanmail`: las cuentas y el correo descargado. Lo que está
+en el servidor IMAP no se toca, ni tus claves de GnuPG.
+
+## Idiomas
+
+| Idioma | Código |
+|---|---|
+| Español | `es` |
+| English (idioma base del código) | `en` |
+| Português (Brasil) | `pt` |
+| Français | `fr` |
+| Italiano | `it` |
+| Deutsch | `de` |
+
+PelicanMail usa el idioma del sistema (`LANG`). Para probar otro sin cambiar
+nada:
+
+```sh
+LANGUAGE=fr pelicanmail
+```
+
+Si el idioma del sistema no está en la lista, aparece en inglés. Las
+traducciones están en `po/` y se compilan con `msgfmt` (paquete
+`gettext-tools` en Slackware, `gettext` en Debian/Ubuntu); sin él, el
+programa se compila igual, pero solo en inglés. Las correcciones son
+bienvenidas: se editan en `po/LANG.po` y se prueban con `make` y
+`./pelicanmail`, que encuentra solo las traducciones de la carpeta `locale/`.
+
+Para agregar un idioma:
+
+```sh
+msginit -i po/pelicanmail.pot -o po/nl.po -l nl_NL.UTF-8   # crear y traducir
+echo nl >> po/LINGUAS
+make
+```
+
+Después de cambiar textos en el código, `make pot` actualiza la plantilla
+y los `.po`.
+
+## Uso
+
+```
+pelicanmail                 # abre ~/Mail si existe
+pelicanmail ~/Mail          # una carpeta (Maildir o .eml)
+pelicanmail msg1.eml ...    # mensajes sueltos
+```
+
+## Correos de prueba
 
 ```sh
 make
@@ -107,19 +223,7 @@ make crypto-samples KEY=tu@correo  # firmados y cifrados con TU clave GnuPG
 ./pelicanmail tests/samples
 ```
 
-Uso:
-
-```
-pelicanmail                 # abre ~/Mail si existe
-pelicanmail ~/Mail          # una carpeta (Maildir o .eml)
-pelicanmail msg1.eml ...    # mensajes sueltos
-```
-
-Instalar: `make install` (prefijo `/usr/local`; se cambia con `PREFIX=/usr`).
-Instala también el lanzador `.desktop` y el ícono en todos los tamaños.
-Para desinstalar: `make uninstall`.
-
-### Emojis
+## Emojis
 
 GTK2 dibuja los emojis con Pango, así que hace falta una fuente que los
 tenga: *Noto Emoji* o *Noto Color Emoji*, o *Symbola*. Si en vez de emojis
@@ -143,6 +247,9 @@ La red irá siempre en hilos aparte para no bloquear la interfaz.
 ```
 data/           ícono y lanzador .desktop: pixel art en 16, 24 y 48 px,
                 vectorial en 22, 32, 64, 128, 256 px y escalable
+po/             traducciones (plantilla .pot y un .po por idioma)
+slackbuild/     SlackBuild y build-all.sh para el paquete .tgz
+install.sh      instalador; uninstall.sh lo deshace
 src/main.c      arranque, argumentos
 src/mainwin.c   ventana principal, árbol de carpetas, lista de mensajes
 src/msgview.c   vista del mensaje, barra de cifrado, barra de adjuntos
@@ -161,3 +268,7 @@ tests/          generadores de correos de prueba (make samples,
 Los adjuntos que se abren se copian como solo lectura en
 `~/.cache/pelicanmail/adjuntos-*`. Esas copias se borran al iniciar la sesión
 siguiente.
+
+## Licencia
+
+Código: GNU GPL v3 o posterior (ver `COPYING`). © Sculptor Astro Soft.

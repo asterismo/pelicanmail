@@ -3,6 +3,7 @@
 #include <string.h>
 #include "crypto.h"
 #include "message.h"
+#include "i18n.h"
 
 /* ---------- firmas ---------- */
 
@@ -10,11 +11,11 @@ static const char *
 trust_name(GMimeTrust t)
 {
     switch (t) {
-    case GMIME_TRUST_ULTIMATE: return "absoluta";
-    case GMIME_TRUST_FULL:     return "total";
-    case GMIME_TRUST_MARGINAL: return "parcial";
-    case GMIME_TRUST_NEVER:    return "ninguna";
-    default:                   return "desconocida";
+    case GMIME_TRUST_ULTIMATE: return _("ultimate");
+    case GMIME_TRUST_FULL:     return _("full");
+    case GMIME_TRUST_MARGINAL: return _("marginal");
+    case GMIME_TRUST_NEVER:    return _("none");
+    default:                   return _("unknown");
     }
 }
 
@@ -38,8 +39,8 @@ who(GMimeCertificate *cert)
     if (name || email)
         return g_strdup(name ? name : email);
     if (kid)
-        return g_strdup_printf("la clave 0x%s", short_id(kid));
-    return g_strdup("una clave desconocida");
+        return g_strdup_printf(_("the key 0x%s"), short_id(kid));
+    return g_strdup(_("an unknown key"));
 }
 
 /* Evalúa una firma: estado, resumen de una línea y detalle */
@@ -64,36 +65,38 @@ eval_signature(GMimeSignature *sig, char **summary, char **detail)
 
     if (st & GMIME_SIGNATURE_STATUS_RED) {
         state = SIG_BAD;
-        *summary = g_strdup_printf("¡Firma INVÁLIDA! El mensaje fue modificado o la "
-                                   "firma no corresponde (firmante: %s).", signer);
+        *summary = g_strdup_printf(_("INVALID signature! The message was "
+                                     "modified or the signature does not "
+                                     "match (signer: %s)."), signer);
     } else if (st & GMIME_SIGNATURE_STATUS_KEY_REVOKED) {
         state = SIG_BAD;
-        *summary = g_strdup_printf("Firmado con una clave REVOCADA: %s.", signer);
+        *summary = g_strdup_printf(_("Signed with a REVOKED key: %s."), signer);
     } else if (st & GMIME_SIGNATURE_STATUS_KEY_MISSING) {
         state = SIG_UNVERIFIED;
-        *summary = g_strdup_printf("No se puede comprobar la firma: falta la clave "
-                                   "pública 0x%s. Importala para verificarla.",
+        *summary = g_strdup_printf(_("The signature cannot be checked: the "
+                                     "public key 0x%s is missing. Import "
+                                     "it to verify it."),
                                    kid ? short_id(kid) : "?");
     } else if (st & GMIME_SIGNATURE_STATUS_SYS_ERROR) {
         state = SIG_ERROR;
-        *summary = g_strdup("No se pudo comprobar la firma (error de GnuPG).");
+        *summary = g_strdup(_("The signature could not be checked (GnuPG error)."));
     } else if (st & (GMIME_SIGNATURE_STATUS_KEY_EXPIRED | GMIME_SIGNATURE_STATUS_SIG_EXPIRED)) {
         state = SIG_UNVERIFIED;
-        *summary = g_strdup_printf("Firma correcta de %s, pero la %s está vencida.", signer,
+        *summary = g_strdup_printf(_("Correct signature from %s, but %s has expired."), signer,
                                    (st & GMIME_SIGNATURE_STATUS_KEY_EXPIRED) ? "clave" : "firma");
     } else if ((st & (GMIME_SIGNATURE_STATUS_VALID | GMIME_SIGNATURE_STATUS_GREEN)) &&
                trust >= GMIME_TRUST_MARGINAL) {
         state = SIG_GOOD;
-        *summary = g_strdup_printf("Firma válida de %s.", signer);
+        *summary = g_strdup_printf(_("Valid signature from %s."), signer);
     } else {
         /* la firma matemáticamente está bien, pero nadie certificó la clave */
         state = SIG_UNVERIFIED;
-        *summary = g_strdup_printf("Firma correcta de %s, pero la clave no está "
-                                   "verificada (confianza %s).", signer, trust_name(trust));
+        *summary = g_strdup_printf(_("Correct signature from %s, but the "
+                                     "key is not verified (trust %s)."), signer, trust_name(trust));
     }
 
-    *detail = g_strdup_printf("Firmante: %s\nHuella: %s\nFirmado: %s\nConfianza en la clave: %s",
-                              signer, fpr ? fpr : "(desconocida)", when ? when : "(sin fecha)",
+    *detail = g_strdup_printf(_("Signer: %s\nFingerprint: %s\nSigned: %s\nKey trust: %s"),
+                              signer, fpr ? fpr : _("(unknown)"), when ? when : _("(no date)"),
                               trust_name(trust));
     g_free(signer);
     g_free(when);
@@ -122,7 +125,7 @@ take_signatures(CryptoInfo *ci, GMimeSignatureList *list, GError *err)
         if (err) {
             ci->sig_state = SIG_ERROR;
             g_free(ci->sig_summary);
-            ci->sig_summary = g_strdup_printf("No se pudo comprobar la firma: %s",
+            ci->sig_summary = g_strdup_printf(_("The signature could not be checked: %s"),
                                               err->message);
         }
         return;
@@ -172,20 +175,20 @@ take_recipients(CryptoInfo *ci, GMimeDecryptResult *res)
 static void
 set_decrypt_error(CryptoInfo *ci, GError *err)
 {
-    const char *m = err ? err->message : "motivo desconocido";
+    const char *m = err ? err->message : _("unknown reason");
 
     /* los mensajes de GPGME pueden ser crípticos: traducir los comunes */
     if (err && (strstr(m, "No secret key") || strstr(m, "No hay clave secreta")))
-        ci->decrypt_error = g_strdup("No tenés la clave privada para la que se cifró "
-                                     "este mensaje.");
+        ci->decrypt_error = g_strdup(_("You don't have the private key "
+                                       "this message was encrypted for."));
     else if (err && (strstr(m, "Operation cancelled") || strstr(m, "cancel")))
-        ci->decrypt_error = g_strdup("Se canceló el pedido de la frase de la clave.");
+        ci->decrypt_error = g_strdup(_("The passphrase request was cancelled."));
     else if (err && (strstr(m, "No data") || strstr(m, "No hay datos")))
-        ci->decrypt_error = g_strdup("El bloque cifrado está dañado o incompleto.");
+        ci->decrypt_error = g_strdup(_("The encrypted block is damaged or incomplete."));
     else if (err && (strstr(m, "Bad passphrase") || strstr(m, "frase")))
-        ci->decrypt_error = g_strdup("La frase de la clave no es correcta.");
+        ci->decrypt_error = g_strdup(_("The passphrase is not correct."));
     else
-        ci->decrypt_error = g_strdup_printf("No se pudo descifrar: %s", m);
+        ci->decrypt_error = g_strdup_printf(_("Could not decrypt: %s"), m);
 }
 
 /* ---------- PGP inline ---------- */

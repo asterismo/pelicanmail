@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "imap.h"
+#include "i18n.h"
 
 #define IO_TIMEOUT 30   /* segundos */
 
@@ -217,7 +218,7 @@ read_response(ImapConn *c, GError **err)
         if (!line) {
             if (err && !*err)
                 g_set_error(err, IMAP_ERROR, IMAP_ERROR_PROTOCOL,
-                            "El servidor cerró la conexión");
+                            _("The server closed the connection"));
             g_byte_array_free(buf, TRUE);
             return NULL;
         }
@@ -235,7 +236,7 @@ read_response(ImapConn *c, GError **err)
                                          c->cancel, err) || got != n) {
                 if (err && !*err)
                     g_set_error(err, IMAP_ERROR, IMAP_ERROR_PROTOCOL,
-                                "Se cortó la conexión en medio de un mensaje");
+                                _("The connection was lost in the middle of a message"));
                 g_free(data);
                 g_free(line);
                 g_byte_array_free(buf, TRUE);
@@ -408,22 +409,22 @@ cert_describe(GTlsCertificate *cert, GTlsCertificateFlags errors)
     if (g_object_class_find_property(G_OBJECT_GET_CLASS(cert), "subject-name"))
         g_object_get(cert, "subject-name", &subject, "issuer-name", &issuer, NULL);
     if (subject)
-        g_string_append_printf(s, "Emitido para: %s\n", subject);
+        g_string_append_printf(s, _("Issued to: %s\n"), subject);
     if (issuer)
-        g_string_append_printf(s, "Emitido por: %s\n", issuer);
+        g_string_append_printf(s, _("Issued by: %s\n"), issuer);
     if (errors & G_TLS_CERTIFICATE_UNKNOWN_CA)
-        g_string_append(s, "• No lo firmó ninguna autoridad en la que confíe el sistema "
-                           "(¿autofirmado?).\n");
+        g_string_append(s, _("• It is not signed by any authority the "
+                             "system trusts (self-signed?).\n"));
     if (errors & G_TLS_CERTIFICATE_BAD_IDENTITY)
-        g_string_append(s, "• No corresponde al nombre del servidor.\n");
+        g_string_append(s, _("• It does not match the server name.\n"));
     if (errors & G_TLS_CERTIFICATE_NOT_ACTIVATED)
-        g_string_append(s, "• Todavía no es válido (¿hora del sistema mal?).\n");
+        g_string_append(s, _("• It is not valid yet (wrong system time?).\n"));
     if (errors & G_TLS_CERTIFICATE_EXPIRED)
-        g_string_append(s, "• Está vencido.\n");
+        g_string_append(s, _("• It has expired.\n"));
     if (errors & G_TLS_CERTIFICATE_REVOKED)
-        g_string_append(s, "• Fue revocado.\n");
+        g_string_append(s, _("• It was revoked.\n"));
     if (errors & G_TLS_CERTIFICATE_INSECURE)
-        g_string_append(s, "• Usa un algoritmo inseguro.\n");
+        g_string_append(s, _("• It uses an insecure algorithm.\n"));
     g_free(subject);
     g_free(issuer);
     return g_string_free(s, FALSE);
@@ -474,7 +475,7 @@ start_tls(ImapConn *c, int port, const char *trusted, char **cert_fpr,
     g_object_unref(id);
     if (!tls) {
         g_set_error(err, IMAP_ERROR, IMAP_ERROR_PROTOCOL,
-                    "TLS no disponible (¿falta glib-networking?): %s", e->message);
+                    _("TLS not available (is glib-networking missing?): %s"), e->message);
         g_error_free(e);
         return FALSE;
     }
@@ -484,11 +485,11 @@ start_tls(ImapConn *c, int port, const char *trusted, char **cert_fpr,
     if (!ok) {
         if (cc.fpr) {
             g_set_error(err, IMAP_ERROR, IMAP_ERROR_CERT,
-                        "El certificado de %s no es confiable", c->host);
+                        _("The certificate of %s is not trusted"), c->host);
             if (cert_fpr) *cert_fpr = g_strdup(cc.fpr);
             if (cert_info) *cert_info = g_strdup(cc.info);
         } else {
-            g_propagate_prefixed_error(err, e, "Error de TLS: ");
+            g_propagate_prefixed_error(err, e, _("TLS error: "));
             e = NULL;
         }
         g_clear_error(&e);
@@ -583,8 +584,9 @@ imap_connect(const char *host, int port, AccountSecurity sec, const char *truste
             }
             if (!c || !is_greeting(greet)) {
                 g_set_error(err, IMAP_ERROR, IMAP_ERROR_PROTOCOL,
-                            "Error de TLS en el puerto %d: %s. Revisá que el puerto y la "
-                            "seguridad coincidan (993 = SSL/TLS, 143 = STARTTLS).",
+                            _("TLS error on port %d: %s. Check that the "
+                              "port and the security match (993 = SSL/TLS, "
+                              "143 = STARTTLS)."),
                             port, tls_err->message);
                 g_error_free(tls_err);
                 goto fail;
@@ -618,7 +620,7 @@ imap_connect(const char *host, int port, AccountSecurity sec, const char *truste
     if (!is_greeting(greet)) {
         char *t = status_text(greet);
         g_set_error(err, IMAP_ERROR, IMAP_ERROR_PROTOCOL,
-                    "El servidor rechazó la conexión: %s", t);
+                    _("The server rejected the connection: %s"), t);
         g_free(t);
         goto fail;
     }
@@ -630,8 +632,9 @@ imap_connect(const char *host, int port, AccountSecurity sec, const char *truste
     if (sec == SEC_STARTTLS) {
         if (!has_cap(c, "STARTTLS")) {
             g_set_error(err, IMAP_ERROR, IMAP_ERROR_NO_TLS,
-                        "El servidor no ofrece cifrado en el puerto %d (ni TLS directo ni "
-                        "STARTTLS); probá con SSL/TLS en el puerto 993", port);
+                        _("The server offers no encryption on port %d "
+                          "(neither direct TLS nor STARTTLS); try SSL/TLS "
+                          "on port 993"), port);
             goto fail;
         }
         if (!command(c, NULL, err, "STARTTLS") ||
@@ -746,12 +749,12 @@ imap_login(ImapConn *c, const char *user, const char *pass, GError **err)
         g_free(b64);
     } else if (has_cap(c, "LOGINDISABLED")) {
         g_set_error(err, IMAP_ERROR, IMAP_ERROR_AUTH,
-                    "El servidor no permite iniciar sesión sin cifrado");
+                    _("The server does not allow logging in without encryption"));
         return FALSE;
     } else if (needs_literal(user) || needs_literal(pass)) {
         g_set_error(err, IMAP_ERROR, IMAP_ERROR_AUTH,
-                    "El servidor no ofrece AUTH=PLAIN y el usuario o la contraseña "
-                    "tienen caracteres que LOGIN no admite");
+                    _("The server does not offer AUTH=PLAIN and the user "
+                      "name or password has characters LOGIN does not allow"));
         return FALSE;
     } else {
         char *qu = quote(user), *qp = quote(pass);
@@ -765,7 +768,7 @@ imap_login(ImapConn *c, const char *user, const char *pass, GError **err)
         if (e && e->domain == IMAP_ERROR &&
             (e->code == IMAP_ERROR_NO || e->code == IMAP_ERROR_BAD)) {
             g_set_error(err, IMAP_ERROR, IMAP_ERROR_AUTH,
-                        "Usuario o contraseña incorrectos (%s)", e->message);
+                        _("Wrong user name or password (%s)"), e->message);
             g_error_free(e);
         } else {
             g_propagate_error(err, e);
@@ -1075,7 +1078,7 @@ imap_fetch_uid(ImapConn *c, guint32 uid, gboolean headers_only, GError **err)
     g_ptr_array_free(u, TRUE);
     if (!res)
         g_set_error(err, IMAP_ERROR, IMAP_ERROR_PROTOCOL,
-                    "El servidor no devolvió el mensaje %u", uid);
+                    _("The server did not return message %u"), uid);
     return res;
 }
 

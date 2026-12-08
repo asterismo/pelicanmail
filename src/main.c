@@ -13,6 +13,7 @@
 #include "mainwin.h"
 #include "attach.h"
 #include "account.h"
+#include "i18n.h"
 
 #ifndef DATADIR
 #define DATADIR "/usr/local/share"
@@ -21,10 +22,10 @@
 static void
 usage(const char *prog)
 {
-    g_print("Uso: %s [CARPETA | MENSAJE.eml ...]\n\n"
-            "  CARPETA       carpeta de correo (Maildir o con archivos .eml)\n"
-            "  MENSAJE.eml   uno o más mensajes sueltos\n\n"
-            "Sin argumentos abre ~/Mail si existe.\n", prog);
+    g_print(_("Usage: %s [FOLDER | MESSAGE.eml ...]\n\n  FOLDER        "
+              "mail folder (Maildir or with .eml files)\n  MESSAGE.eml   "
+              "one or more single messages\n\nWithout arguments it opens "
+              "~/Mail if it exists.\n"), prog);
 }
 
 int
@@ -34,6 +35,14 @@ main(int argc, char **argv)
     char    *def;
 
     setlocale(LC_ALL, "");
+    /* sin instalar (./pelicanmail desde el código) usa las traducciones de ./locale */
+    if (g_file_test("locale/es/LC_MESSAGES/pelicanmail.mo", G_FILE_TEST_EXISTS) &&
+        !g_file_test(LOCALEDIR "/es/LC_MESSAGES/pelicanmail.mo", G_FILE_TEST_EXISTS))
+        bindtextdomain(GETTEXT_PACKAGE, "locale");
+    else
+        bindtextdomain(GETTEXT_PACKAGE, LOCALEDIR);
+    bind_textdomain_codeset(GETTEXT_PACKAGE, "UTF-8");
+    textdomain(GETTEXT_PACKAGE);
     gtk_init(&argc, &argv);
     g_mime_init();
     g_set_application_name("PelicanMail");

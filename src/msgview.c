@@ -6,10 +6,11 @@
 #include "message.h"
 #include "attach.h"
 #include "crypto.h"
+#include "i18n.h"
 
 /* cabeceras del panel desplegable */
 enum { H_FROM, H_TO, H_CC, H_DATE, H_N };
-static const char *hdr_names[H_N] = { "De:", "Para:", "Cc:", "Fecha:" };
+static const char *hdr_names[H_N] = { N_("From:"), N_("To:"), N_("Cc:"), N_("Date:") };
 
 /* columnas de la lista de adjuntos */
 enum { AT_ICON, AT_NAME, AT_TYPE, AT_SIZESTR, AT_SIZE, AT_INDEX, AT_MARKUP, AT_THUMB, AT_N };
@@ -68,7 +69,7 @@ do_open(MsgView *mv, guint i, GAppInfo *app)
     GMimePart *part = att_part(mv, i);
 
     if (part && !attach_open(part, i, app, mv->box, &err)) {
-        show_error(mv->box, "No se pudo abrir el adjunto", err);
+        show_error(mv->box, _("Could not open the attachment"), err);
         g_clear_error(&err);
     }
 }
@@ -83,7 +84,7 @@ do_save_as(MsgView *mv, guint i)
     if (!part)
         return;
     name = attach_filename(part, i);
-    dlg = gtk_file_chooser_dialog_new("Guardar adjunto",
+    dlg = gtk_file_chooser_dialog_new(_("Save Attachment"),
               GTK_WINDOW(gtk_widget_get_toplevel(mv->box)),
               GTK_FILE_CHOOSER_ACTION_SAVE,
               GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
@@ -98,7 +99,7 @@ do_save_as(MsgView *mv, guint i)
         char   *path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dlg));
         GError *err = NULL;
         if (!attach_save(part, path, &err)) {
-            show_error(mv->box, "No se pudo guardar el adjunto", err);
+            show_error(mv->box, _("Could not save the attachment"), err);
             g_clear_error(&err);
         }
         g_free(path);
@@ -135,7 +136,7 @@ on_save_all(GtkButton *b, MsgView *mv)
 
     if (!mv->atts || mv->atts->len == 0)
         return;
-    dlg = gtk_file_chooser_dialog_new("Guardar todos los adjuntos en…",
+    dlg = gtk_file_chooser_dialog_new(_("Save All Attachments In…"),
               GTK_WINDOW(gtk_widget_get_toplevel(mv->box)),
               GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER,
               GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
@@ -152,7 +153,7 @@ on_save_all(GtkButton *b, MsgView *mv)
             char      *path = unique_path(dir, name);
             GError    *err = NULL;
             if (!attach_save(part, path, &err)) {
-                show_error(mv->box, "No se pudo guardar un adjunto", err);
+                show_error(mv->box, _("Could not save an attachment"), err);
                 g_clear_error(&err);
             }
             g_free(path);
@@ -204,7 +205,7 @@ choose_app(GtkWidget *parent, const char *filename, const char *mime,
     }
     g_list_free_full(all, g_object_unref);
 
-    dlg = gtk_dialog_new_with_buttons("Abrir con…",
+    dlg = gtk_dialog_new_with_buttons(_("Open With…"),
               GTK_WINDOW(gtk_widget_get_toplevel(parent)), GTK_DIALOG_MODAL,
               GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
               GTK_STOCK_OPEN, GTK_RESPONSE_ACCEPT, NULL);
@@ -214,7 +215,8 @@ choose_app(GtkWidget *parent, const char *filename, const char *mime,
     gtk_container_set_border_width(GTK_CONTAINER(area), 6);
     gtk_box_set_spacing(GTK_BOX(area), 6);
 
-    msg = g_markup_printf_escaped("Elegí la aplicación para abrir <b>%s</b>\n<small>(%s)</small>",
+    msg = g_markup_printf_escaped(_("Choose the application to open "
+                                    "<b>%s</b>\n<small>(%s)</small>"),
                                   filename, mime);
     lbl = gtk_label_new(NULL);
     gtk_label_set_markup(GTK_LABEL(lbl), msg);
@@ -244,7 +246,7 @@ choose_app(GtkWidget *parent, const char *filename, const char *mime,
     gtk_container_add(GTK_CONTAINER(sw), tv);
     gtk_box_pack_start(GTK_BOX(area), sw, TRUE, TRUE, 0);
 
-    msg = g_strdup_printf("_Usar siempre para %s", mime);
+    msg = g_strdup_printf(_("_Always use for %s"), mime);
     chk = gtk_check_button_new_with_mnemonic(msg);
     g_free(msg);
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk), TRUE);
@@ -360,7 +362,7 @@ popup_attach_menu(MsgView *mv, guint idx, GdkEventButton *ev)
     GAppInfo  *def = ctype ? g_app_info_get_default_for_type(ctype, FALSE) : NULL;
     GList     *l;
 
-    menu_item(menu, GTK_STOCK_OPEN, "_Abrir", idx, G_CALLBACK(on_menu_open), mv);
+    menu_item(menu, GTK_STOCK_OPEN, _("_Open"), idx, G_CALLBACK(on_menu_open), mv);
 
     /* la aplicación por defecto siempre primero, aunque falte en la caché */
     if (def) {
@@ -374,7 +376,7 @@ popup_attach_menu(MsgView *mv, guint idx, GdkEventButton *ev)
         apps = g_list_prepend(apps, def);
     }
 
-    with = menu_item(menu, NULL, "Abrir _con", idx, NULL, mv);
+    with = menu_item(menu, NULL, _("Open _With"), idx, NULL, mv);
     sub = gtk_menu_new();
     for (l = apps; l; l = l->next) {
         GAppInfo  *app = l->data;
@@ -390,11 +392,11 @@ popup_attach_menu(MsgView *mv, guint idx, GdkEventButton *ev)
     }
     if (apps)
         gtk_menu_shell_append(GTK_MENU_SHELL(sub), gtk_separator_menu_item_new());
-    menu_item(sub, NULL, "_Otra aplicación…", idx, G_CALLBACK(on_menu_choose_app), mv);
+    menu_item(sub, NULL, _("_Other Application…"), idx, G_CALLBACK(on_menu_choose_app), mv);
     gtk_menu_item_set_submenu(GTK_MENU_ITEM(with), sub);
 
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-    menu_item(menu, GTK_STOCK_SAVE_AS, "_Guardar como…", idx, G_CALLBACK(on_menu_save), mv);
+    menu_item(menu, GTK_STOCK_SAVE_AS, _("_Save As…"), idx, G_CALLBACK(on_menu_save), mv);
 
     gtk_widget_show_all(menu);
     gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL,
@@ -625,7 +627,7 @@ rebuild_attach_list(MsgView *mv)
     gtk_tree_view_columns_autosize(GTK_TREE_VIEW(mv->attach_view));
 
     tsize = g_format_size(total);
-    title = g_strdup_printf(mv->atts->len == 1 ? "%u adjunto\n%s" : "%u adjuntos\n%s",
+    title = g_strdup_printf(ngettext("%u attachment\n%s", "%u attachments\n%s", mv->atts->len),
                             mv->atts->len, tsize);
     gtk_label_set_text(GTK_LABEL(mv->attach_title), title);
     g_free(title);
@@ -645,8 +647,8 @@ apply_expanded(MsgView *mv)
                              mv->expanded ? GTK_STOCK_REMOVE : GTK_STOCK_ADD,
                              GTK_ICON_SIZE_MENU);
     gtk_widget_set_tooltip_text(mv->expand_btn, mv->expanded
-                                ? "Ocultar detalles del encabezado"
-                                : "Mostrar todos los detalles del encabezado");
+                                ? _("Hide header details")
+                                : _("Show all header details"));
 }
 
 static void
@@ -676,7 +678,7 @@ update_crypto_bar(MsgView *mv, CryptoInfo *ci)
 
     if (ci->encrypted && !ci->decrypted) {
         bg = "#ffd6d6"; stock = GTK_STOCK_DIALOG_ERROR;
-        g_string_append_printf(t, "<b>Mensaje cifrado.</b> %s", ci->decrypt_error);
+        g_string_append_printf(t, _("<b>Encrypted message.</b> %s"), ci->decrypt_error);
     } else {
         switch (ci->sig_state) {
         case SIG_BAD:        bg = "#ffd6d6"; stock = GTK_STOCK_DIALOG_ERROR; break;
@@ -686,8 +688,9 @@ update_crypto_bar(MsgView *mv, CryptoInfo *ci)
         default:             bg = "#dbe8fb"; stock = GTK_STOCK_DIALOG_AUTHENTICATION; break;
         }
         if (ci->encrypted) {
-            char *e = g_markup_printf_escaped("<b>Mensaje cifrado</b>, descifrado con tu "
-                                              "clave%s%s.", ci->recipients ? " " : "",
+            char *e = g_markup_printf_escaped(_("<b>Encrypted message</b>, "
+                                                "decrypted with your "
+                                                "key%s%s."), ci->recipients ? " " : "",
                                               ci->recipients ? ci->recipients : "");
             g_string_append(t, e);
             g_free(e);
@@ -783,7 +786,7 @@ msgview_show_file(MsgView *mv, const char *path, GError **err)
 
     {
         const char *subj = g_mime_message_get_subject(msg);
-        s = (subj && *subj) ? g_utf8_make_valid(subj, -1) : g_strdup("(sin asunto)");
+        s = (subj && *subj) ? g_utf8_make_valid(subj, -1) : g_strdup(_("(no subject)"));
         gtk_label_set_text(GTK_LABEL(mv->c_subject), s);
         g_free(s);
     }
@@ -827,7 +830,7 @@ char *
 msgview_title(MsgView *mv)
 {
     const char *s = mv->msg ? g_mime_message_get_subject(mv->msg) : NULL;
-    return (s && *s) ? g_utf8_make_valid(s, -1) : g_strdup("(sin asunto)");
+    return (s && *s) ? g_utf8_make_valid(s, -1) : g_strdup(_("(no subject)"));
 }
 
 GtkWidget *
@@ -898,7 +901,7 @@ build_header(MsgView *mv)
     gtk_table_set_col_spacings(GTK_TABLE(mv->hdr_table), 8);
     gtk_table_set_row_spacings(GTK_TABLE(mv->hdr_table), 1);
     for (i = 0; i < H_N; i++) {
-        char *m = g_markup_printf_escaped("<small><b>%s</b></small>", hdr_names[i]);
+        char *m = g_markup_printf_escaped("<small><b>%s</b></small>", _(hdr_names[i]));
         mv->hdr_key[i] = gtk_label_new(NULL);
         gtk_label_set_markup(GTK_LABEL(mv->hdr_key[i]), m);
         g_free(m);
@@ -958,10 +961,10 @@ build_attach_pane(MsgView *mv)
     gtk_misc_set_alignment(GTK_MISC(mv->attach_title), 0, 0.5);
     gtk_box_pack_start(GTK_BOX(bar), mv->attach_title, TRUE, TRUE, 0);
     gtk_box_pack_start(GTK_BOX(bar),
-        small_button(GTK_STOCK_OPEN, "Abrir el adjunto seleccionado",
+        small_button(GTK_STOCK_OPEN, _("Open the selected attachment"),
                      G_CALLBACK(on_attach_open_btn), mv), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(bar),
-        small_button(GTK_STOCK_SAVE_AS, "Guardar el adjunto seleccionado como…",
+        small_button(GTK_STOCK_SAVE_AS, _("Save the selected attachment as…"),
                      G_CALLBACK(on_attach_save_btn), mv), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(vbox), bar, FALSE, FALSE, 0);
 
@@ -973,8 +976,8 @@ build_attach_pane(MsgView *mv)
     gtk_tree_view_set_headers_visible(GTK_TREE_VIEW(mv->attach_view), FALSE);
     gtk_tree_view_set_rules_hint(GTK_TREE_VIEW(mv->attach_view), TRUE);
     gtk_widget_set_tooltip_text(mv->attach_view,
-        "Doble clic: abrir con el programa del sistema · Clic derecho: abrir con… / "
-        "guardar como… · Arrastrar: copiar a una carpeta");
+        _("Double click: open with the system program · Right click: open "
+          "with… / save as… · Drag: copy to a folder"));
 
     c = gtk_tree_view_column_new();
     r = gtk_cell_renderer_pixbuf_new();
@@ -1010,10 +1013,10 @@ build_attach_pane(MsgView *mv)
 
     /* botón bien visible para guardar todo de una vez */
     {
-        GtkWidget *b = gtk_button_new_with_mnemonic("_Guardar todo…");
+        GtkWidget *b = gtk_button_new_with_mnemonic(_("Save _All…"));
         gtk_button_set_image(GTK_BUTTON(b),
             gtk_image_new_from_stock(GTK_STOCK_SAVE, GTK_ICON_SIZE_BUTTON));
-        gtk_widget_set_tooltip_text(b, "Guardar todos los adjuntos en una carpeta");
+        gtk_widget_set_tooltip_text(b, _("Save all attachments to a folder"));
         g_signal_connect(b, "clicked", G_CALLBACK(on_save_all), mv);
         gtk_box_pack_start(GTK_BOX(vbox), b, FALSE, FALSE, 3);
     }

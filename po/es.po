@@ -1,0 +1,799 @@
+# Spanish translations for pelicanmail.
+# Copyright (C) 2026 Sculptor Astro Soft
+# This file is distributed under the same license as pelicanmail.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: pelicanmail\n"
+"PO-Revision-Date: 2026-12-07 20:00-0300\n"
+"Last-Translator: Sculptor Astro Soft\n"
+"Language-Team: Spanish\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Gmail requires an “app password” (Google Account → Security → 2-Step Verification → App passwords). Your normal password will not work."
+msgstr "Gmail exige una «contraseña de aplicación» (Cuenta de Google → Seguridad → Verificación en dos pasos → Contraseñas de aplicaciones). Tu contraseña normal no va a funcionar."
+
+msgid "Microsoft no longer accepts user name and password on Outlook.com/Hotmail: it requires OAuth2, which PelicanMail does not support yet."
+msgstr "Microsoft ya no acepta usuario y contraseña en Outlook.com/Hotmail: exige OAuth2, que PelicanMail todavía no soporta."
+
+msgid "Yahoo requires an “app password” generated in the account's security settings."
+msgstr "Yahoo exige una «contraseña de aplicación» generada en la configuración de seguridad de la cuenta."
+
+msgid "iCloud requires an “app-specific password” (appleid.apple.com)."
+msgstr "iCloud exige una «contraseña específica de app» (appleid.apple.com)."
+
+msgid "Proton Mail only works through Proton Mail Bridge running on this computer; use the password the Bridge shows."
+msgstr "Proton Mail solo funciona a través de Proton Mail Bridge corriendo en esta computadora; usá la contraseña que muestra el Bridge."
+
+#, c-format
+msgid "Could not write %s: %s"
+msgstr "No se pudo escribir %s: %s"
+
+#, c-format
+msgid "Error writing %s: %s"
+msgstr "Error al escribir %s: %s"
+
+#, c-format
+msgid "Could not replace %s: %s"
+msgstr "No se pudo reemplazar %s: %s"
+
+msgid " PelicanMail accounts. The passwords are NOT here:\n they are kept separately in the “passwords” file (permissions 0600)."
+msgstr " Cuentas de PelicanMail. Las contraseñas NO están acá:\n se guardan aparte en el archivo «passwords» (permisos 0600)."
+
+msgid " PelicanMail passwords, in plain text: only your user\n should be able to read this file (permissions 0600). Do not share it."
+msgstr " Contraseñas de PelicanMail, en texto plano: este archivo solo\n debe poder leerlo tu usuario (permisos 0600). No lo compartas."
+
+msgid "None (insecure)"
+msgstr "Ninguna (inseguro)"
+
+msgid " · announced by the domain"
+msgstr " · anunciado por el dominio"
+
+#, c-format
+msgid "<b>✓ Servers found.</b> Receive: %s (%d); send: %s (%d). There are more options in the drop-down list."
+msgstr "<b>✓ Encontré servidores.</b> Recibir: %s (%d); enviar: %s (%d). Hay más opciones en la lista desplegable."
+
+msgid "<b>Only the server to receive mail was found.</b> Fill in the other one by hand with your provider's details."
+msgstr "<b>Encontré solo el servidor para recibir.</b> Completá el otro a mano con los datos de tu proveedor."
+
+msgid "<b>Only the server to send mail was found.</b> Fill in the other one by hand with your provider's details."
+msgstr "<b>Encontré solo el servidor para enviar.</b> Completá el otro a mano con los datos de tu proveedor."
+
+msgid "<b>No servers found</b> with the usual names. Enter your provider's (custom); they are usually on its help page."
+msgstr "<b>No encontré servidores</b> con los nombres habituales. Escribí los de tu proveedor (personalizado); suelen estar en su página de ayuda."
+
+msgid "First enter your email address."
+msgstr "Primero escribí tu dirección de correo."
+
+#, c-format
+msgid "Looking for the servers of <b>%s</b>…"
+msgstr "Buscando los servidores de <b>%s</b>…"
+
+#, c-format
+msgid "<b>✓</b> %s answers."
+msgstr "<b>✓</b> %s responde."
+
+#, c-format
+msgid "<b>✗</b> %s does not answer: %s"
+msgstr "<b>✗</b> %s no responde: %s"
+
+msgid "The server is missing."
+msgstr "Falta el servidor."
+
+msgid "Testing…"
+msgstr "Probando…"
+
+msgid "unknown error"
+msgstr "error desconocido"
+
+#, c-format
+msgid "<b>✓</b> %s:%d answers, but it uses %s: already corrected."
+msgstr "<b>✓</b> %s:%d responde, pero usa %s: ya lo corregí."
+
+#, c-format
+msgid "<b>✓</b> %s:%d encrypts fine. Its certificate is not signed by a known authority: you will be asked to accept it when connecting."
+msgstr "<b>✓</b> %s:%d cifra bien. Su certificado no está firmado por una autoridad conocida: se te va a pedir que lo aceptes al conectar."
+
+#, c-format
+msgid "<b>✓</b> %s:%d answers and the encrypted connection works."
+msgstr "<b>✓</b> %s:%d responde y la conexión cifrada funciona."
+
+msgid "Testing the encrypted connection…"
+msgstr "Probando la conexión cifrada…"
+
+msgid "Your _name:"
+msgstr "Tu _nombre:"
+
+msgid "The name recipients see, e.g. “Ana Pérez”"
+msgstr "El nombre que ven los destinatarios, p. ej. «Ana Pérez»"
+
+msgid "_Email:"
+msgstr "_Correo:"
+
+msgid "Your address, e.g. ana@example.org"
+msgstr "Tu dirección, p. ej. ana@ejemplo.uy"
+
+msgid "_Password:"
+msgstr "_Contraseña:"
+
+msgid "_Remember the password"
+msgstr "_Recordar la contraseña"
+
+msgid "It is saved in ~/.config/pelicanmail/passwords, a file only your user can read. If you don't remember it, it will be asked for when connecting."
+msgstr "Se guarda en ~/.config/pelicanmail/passwords, un archivo que solo tu usuario puede leer. Si no la recordás, se pedirá al conectar."
+
+msgid "A_ccount name:"
+msgstr "Nombre de la c_uenta:"
+
+msgid "How the account shows in PelicanMail, e.g. “Personal” or “University”"
+msgstr "Cómo aparece la cuenta en PelicanMail, p. ej. «Personal» o «Facultad»"
+
+msgid "IMAP (mail stays on the server)"
+msgstr "IMAP (el correo queda en el servidor)"
+
+msgid "POP3 (downloaded to this computer)"
+msgstr "POP3 (se descarga a esta computadora)"
+
+msgid "_Protocol:"
+msgstr "_Protocolo:"
+
+msgid "_Server:"
+msgstr "_Servidor:"
+
+msgid "Choose one of those found or enter yours"
+msgstr "Elegí uno de los encontrados o escribí el tuyo"
+
+msgid "Port:"
+msgstr "Puerto:"
+
+msgid "S_ecurity:"
+msgstr "S_eguridad:"
+
+msgid "_User name:"
+msgstr "_Usuario:"
+
+msgid "It is almost always the full email address"
+msgstr "Casi siempre es la dirección completa de correo"
+
+msgid "_Detect servers"
+msgstr "_Detectar servidores"
+
+msgid "Looks in the domain's DNS and tries imap., mail., pop., smtp. on the usual ports"
+msgstr "Busca en el DNS del dominio y prueba imap., mail., pop., smtp. en los puertos habituales"
+
+msgid "_Test connection"
+msgstr "_Probar conexión"
+
+msgid "_SMTP server:"
+msgstr "Servidor _SMTP:"
+
+msgid "The server requires _authentication"
+msgstr "El servidor requiere _autenticación"
+
+msgid "Use the _same user name and password as for receiving"
+msgstr "Usar el _mismo usuario y contraseña que para recibir"
+
+msgid "Pass_word:"
+msgstr "C_ontraseña:"
+
+msgid "It is added at the end of each message, after “-- ”."
+msgstr "Se agrega al final de cada mensaje, después de «-- »."
+
+msgid "The email address does not look valid."
+msgstr "La dirección de correo no parece válida."
+
+msgid "The incoming server is missing."
+msgstr "Falta el servidor de entrada."
+
+msgid "The incoming server user name is missing."
+msgstr "Falta el usuario del servidor de entrada."
+
+msgid "The outgoing server (SMTP) is missing."
+msgstr "Falta el servidor de salida (SMTP)."
+
+msgid "This account connects without encryption."
+msgstr "Esta cuenta se conecta sin cifrar."
+
+msgid "Your user name, your password and your mail would travel in plain sight of anyone on the network. Use SSL/TLS or STARTTLS unless you know what you are doing (for example, a local server)."
+msgstr "Tu usuario, tu contraseña y tus correos viajarían a la vista de cualquiera en la red. Usá SSL/TLS o STARTTLS salvo que sepas lo que hacés (por ejemplo, un servidor local)."
+
+msgid "_Review"
+msgstr "_Revisar"
+
+msgid "Save _anyway"
+msgstr "Guardar _igual"
+
+msgid "unencrypted"
+msgstr "sin cifrar"
+
+#, c-format
+msgid "<b>Your provider was recognized: %s.</b> The details were filled in; normally there is nothing to change."
+msgstr "<b>Reconocí tu proveedor: %s.</b> Completé los datos; normalmente no hay que tocar nada."
+
+msgid "Your provider is not known, so <b>its servers are looked up</b> (DNS and typical names like imap., mail. or smtp.). You can also enter them by hand."
+msgstr "No conozco tu proveedor, así que <b>busco sus servidores</b> (DNS y nombres típicos como imap., mail. o smtp.). También podés escribirlos a mano."
+
+msgid "no authentication"
+msgstr "sin autenticación"
+
+msgid "same user name as for receiving"
+msgstr "mismo usuario que para recibir"
+
+#, c-format
+msgid "user %s"
+msgstr "usuario %s"
+
+#, c-format
+msgid "<b>%s</b> &lt;%s&gt;\n\n<b>Receive:</b> %s on %s:%d (%s)\n          user %s\n<b>Send:</b> SMTP on %s:%d (%s)\n          %s\n\n<b>Password:</b> %s\n\nPress <b>Apply</b> to save the account. You can change everything later in <i>Edit → Accounts</i>."
+msgstr "<b>%s</b> &lt;%s&gt;\n\n<b>Recibir:</b> %s en %s:%d (%s)\n          usuario %s\n<b>Enviar:</b> SMTP en %s:%d (%s)\n          %s\n\n<b>Contraseña:</b> %s\n\nTocá <b>Aplicar</b> para guardar la cuenta. Podés cambiar todo después en <i>Editar → Cuentas</i>."
+
+msgid "not saved; it will be asked for when connecting"
+msgstr "no se guarda; se pedirá al conectar"
+
+msgid "saved in ~/.config/pelicanmail/passwords (only you can read it)"
+msgstr "se guarda en ~/.config/pelicanmail/passwords (solo vos podés leerlo)"
+
+msgid "you did not enter it; it will be asked for when connecting"
+msgstr "no la escribiste; se pedirá al conectar"
+
+msgid "Could not save the account"
+msgstr "No se pudo guardar la cuenta"
+
+msgid "New Email Account"
+msgstr "Nueva cuenta de correo"
+
+msgid "<big><b>Let's set up your email</b></big>\n\nIn three steps: your details, the server to receive and the server to send. For the best-known providers PelicanMail fills in the servers by itself.\n\nYou will need your address and your password (or the “app password”, if your provider asks for one)."
+msgstr "<big><b>Configuremos tu correo</b></big>\n\nEn tres pasos: tus datos, el servidor para recibir y el servidor para enviar. Para los proveedores más conocidos PelicanMail completa los servidores solo.\n\nVas a necesitar tu dirección y tu contraseña (o la «contraseña de aplicación», si tu proveedor la pide)."
+
+msgid "Welcome"
+msgstr "Bienvenida"
+
+msgid "These details appear in the emails you send."
+msgstr "Estos datos aparecen en los correos que mandes."
+
+msgid "Your details"
+msgstr "Tus datos"
+
+msgid "Receiving mail"
+msgstr "Recibir correo"
+
+msgid "The SMTP server is the one that sends your mail."
+msgstr "El servidor SMTP es el que envía tus correos."
+
+msgid "Sending mail"
+msgstr "Enviar correo"
+
+msgid "Done"
+msgstr "Listo"
+
+#, c-format
+msgid "Account: %s"
+msgstr "Cuenta: %s"
+
+msgid "_General"
+msgstr "_General"
+
+msgid "_Receiving"
+msgstr "_Recepción"
+
+msgid "_Sending"
+msgstr "_Envío"
+
+msgid "Si_gnature"
+msgstr "_Firma"
+
+#, c-format
+msgid "Delete the account “%s”?"
+msgstr "¿Eliminar la cuenta «%s»?"
+
+msgid "The settings and the saved password are deleted. The mail on the server is not touched."
+msgstr "Se borra la configuración y la contraseña guardada. Los correos del servidor no se tocan."
+
+msgid "Could not save"
+msgstr "No se pudo guardar"
+
+msgid "Accounts"
+msgstr "Cuentas"
+
+msgid "Account"
+msgstr "Cuenta"
+
+msgid "Email"
+msgstr "Correo"
+
+msgid "Server"
+msgstr "Servidor"
+
+msgid "_Add…"
+msgstr "_Agregar…"
+
+msgid "_Edit…"
+msgstr "_Editar…"
+
+msgid "_Delete"
+msgstr "E_liminar"
+
+msgid "De_fault"
+msgstr "_Predeterminada"
+
+msgid "The account used to send if you don't choose another one"
+msgstr "La cuenta que se usa para enviar si no elegís otra"
+
+msgid "The attachment is empty"
+msgstr "El adjunto está vacío"
+
+#, c-format
+msgid "Could not write “%s”"
+msgstr "No se pudo escribir «%s»"
+
+#, c-format
+msgid "Could not create the temporary directory: %s"
+msgstr "No se pudo crear el directorio temporal: %s"
+
+#, c-format
+msgid "“%s” may be an executable program."
+msgstr "«%s» puede ser un programa ejecutable."
+
+msgid "Opening programs received by email is dangerous. Do you want to open it anyway?"
+msgstr "Abrir programas recibidos por correo es peligroso. ¿Querés abrirlo igual?"
+
+msgid "ultimate"
+msgstr "absoluta"
+
+msgid "full"
+msgstr "total"
+
+msgid "marginal"
+msgstr "parcial"
+
+msgid "none"
+msgstr "ninguna"
+
+msgid "unknown"
+msgstr "desconocida"
+
+#, c-format
+msgid "the key 0x%s"
+msgstr "la clave 0x%s"
+
+msgid "an unknown key"
+msgstr "una clave desconocida"
+
+#, c-format
+msgid "INVALID signature! The message was modified or the signature does not match (signer: %s)."
+msgstr "¡Firma INVÁLIDA! El mensaje fue modificado o la firma no corresponde (firmante: %s)."
+
+#, c-format
+msgid "Signed with a REVOKED key: %s."
+msgstr "Firmado con una clave REVOCADA: %s."
+
+#, c-format
+msgid "The signature cannot be checked: the public key 0x%s is missing. Import it to verify it."
+msgstr "No se puede comprobar la firma: falta la clave pública 0x%s. Importala para verificarla."
+
+msgid "The signature could not be checked (GnuPG error)."
+msgstr "No se pudo comprobar la firma (error de GnuPG)."
+
+#, c-format
+msgid "Correct signature from %s, but %s has expired."
+msgstr "Firma correcta de %s, pero la %s está vencida."
+
+#, c-format
+msgid "Valid signature from %s."
+msgstr "Firma válida de %s."
+
+#, c-format
+msgid "Correct signature from %s, but the key is not verified (trust %s)."
+msgstr "Firma correcta de %s, pero la clave no está verificada (confianza %s)."
+
+#, c-format
+msgid "Signer: %s\nFingerprint: %s\nSigned: %s\nKey trust: %s"
+msgstr "Firmante: %s\nHuella: %s\nFirmado: %s\nConfianza en la clave: %s"
+
+msgid "(unknown)"
+msgstr "(desconocida)"
+
+msgid "(no date)"
+msgstr "(sin fecha)"
+
+#, c-format
+msgid "The signature could not be checked: %s"
+msgstr "No se pudo comprobar la firma: %s"
+
+msgid "unknown reason"
+msgstr "motivo desconocido"
+
+msgid "You don't have the private key this message was encrypted for."
+msgstr "No tenés la clave privada para la que se cifró este mensaje."
+
+msgid "The passphrase request was cancelled."
+msgstr "Se canceló el pedido de la frase de la clave."
+
+msgid "The encrypted block is damaged or incomplete."
+msgstr "El bloque cifrado está dañado o incompleto."
+
+msgid "The passphrase is not correct."
+msgstr "La frase de la clave no es correcta."
+
+#, c-format
+msgid "Could not decrypt: %s"
+msgstr "No se pudo descifrar: %s"
+
+msgid "The server closed the connection"
+msgstr "El servidor cerró la conexión"
+
+msgid "The connection was lost in the middle of a message"
+msgstr "Se cortó la conexión en medio de un mensaje"
+
+#, c-format
+msgid "Issued to: %s\n"
+msgstr "Emitido para: %s\n"
+
+#, c-format
+msgid "Issued by: %s\n"
+msgstr "Emitido por: %s\n"
+
+msgid "• It is not signed by any authority the system trusts (self-signed?).\n"
+msgstr "• No lo firmó ninguna autoridad en la que confíe el sistema (¿autofirmado?).\n"
+
+msgid "• It does not match the server name.\n"
+msgstr "• No corresponde al nombre del servidor.\n"
+
+msgid "• It is not valid yet (wrong system time?).\n"
+msgstr "• Todavía no es válido (¿hora del sistema mal?).\n"
+
+msgid "• It has expired.\n"
+msgstr "• Está vencido.\n"
+
+msgid "• It was revoked.\n"
+msgstr "• Fue revocado.\n"
+
+msgid "• It uses an insecure algorithm.\n"
+msgstr "• Usa un algoritmo inseguro.\n"
+
+#, c-format
+msgid "TLS not available (is glib-networking missing?): %s"
+msgstr "TLS no disponible (¿falta glib-networking?): %s"
+
+#, c-format
+msgid "The certificate of %s is not trusted"
+msgstr "El certificado de %s no es confiable"
+
+msgid "TLS error: "
+msgstr "Error de TLS: "
+
+#, c-format
+msgid "TLS error on port %d: %s. Check that the port and the security match (993 = SSL/TLS, 143 = STARTTLS)."
+msgstr "Error de TLS en el puerto %d: %s. Revisá que el puerto y la seguridad coincidan (993 = SSL/TLS, 143 = STARTTLS)."
+
+#, c-format
+msgid "The server rejected the connection: %s"
+msgstr "El servidor rechazó la conexión: %s"
+
+#, c-format
+msgid "The server offers no encryption on port %d (neither direct TLS nor STARTTLS); try SSL/TLS on port 993"
+msgstr "El servidor no ofrece cifrado en el puerto %d (ni TLS directo ni STARTTLS); probá con SSL/TLS en el puerto 993"
+
+msgid "The server does not allow logging in without encryption"
+msgstr "El servidor no permite iniciar sesión sin cifrado"
+
+msgid "The server does not offer AUTH=PLAIN and the user name or password has characters LOGIN does not allow"
+msgstr "El servidor no ofrece AUTH=PLAIN y el usuario o la contraseña tienen caracteres que LOGIN no admite"
+
+#, c-format
+msgid "Wrong user name or password (%s)"
+msgstr "Usuario o contraseña incorrectos (%s)"
+
+#, c-format
+msgid "The server did not return message %u"
+msgstr "El servidor no devolvió el mensaje %u"
+
+#, c-format
+msgid "Connecting to %s…"
+msgstr "Conectando con %s…"
+
+msgid "Unknown error"
+msgstr "Error desconocido"
+
+#, c-format
+msgid "Downloading %u of %u…"
+msgstr "Descargando %u de %u…"
+
+#, c-format
+msgid "Downloading headers: %u of %u…"
+msgstr "Descargando encabezados: %u de %u…"
+
+msgid "Inbox"
+msgstr "Entrada"
+
+#, c-format
+msgid "%s up to date (%u unread)"
+msgstr "%s al día (%u sin leer)"
+
+#, c-format
+msgid "Usage: %s [FOLDER | MESSAGE.eml ...]\n\n  FOLDER        mail folder (Maildir or with .eml files)\n  MESSAGE.eml   one or more single messages\n\nWithout arguments it opens ~/Mail if it exists.\n"
+msgstr "Uso: %s [CARPETA | MENSAJE.eml ...]\n\n  CARPETA       carpeta de correo (Maildir o con archivos .eml)\n  MENSAJE.eml   uno o más mensajes sueltos\n\nSin argumentos abre ~/Mail si existe.\n"
+
+#, c-format
+msgid "Reading messages… %u of %u"
+msgstr "Leyendo mensajes… %u de %u"
+
+#, c-format
+msgid "%d message"
+msgid_plural "%d messages"
+msgstr[0] "%d mensaje"
+msgstr[1] "%d mensajes"
+
+msgid "Empty folder"
+msgstr "Carpeta vacía"
+
+msgid "Password"
+msgstr "Contraseña"
+
+#, c-format
+msgid "%s%s<b>Password for %s</b> (%s on %s):"
+msgstr "%s%s<b>Contraseña de %s</b> (%s en %s):"
+
+#, c-format
+msgid "Updating %s…"
+msgstr "Actualizando %s…"
+
+msgid "Offline: showing the local copy"
+msgstr "Sin conexión: mostrando la copia local"
+
+msgid "Downloading the message…"
+msgstr "Descargando el mensaje…"
+
+#, c-format
+msgid "%s\nSHA-256 fingerprint:\n%s\n\nIf someone intercepted the connection, they could read your password and your mail. Only trust it if you know the server uses this certificate (for example, a self-signed one from your provider or your institution) and you compared the fingerprint."
+msgstr "%s\nHuella SHA-256:\n%s\n\nSi alguien interceptó la conexión, podría leer tu contraseña y tu correo. Confiá solo si sabés que el servidor usa este certificado (por ejemplo, uno autofirmado de tu proveedor o tu institución) y comparaste la huella."
+
+msgid "_Trust this certificate"
+msgstr "_Confiar en este certificado"
+
+#, c-format
+msgid "%s: connection cancelled (untrusted certificate)"
+msgstr "%s: conexión cancelada (certificado no confiable)"
+
+#, c-format
+msgid "Error: %s"
+msgstr "Error: %s"
+
+msgid "Message downloaded"
+msgstr "Mensaje descargado"
+
+#, c-format
+msgid "The server rejected the login:\n%s"
+msgstr "El servidor rechazó el inicio de sesión:\n%s"
+
+#, c-format
+msgid "%s: offline (password rejected)"
+msgstr "%s: sin conexión (contraseña rechazada)"
+
+#, c-format
+msgid "%s: port %d uses STARTTLS; fix the account settings (it is still an encrypted connection)"
+msgstr "%s: el puerto %d usa STARTTLS; corregí la configuración de la cuenta (sigue siendo una conexión cifrada)"
+
+#, c-format
+msgid "%s — POP3 is not supported yet; it comes in an upcoming stage."
+msgstr "%s — POP3 todavía no está soportado; llega en una etapa próxima."
+
+#, c-format
+msgid "%s — looking for folders on %s…"
+msgstr "%s — buscando carpetas en %s…"
+
+msgid "Open Mail Folder"
+msgstr "Abrir carpeta de correo"
+
+msgid "Open Message"
+msgstr "Abrir mensaje"
+
+msgid "Email messages (*.eml)"
+msgstr "Mensajes de correo (*.eml)"
+
+msgid "All files"
+msgstr "Todos los archivos"
+
+msgid "Lightweight GTK2 email client"
+msgstr "Cliente de correo liviano en GTK2"
+
+msgid "GNU GPL version 3 or later"
+msgstr "GNU GPL versión 3 o posterior"
+
+msgid "Welcome to PelicanMail!"
+msgstr "¡Bienvenido a PelicanMail!"
+
+msgid "You have not set up any email account yet. Do you want to do it now? You can always do it later from the Accounts button."
+msgstr "Todavía no configuraste ninguna cuenta de correo. ¿Querés hacerlo ahora? Siempre podés hacerlo después desde el botón Cuentas."
+
+msgid "_Not now"
+msgstr "Ahora _no"
+
+msgid "_Set Up an Account"
+msgstr "_Configurar una cuenta"
+
+msgid "Open _Folder…"
+msgstr "Abrir _carpeta…"
+
+msgid "Open _Message…"
+msgstr "Abrir _mensaje…"
+
+msgid "_Quit"
+msgstr "_Salir"
+
+msgid "_File"
+msgstr "_Archivo"
+
+msgid "_Accounts…"
+msgstr "_Cuentas…"
+
+msgid "_New Account…"
+msgstr "_Nueva cuenta…"
+
+msgid "_Edit"
+msgstr "_Editar"
+
+msgid "Message _Preview"
+msgstr "_Vista previa del mensaje"
+
+msgid "_Thumbnails of Attached Images"
+msgstr "_Miniaturas de imágenes adjuntas"
+
+msgid "_Classic Layout (list on top, message below)"
+msgstr "Diseño _clásico (lista arriba, mensaje abajo)"
+
+msgid "_3-Column Layout"
+msgstr "Diseño en _3 columnas"
+
+msgid "_Reload Folder"
+msgstr "_Recargar carpeta"
+
+msgid "_View"
+msgstr "_Ver"
+
+msgid "_About"
+msgstr "_Acerca de"
+
+msgid "_Help"
+msgstr "Ay_uda"
+
+msgid "Folder"
+msgstr "Carpeta"
+
+msgid "Open a mail folder (Maildir or .eml)"
+msgstr "Abrir una carpeta de correo (Maildir o .eml)"
+
+msgid "Message"
+msgstr "Mensaje"
+
+msgid "Open .eml files"
+msgstr "Abrir archivos .eml"
+
+msgid "Reload"
+msgstr "Recargar"
+
+msgid "Add, edit or delete email accounts"
+msgstr "Agregar, editar o eliminar cuentas de correo"
+
+msgid "Folders"
+msgstr "Carpetas"
+
+msgid "Sort by attachments"
+msgstr "Ordenar por adjuntos"
+
+msgid "Sort by signature/encryption"
+msgstr "Ordenar por firma/cifrado"
+
+msgid "Subject"
+msgstr "Asunto"
+
+msgid "Date"
+msgstr "Fecha"
+
+msgid "Size"
+msgstr "Tamaño"
+
+msgid "Messages"
+msgstr "Mensajes"
+
+msgid "Ready. Open a mail folder (Maildir or .eml) with File → Open Folder."
+msgstr "Listo. Abrí una carpeta de correo (Maildir o .eml) con Archivo → Abrir carpeta."
+
+#, c-format
+msgid "“%s” does not look like a valid email message"
+msgstr "«%s» no parece un mensaje de correo válido"
+
+msgid "(no sender)"
+msgstr "(sin remitente)"
+
+msgid "(no subject)"
+msgstr "(sin asunto)"
+
+msgid "From:"
+msgstr "De:"
+
+msgid "To:"
+msgstr "Para:"
+
+msgid "Cc:"
+msgstr "Cc:"
+
+msgid "Date:"
+msgstr "Fecha:"
+
+msgid "Could not open the attachment"
+msgstr "No se pudo abrir el adjunto"
+
+msgid "Save Attachment"
+msgstr "Guardar adjunto"
+
+msgid "Could not save the attachment"
+msgstr "No se pudo guardar el adjunto"
+
+msgid "Save All Attachments In…"
+msgstr "Guardar todos los adjuntos en…"
+
+msgid "Could not save an attachment"
+msgstr "No se pudo guardar un adjunto"
+
+msgid "Open With…"
+msgstr "Abrir con…"
+
+#, c-format
+msgid "Choose the application to open <b>%s</b>\n<small>(%s)</small>"
+msgstr "Elegí la aplicación para abrir <b>%s</b>\n<small>(%s)</small>"
+
+#, c-format
+msgid "_Always use for %s"
+msgstr "_Usar siempre para %s"
+
+msgid "_Open"
+msgstr "_Abrir"
+
+msgid "Open _With"
+msgstr "Abrir _con"
+
+msgid "_Other Application…"
+msgstr "_Otra aplicación…"
+
+msgid "_Save As…"
+msgstr "_Guardar como…"
+
+#, c-format
+msgid "%u attachment\n%s"
+msgid_plural "%u attachments\n%s"
+msgstr[0] "%u adjunto\n%s"
+msgstr[1] "%u adjuntos\n%s"
+
+msgid "Hide header details"
+msgstr "Ocultar detalles del encabezado"
+
+msgid "Show all header details"
+msgstr "Mostrar todos los detalles del encabezado"
+
+#, c-format
+msgid "<b>Encrypted message.</b> %s"
+msgstr "<b>Mensaje cifrado.</b> %s"
+
+#, c-format
+msgid "<b>Encrypted message</b>, decrypted with your key%s%s."
+msgstr "<b>Mensaje cifrado</b>, descifrado con tu clave%s%s."
+
+msgid "Open the selected attachment"
+msgstr "Abrir el adjunto seleccionado"
+
+msgid "Save the selected attachment as…"
+msgstr "Guardar el adjunto seleccionado como…"
+
+msgid "Double click: open with the system program · Right click: open with… / save as… · Drag: copy to a folder"
+msgstr "Doble clic: abrir con el programa del sistema · Clic derecho: abrir con… / guardar como… · Arrastrar: copiar a una carpeta"
+
+msgid "Save _All…"
+msgstr "_Guardar todo…"
+
+msgid "Save all attachments to a folder"
+msgstr "Guardar todos los adjuntos en una carpeta"

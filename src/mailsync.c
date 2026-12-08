@@ -5,6 +5,7 @@
 #include <glib/gstdio.h>
 #include "mailsync.h"
 #include "imap.h"
+#include "i18n.h"
 
 #define RECENT_DAYS  30     /* mensajes completos de los últimos N días */
 #define IDLE_LOGOUT  300    /* segundos sin trabajo antes de desconectar */
@@ -287,7 +288,7 @@ ensure_conn(Worker *w)
     port = w->port; sec = w->sec;
     g_mutex_unlock(&w->lock);
 
-    emit_status(w->id, "Conectando con %s…", host);
+    emit_status(w->id, _("Connecting to %s…"), host);
     {
         AccountSecurity used = sec;
         w->conn = imap_connect(host, port, sec, fpr, NULL, &cert_fpr, &cert_info, &used, &err);
@@ -306,7 +307,7 @@ ensure_conn(Worker *w)
     if (!w->conn) {
         SyncEvent *ev = g_new0(SyncEvent, 1);
         ev->account = g_strdup(w->id);
-        ev->text = g_strdup(err ? err->message : "Error desconocido");
+        ev->text = g_strdup(err ? err->message : _("Unknown error"));
         if (err && err->domain == IMAP_ERROR && err->code == IMAP_ERROR_CERT) {
             ev->type = SYNC_EV_CERT_ERROR;
             ev->cert_fpr = cert_fpr; cert_fpr = NULL;
@@ -415,7 +416,7 @@ save_full(guint32 uid, GBytes *data, gpointer user)
     g_free(path);
     g_free(name);
     if (++fc->done % 20 == 0)
-        emit_status(fc->w->id, "Descargando %u de %u…", fc->done, fc->total);
+        emit_status(fc->w->id, _("Downloading %u of %u…"), fc->done, fc->total);
 }
 
 static void
@@ -426,7 +427,7 @@ save_hdr(guint32 uid, GBytes *data, gpointer user)
     g_free(write_atomic(fc->dir, ".encabezados", name, data));
     g_free(name);
     if (++fc->done % 50 == 0)
-        emit_status(fc->w->id, "Descargando encabezados: %u de %u…", fc->done, fc->total);
+        emit_status(fc->w->id, _("Downloading headers: %u of %u…"), fc->done, fc->total);
 }
 
 static gboolean
@@ -539,8 +540,8 @@ do_folder(Worker *w, const char *folder, GError **err)
     emit(SYNC_EV_FOLDERS, w->id, NULL, 0, NULL, NULL);   /* contadores */
     if (ok) {
         char *nice = g_ascii_strcasecmp(folder, "INBOX") ? imap_mutf7_to_utf8(folder)
-                                                         : g_strdup("Entrada");
-        emit_status(w->id, "%s al día (%u sin leer)", nice, unread);
+                                                         : g_strdup(_("Inbox"));
+        emit_status(w->id, _("%s up to date (%u unread)"), nice, unread);
         g_free(nice);
     }
 
@@ -848,7 +849,7 @@ mailsync_cached_folders(const char *acc)
         sf->name = g_strdup(last ? last + 1 : (name ? name : sf->raw));
         if (!g_ascii_strcasecmp(sf->raw, "INBOX")) {
             g_free(sf->name);
-            sf->name = g_strdup("Entrada");
+            sf->name = g_strdup(_("Inbox"));
         }
         g_free(name);
         g_free(sep);

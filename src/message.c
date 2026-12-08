@@ -3,6 +3,7 @@
 #include <string.h>
 #include <glib/gstdio.h>
 #include "message.h"
+#include "i18n.h"
 
 static char *
 make_valid(const char *s)
@@ -30,7 +31,7 @@ msg_load(const char *path, GError **err)
 
     if (!msg)
         g_set_error(err, G_FILE_ERROR, G_FILE_ERROR_INVAL,
-                    "«%s» no parece un mensaje de correo válido", path);
+                    _("“%s” does not look like a valid email message"), path);
     return msg;
 }
 
@@ -57,7 +58,7 @@ msg_from_display(GMimeMessage *msg)
     const char          *name;
 
     if (!list || internet_address_list_length(list) == 0)
-        return g_strdup("(sin remitente)");
+        return g_strdup(_("(no sender)"));
 
     ia = internet_address_list_get_address(list, 0);
     name = internet_address_get_name(ia);
@@ -416,7 +417,7 @@ msg_summary_new(const char *path)
     s->subject = make_valid(g_mime_message_get_subject(msg));
     if (!*s->subject) {
         g_free(s->subject);
-        s->subject = g_strdup("(sin asunto)");
+        s->subject = g_strdup(_("(no subject)"));
     }
     dt = g_mime_message_get_date(msg);
     s->date = dt ? g_date_time_to_unix(dt) : 0;

@@ -5,6 +5,7 @@
 #include <string.h>
 #include <glib/gstdio.h>
 #include "attach.h"
+#include "i18n.h"
 
 static char *session_tmpdir = NULL;
 
@@ -84,7 +85,7 @@ attach_save(GMimePart *part, const char *path, GError **err)
     gssize            n;
 
     if (!dw) {
-        g_set_error(err, G_FILE_ERROR, G_FILE_ERROR_INVAL, "El adjunto está vacío");
+        g_set_error(err, G_FILE_ERROR, G_FILE_ERROR_INVAL, _("The attachment is empty"));
         return FALSE;
     }
     out = g_mime_stream_fs_open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600, err);
@@ -95,7 +96,7 @@ attach_save(GMimePart *part, const char *path, GError **err)
     g_object_unref(out);   /* cierra el descriptor */
     if (n < 0) {
         g_set_error(err, G_FILE_ERROR, G_FILE_ERROR_IO,
-                    "No se pudo escribir «%s»", path);
+                    _("Could not write “%s”"), path);
         return FALSE;
     }
     return TRUE;
@@ -112,7 +113,7 @@ get_session_tmpdir(GError **err)
         g_free(base);
         if (!g_mkdtemp_full(tmpl, 0700)) {
             g_set_error(err, G_FILE_ERROR, g_file_error_from_errno(errno),
-                        "No se pudo crear el directorio temporal: %s",
+                        _("Could not create the temporary directory: %s"),
                         g_strerror(errno));
             g_free(tmpl);
             return NULL;
@@ -160,10 +161,9 @@ confirm_executable(GtkWidget *parent, const char *name)
     dlg = gtk_message_dialog_new(GTK_WINDOW(gtk_widget_get_toplevel(parent)),
                                  GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING,
                                  GTK_BUTTONS_NONE,
-                                 "«%s» puede ser un programa ejecutable.", name);
+                                 _("“%s” may be an executable program."), name);
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dlg),
-        "Abrir programas recibidos por correo es peligroso. "
-        "¿Querés abrirlo igual?");
+        _("Opening programs received by email is dangerous. Do you want to open it anyway?"));
     gtk_dialog_add_buttons(GTK_DIALOG(dlg),
                            GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
                            GTK_STOCK_OPEN, GTK_RESPONSE_ACCEPT, NULL);

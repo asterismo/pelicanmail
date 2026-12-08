@@ -2,6 +2,7 @@
  * PelicanMail - GPLv3 o posterior */
 #include <string.h>
 #include "probe.h"
+#include "i18n.h"
 
 #define CONNECT_TIMEOUT 5   /* segundos por intento */
 #define TOTAL_TIMEOUT   9   /* segundos para toda la búsqueda */
@@ -36,7 +37,7 @@ typedef struct {
 const char *
 probe_sec_name(AccountSecurity s)
 {
-    return s == SEC_SSL ? "SSL/TLS" : s == SEC_STARTTLS ? "STARTTLS" : "sin cifrar";
+    return s == SEC_SSL ? "SSL/TLS" : s == SEC_STARTTLS ? "STARTTLS" : _("unencrypted");
 }
 
 static void

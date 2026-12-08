@@ -1,0 +1,1140 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR Sculptor Astro Soft
+# This file is distributed under the same license as the pelicanmail package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: pelicanmail\n"
+"Report-Msgid-Bugs-To: https://github.com/asterismo/pelicanmail/issues\n"
+"POT-Creation-Date: 2026-12-07 20:57-0300\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: src/account.c:110
+msgid ""
+"Gmail requires an “app password” (Google Account → Security → 2-Step "
+"Verification → App passwords). Your normal password will not work."
+msgstr ""
+
+#: src/account.c:115
+msgid ""
+"Microsoft no longer accepts user name and password on Outlook.com/Hotmail: "
+"it requires OAuth2, which PelicanMail does not support yet."
+msgstr ""
+
+#: src/account.c:120
+msgid ""
+"Yahoo requires an “app password” generated in the account's security "
+"settings."
+msgstr ""
+
+#: src/account.c:123
+msgid "iCloud requires an “app-specific password” (appleid.apple.com)."
+msgstr ""
+
+#: src/account.c:134
+msgid ""
+"Proton Mail only works through Proton Mail Bridge running on this computer; "
+"use the password the Bridge shows."
+msgstr ""
+
+#: src/account.c:412
+#, c-format
+msgid "Could not write %s: %s"
+msgstr ""
+
+#: src/account.c:418
+#, c-format
+msgid "Error writing %s: %s"
+msgstr ""
+
+#: src/account.c:426
+#, c-format
+msgid "Could not replace %s: %s"
+msgstr ""
+
+#: src/account.c:451
+msgid ""
+" PelicanMail accounts. The passwords are NOT here:\n"
+" they are kept separately in the “passwords” file (permissions 0600)."
+msgstr ""
+
+#: src/account.c:457
+msgid ""
+" PelicanMail passwords, in plain text: only your user\n"
+" should be able to read this file (permissions 0600). Do not share it."
+msgstr ""
+
+#: src/accountdlg.c:63
+msgid "None (insecure)"
+msgstr ""
+
+#: src/accountdlg.c:180 src/accountdlg.c:183
+msgid " · announced by the domain"
+msgstr ""
+
+#: src/accountdlg.c:228
+#, c-format
+msgid ""
+"<b>✓ Servers found.</b> Receive: %s (%d); send: %s (%d). There are more "
+"options in the drop-down list."
+msgstr ""
+
+#: src/accountdlg.c:234
+msgid ""
+"<b>Only the server to receive mail was found.</b> Fill in the other one by "
+"hand with your provider's details."
+msgstr ""
+
+#: src/accountdlg.c:236
+msgid ""
+"<b>Only the server to send mail was found.</b> Fill in the other one by hand "
+"with your provider's details."
+msgstr ""
+
+#: src/accountdlg.c:240
+msgid ""
+"<b>No servers found</b> with the usual names. Enter your provider's "
+"(custom); they are usually on its help page."
+msgstr ""
+
+#: src/accountdlg.c:255
+msgid "First enter your email address."
+msgstr ""
+
+#: src/accountdlg.c:261
+#, c-format
+msgid "Looking for the servers of <b>%s</b>…"
+msgstr ""
+
+#: src/accountdlg.c:279
+#, c-format
+msgid "<b>✓</b> %s answers."
+msgstr ""
+
+#: src/accountdlg.c:280
+#, c-format
+msgid "<b>✗</b> %s does not answer: %s"
+msgstr ""
+
+#: src/accountdlg.c:294 src/accountdlg.c:387
+msgid "The server is missing."
+msgstr ""
+
+#: src/accountdlg.c:298
+msgid "Testing…"
+msgstr ""
+
+#: src/accountdlg.c:329
+msgid "unknown error"
+msgstr ""
+
+#: src/accountdlg.c:349
+#, c-format
+msgid "<b>✓</b> %s:%d answers, but it uses %s: already corrected."
+msgstr ""
+
+#: src/accountdlg.c:354
+#, c-format
+msgid ""
+"<b>✓</b> %s:%d encrypts fine. Its certificate is not signed by a known "
+"authority: you will be asked to accept it when connecting."
+msgstr ""
+
+#: src/accountdlg.c:359
+#, c-format
+msgid "<b>✓</b> %s:%d answers and the encrypted connection works."
+msgstr ""
+
+#: src/accountdlg.c:396
+msgid "Testing the encrypted connection…"
+msgstr ""
+
+#: src/accountdlg.c:424
+msgid "Your _name:"
+msgstr ""
+
+#: src/accountdlg.c:425
+msgid "The name recipients see, e.g. “Ana Pérez”"
+msgstr ""
+
+#: src/accountdlg.c:427
+msgid "_Email:"
+msgstr ""
+
+#: src/accountdlg.c:427
+msgid "Your address, e.g. ana@example.org"
+msgstr ""
+
+#: src/accountdlg.c:430 src/accountdlg.c:476
+msgid "_Password:"
+msgstr ""
+
+#: src/accountdlg.c:431 src/mainwin.c:477
+msgid "_Remember the password"
+msgstr ""
+
+#: src/accountdlg.c:433
+msgid ""
+"It is saved in ~/.config/pelicanmail/passwords, a file only your user can "
+"read. If you don't remember it, it will be asked for when connecting."
+msgstr ""
+
+#: src/accountdlg.c:441
+msgid "A_ccount name:"
+msgstr ""
+
+#: src/accountdlg.c:442
+msgid "How the account shows in PelicanMail, e.g. “Personal” or “University”"
+msgstr ""
+
+#: src/accountdlg.c:455
+msgid "IMAP (mail stays on the server)"
+msgstr ""
+
+#: src/accountdlg.c:457
+msgid "POP3 (downloaded to this computer)"
+msgstr ""
+
+#: src/accountdlg.c:458
+msgid "_Protocol:"
+msgstr ""
+
+#: src/accountdlg.c:461
+msgid "_Server:"
+msgstr ""
+
+#: src/accountdlg.c:462 src/accountdlg.c:528
+msgid "Choose one of those found or enter yours"
+msgstr ""
+
+#: src/accountdlg.c:468 src/accountdlg.c:534
+msgid "Port:"
+msgstr ""
+
+#: src/accountdlg.c:470 src/accountdlg.c:536
+msgid "S_ecurity:"
+msgstr ""
+
+#: src/accountdlg.c:472 src/accountdlg.c:548
+msgid "_User name:"
+msgstr ""
+
+#: src/accountdlg.c:473
+msgid "It is almost always the full email address"
+msgstr ""
+
+#: src/accountdlg.c:484
+msgid "_Detect servers"
+msgstr ""
+
+#: src/accountdlg.c:488
+msgid ""
+"Looks in the domain's DNS and tries imap., mail., pop., smtp. on the usual "
+"ports"
+msgstr ""
+
+#: src/accountdlg.c:490 src/accountdlg.c:556
+msgid "_Test connection"
+msgstr ""
+
+#: src/accountdlg.c:527
+msgid "_SMTP server:"
+msgstr ""
+
+#: src/accountdlg.c:537
+msgid "The server requires _authentication"
+msgstr ""
+
+#: src/accountdlg.c:541
+msgid "Use the _same user name and password as for receiving"
+msgstr ""
+
+#: src/accountdlg.c:550
+msgid "Pass_word:"
+msgstr ""
+
+#: src/accountdlg.c:578
+msgid "It is added at the end of each message, after “-- ”."
+msgstr ""
+
+#: src/accountdlg.c:693
+msgid "The email address does not look valid."
+msgstr ""
+
+#: src/accountdlg.c:695
+msgid "The incoming server is missing."
+msgstr ""
+
+#: src/accountdlg.c:697
+msgid "The incoming server user name is missing."
+msgstr ""
+
+#: src/accountdlg.c:699
+msgid "The outgoing server (SMTP) is missing."
+msgstr ""
+
+#: src/accountdlg.c:725
+msgid "This account connects without encryption."
+msgstr ""
+
+#: src/accountdlg.c:727
+msgid ""
+"Your user name, your password and your mail would travel in plain sight of "
+"anyone on the network. Use SSL/TLS or STARTTLS unless you know what you are "
+"doing (for example, a local server)."
+msgstr ""
+
+#: src/accountdlg.c:731
+msgid "_Review"
+msgstr ""
+
+#: src/accountdlg.c:732
+msgid "Save _anyway"
+msgstr ""
+
+#: src/accountdlg.c:776 src/probe.c:40
+msgid "unencrypted"
+msgstr ""
+
+#: src/accountdlg.c:798
+#, c-format
+msgid ""
+"<b>Your provider was recognized: %s.</b> The details were filled in; "
+"normally there is nothing to change."
+msgstr ""
+
+#: src/accountdlg.c:803
+msgid ""
+"Your provider is not known, so <b>its servers are looked up</b> (DNS and "
+"typical names like imap., mail. or smtp.). You can also enter them by hand."
+msgstr ""
+
+#: src/accountdlg.c:820
+msgid "no authentication"
+msgstr ""
+
+#: src/accountdlg.c:821
+msgid "same user name as for receiving"
+msgstr ""
+
+#: src/accountdlg.c:822
+#, c-format
+msgid "user %s"
+msgstr ""
+
+#: src/accountdlg.c:824
+#, c-format
+msgid ""
+"<b>%s</b> &lt;%s&gt;\n"
+"\n"
+"<b>Receive:</b> %s on %s:%d (%s)\n"
+"          user %s\n"
+"<b>Send:</b> SMTP on %s:%d (%s)\n"
+"          %s\n"
+"\n"
+"<b>Password:</b> %s\n"
+"\n"
+"Press <b>Apply</b> to save the account. You can change everything later in "
+"<i>Edit → Accounts</i>."
+msgstr ""
+
+#: src/accountdlg.c:833
+msgid "not saved; it will be asked for when connecting"
+msgstr ""
+
+#: src/accountdlg.c:835
+msgid "saved in ~/.config/pelicanmail/passwords (only you can read it)"
+msgstr ""
+
+#: src/accountdlg.c:836
+msgid "you did not enter it; it will be asked for when connecting"
+msgstr ""
+
+#: src/accountdlg.c:858 src/accountdlg.c:1052
+msgid "Could not save the account"
+msgstr ""
+
+#: src/accountdlg.c:907
+msgid "New Email Account"
+msgstr ""
+
+#: src/accountdlg.c:916
+msgid ""
+"<big><b>Let's set up your email</b></big>\n"
+"\n"
+"In three steps: your details, the server to receive and the server to send. "
+"For the best-known providers PelicanMail fills in the servers by itself.\n"
+"\n"
+"You will need your address and your password (or the “app password”, if your "
+"provider asks for one)."
+msgstr ""
+
+#: src/accountdlg.c:924
+msgid "Welcome"
+msgstr ""
+
+#: src/accountdlg.c:928
+msgid "These details appear in the emails you send."
+msgstr ""
+
+#: src/accountdlg.c:932
+msgid "Your details"
+msgstr ""
+
+#: src/accountdlg.c:938
+msgid "Receiving mail"
+msgstr ""
+
+#: src/accountdlg.c:941
+msgid "The SMTP server is the one that sends your mail."
+msgstr ""
+
+#: src/accountdlg.c:945
+msgid "Sending mail"
+msgstr ""
+
+#: src/accountdlg.c:958
+msgid "Done"
+msgstr ""
+
+#: src/accountdlg.c:1009
+#, c-format
+msgid "Account: %s"
+msgstr ""
+
+#: src/accountdlg.c:1022
+msgid "_General"
+msgstr ""
+
+#: src/accountdlg.c:1024
+msgid "_Receiving"
+msgstr ""
+
+#: src/accountdlg.c:1026
+msgid "_Sending"
+msgstr ""
+
+#: src/accountdlg.c:1028
+msgid "Si_gnature"
+msgstr ""
+
+#: src/accountdlg.c:1158
+#, c-format
+msgid "Delete the account “%s”?"
+msgstr ""
+
+#: src/accountdlg.c:1160
+msgid ""
+"The settings and the saved password are deleted. The mail on the server is "
+"not touched."
+msgstr ""
+
+#: src/accountdlg.c:1171 src/accountdlg.c:1187
+msgid "Could not save"
+msgstr ""
+
+#: src/accountdlg.c:1214 src/mainwin.c:1430
+msgid "Accounts"
+msgstr ""
+
+#: src/accountdlg.c:1233
+msgid "Account"
+msgstr ""
+
+#: src/accountdlg.c:1237
+msgid "Email"
+msgstr ""
+
+#: src/accountdlg.c:1242
+msgid "Server"
+msgstr ""
+
+#: src/accountdlg.c:1255
+msgid "_Add…"
+msgstr ""
+
+#: src/accountdlg.c:1256
+msgid "_Edit…"
+msgstr ""
+
+#: src/accountdlg.c:1258
+msgid "_Delete"
+msgstr ""
+
+#: src/accountdlg.c:1260
+msgid "De_fault"
+msgstr ""
+
+#: src/accountdlg.c:1261
+msgid "The account used to send if you don't choose another one"
+msgstr ""
+
+#: src/attach.c:88
+msgid "The attachment is empty"
+msgstr ""
+
+#: src/attach.c:99
+#, c-format
+msgid "Could not write “%s”"
+msgstr ""
+
+#: src/attach.c:116
+#, c-format
+msgid "Could not create the temporary directory: %s"
+msgstr ""
+
+#: src/attach.c:164
+#, c-format
+msgid "“%s” may be an executable program."
+msgstr ""
+
+#: src/attach.c:166
+msgid ""
+"Opening programs received by email is dangerous. Do you want to open it "
+"anyway?"
+msgstr ""
+
+#: src/crypto.c:14
+msgid "ultimate"
+msgstr ""
+
+#: src/crypto.c:15
+msgid "full"
+msgstr ""
+
+#: src/crypto.c:16
+msgid "marginal"
+msgstr ""
+
+#: src/crypto.c:17
+msgid "none"
+msgstr ""
+
+#: src/crypto.c:18
+msgid "unknown"
+msgstr ""
+
+#: src/crypto.c:42
+#, c-format
+msgid "the key 0x%s"
+msgstr ""
+
+#: src/crypto.c:43
+msgid "an unknown key"
+msgstr ""
+
+#: src/crypto.c:68
+#, c-format
+msgid ""
+"INVALID signature! The message was modified or the signature does not match "
+"(signer: %s)."
+msgstr ""
+
+#: src/crypto.c:73
+#, c-format
+msgid "Signed with a REVOKED key: %s."
+msgstr ""
+
+#: src/crypto.c:76
+#, c-format
+msgid ""
+"The signature cannot be checked: the public key 0x%s is missing. Import it "
+"to verify it."
+msgstr ""
+
+#: src/crypto.c:82
+msgid "The signature could not be checked (GnuPG error)."
+msgstr ""
+
+#: src/crypto.c:85
+#, c-format
+msgid "Correct signature from %s, but %s has expired."
+msgstr ""
+
+#: src/crypto.c:90
+#, c-format
+msgid "Valid signature from %s."
+msgstr ""
+
+#: src/crypto.c:94
+#, c-format
+msgid "Correct signature from %s, but the key is not verified (trust %s)."
+msgstr ""
+
+#: src/crypto.c:98
+#, c-format
+msgid ""
+"Signer: %s\n"
+"Fingerprint: %s\n"
+"Signed: %s\n"
+"Key trust: %s"
+msgstr ""
+
+#: src/crypto.c:99
+msgid "(unknown)"
+msgstr ""
+
+#: src/crypto.c:99
+msgid "(no date)"
+msgstr ""
+
+#: src/crypto.c:128
+#, c-format
+msgid "The signature could not be checked: %s"
+msgstr ""
+
+#: src/crypto.c:178
+msgid "unknown reason"
+msgstr ""
+
+#: src/crypto.c:182
+msgid "You don't have the private key this message was encrypted for."
+msgstr ""
+
+#: src/crypto.c:185
+msgid "The passphrase request was cancelled."
+msgstr ""
+
+#: src/crypto.c:187
+msgid "The encrypted block is damaged or incomplete."
+msgstr ""
+
+#: src/crypto.c:189
+msgid "The passphrase is not correct."
+msgstr ""
+
+#: src/crypto.c:191
+#, c-format
+msgid "Could not decrypt: %s"
+msgstr ""
+
+#: src/imap.c:221
+msgid "The server closed the connection"
+msgstr ""
+
+#: src/imap.c:239
+msgid "The connection was lost in the middle of a message"
+msgstr ""
+
+#: src/imap.c:412
+#, c-format
+msgid "Issued to: %s\n"
+msgstr ""
+
+#: src/imap.c:414
+#, c-format
+msgid "Issued by: %s\n"
+msgstr ""
+
+#: src/imap.c:416
+msgid "• It is not signed by any authority the system trusts (self-signed?).\n"
+msgstr ""
+
+#: src/imap.c:419
+msgid "• It does not match the server name.\n"
+msgstr ""
+
+#: src/imap.c:421
+msgid "• It is not valid yet (wrong system time?).\n"
+msgstr ""
+
+#: src/imap.c:423
+msgid "• It has expired.\n"
+msgstr ""
+
+#: src/imap.c:425
+msgid "• It was revoked.\n"
+msgstr ""
+
+#: src/imap.c:427
+msgid "• It uses an insecure algorithm.\n"
+msgstr ""
+
+#: src/imap.c:478
+#, c-format
+msgid "TLS not available (is glib-networking missing?): %s"
+msgstr ""
+
+#: src/imap.c:488 src/mainwin.c:639
+#, c-format
+msgid "The certificate of %s is not trusted"
+msgstr ""
+
+#: src/imap.c:492
+msgid "TLS error: "
+msgstr ""
+
+#: src/imap.c:587
+#, c-format
+msgid ""
+"TLS error on port %d: %s. Check that the port and the security match (993 = "
+"SSL/TLS, 143 = STARTTLS)."
+msgstr ""
+
+#: src/imap.c:623
+#, c-format
+msgid "The server rejected the connection: %s"
+msgstr ""
+
+#: src/imap.c:635
+#, c-format
+msgid ""
+"The server offers no encryption on port %d (neither direct TLS nor "
+"STARTTLS); try SSL/TLS on port 993"
+msgstr ""
+
+#: src/imap.c:752
+msgid "The server does not allow logging in without encryption"
+msgstr ""
+
+#: src/imap.c:756
+msgid ""
+"The server does not offer AUTH=PLAIN and the user name or password has "
+"characters LOGIN does not allow"
+msgstr ""
+
+#: src/imap.c:771
+#, c-format
+msgid "Wrong user name or password (%s)"
+msgstr ""
+
+#: src/imap.c:1081
+#, c-format
+msgid "The server did not return message %u"
+msgstr ""
+
+#: src/mailsync.c:291
+#, c-format
+msgid "Connecting to %s…"
+msgstr ""
+
+#: src/mailsync.c:310
+msgid "Unknown error"
+msgstr ""
+
+#: src/mailsync.c:419
+#, c-format
+msgid "Downloading %u of %u…"
+msgstr ""
+
+#: src/mailsync.c:430
+#, c-format
+msgid "Downloading headers: %u of %u…"
+msgstr ""
+
+#: src/mailsync.c:543 src/mailsync.c:852 src/mainwin.c:581
+msgid "Inbox"
+msgstr ""
+
+#: src/mailsync.c:544
+#, c-format
+msgid "%s up to date (%u unread)"
+msgstr ""
+
+#: src/main.c:25
+#, c-format
+msgid ""
+"Usage: %s [FOLDER | MESSAGE.eml ...]\n"
+"\n"
+"  FOLDER        mail folder (Maildir or with .eml files)\n"
+"  MESSAGE.eml   one or more single messages\n"
+"\n"
+"Without arguments it opens ~/Mail if it exists.\n"
+msgstr ""
+
+#: src/mainwin.c:329
+#, c-format
+msgid "Reading messages… %u of %u"
+msgstr ""
+
+#: src/mainwin.c:335
+#, c-format
+msgid "%d message"
+msgid_plural "%d messages"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/mainwin.c:390
+msgid "Empty folder"
+msgstr ""
+
+#: src/mainwin.c:457
+msgid "Password"
+msgstr ""
+
+#: src/mainwin.c:464
+#, c-format
+msgid "%s%s<b>Password for %s</b> (%s on %s):"
+msgstr ""
+
+#: src/mainwin.c:582
+#, c-format
+msgid "Updating %s…"
+msgstr ""
+
+#: src/mainwin.c:586
+msgid "Offline: showing the local copy"
+msgstr ""
+
+#: src/mainwin.c:614
+msgid "Downloading the message…"
+msgstr ""
+
+#: src/mainwin.c:641
+#, c-format
+msgid ""
+"%s\n"
+"SHA-256 fingerprint:\n"
+"%s\n"
+"\n"
+"If someone intercepted the connection, they could read your password and "
+"your mail. Only trust it if you know the server uses this certificate (for "
+"example, a self-signed one from your provider or your institution) and you "
+"compared the fingerprint."
+msgstr ""
+
+#: src/mainwin.c:647
+msgid "_Trust this certificate"
+msgstr ""
+
+#: src/mainwin.c:664
+#, c-format
+msgid "%s: connection cancelled (untrusted certificate)"
+msgstr ""
+
+#: src/mainwin.c:702 src/mainwin.c:911 src/mainwin.c:1247
+#, c-format
+msgid "Error: %s"
+msgstr ""
+
+#: src/mainwin.c:705
+msgid "Message downloaded"
+msgstr ""
+
+#: src/mainwin.c:724
+#, c-format
+msgid ""
+"The server rejected the login:\n"
+"%s"
+msgstr ""
+
+#: src/mainwin.c:741
+#, c-format
+msgid "%s: offline (password rejected)"
+msgstr ""
+
+#: src/mainwin.c:748
+#, c-format
+msgid ""
+"%s: port %d uses STARTTLS; fix the account settings (it is still an "
+"encrypted connection)"
+msgstr ""
+
+#: src/mainwin.c:829
+#, c-format
+msgid "%s — POP3 is not supported yet; it comes in an upcoming stage."
+msgstr ""
+
+#: src/mainwin.c:831
+#, c-format
+msgid "%s — looking for folders on %s…"
+msgstr ""
+
+#: src/mainwin.c:926
+msgid "Open Mail Folder"
+msgstr ""
+
+#: src/mainwin.c:942
+msgid "Open Message"
+msgstr ""
+
+#: src/mainwin.c:949
+msgid "Email messages (*.eml)"
+msgstr ""
+
+#: src/mainwin.c:954
+msgid "All files"
+msgstr ""
+
+#: src/mainwin.c:988
+msgid "Lightweight GTK2 email client"
+msgstr ""
+
+#: src/mainwin.c:989
+msgid "GNU GPL version 3 or later"
+msgstr ""
+
+#: src/mainwin.c:1289
+msgid "Welcome to PelicanMail!"
+msgstr ""
+
+#: src/mainwin.c:1291
+msgid ""
+"You have not set up any email account yet. Do you want to do it now? You can "
+"always do it later from the Accounts button."
+msgstr ""
+
+#: src/mainwin.c:1293
+msgid "_Not now"
+msgstr ""
+
+#: src/mainwin.c:1294
+msgid "_Set Up an Account"
+msgstr ""
+
+#: src/mainwin.c:1348
+msgid "Open _Folder…"
+msgstr ""
+
+#: src/mainwin.c:1350
+msgid "Open _Message…"
+msgstr ""
+
+#: src/mainwin.c:1353
+msgid "_Quit"
+msgstr ""
+
+#: src/mainwin.c:1355
+msgid "_File"
+msgstr ""
+
+#: src/mainwin.c:1360
+msgid "_Accounts…"
+msgstr ""
+
+#: src/mainwin.c:1362
+msgid "_New Account…"
+msgstr ""
+
+#: src/mainwin.c:1364
+msgid "_Edit"
+msgstr ""
+
+#: src/mainwin.c:1369
+msgid "Message _Preview"
+msgstr ""
+
+#: src/mainwin.c:1373
+msgid "_Thumbnails of Attached Images"
+msgstr ""
+
+#: src/mainwin.c:1378
+msgid "_Classic Layout (list on top, message below)"
+msgstr ""
+
+#: src/mainwin.c:1379
+msgid "_3-Column Layout"
+msgstr ""
+
+#: src/mainwin.c:1389
+msgid "_Reload Folder"
+msgstr ""
+
+#: src/mainwin.c:1391
+msgid "_View"
+msgstr ""
+
+#: src/mainwin.c:1396
+msgid "_About"
+msgstr ""
+
+#: src/mainwin.c:1398
+msgid "_Help"
+msgstr ""
+
+#: src/mainwin.c:1412
+msgid "Folder"
+msgstr ""
+
+#: src/mainwin.c:1413
+msgid "Open a mail folder (Maildir or .eml)"
+msgstr ""
+
+#: src/mainwin.c:1418
+msgid "Message"
+msgstr ""
+
+#: src/mainwin.c:1419
+msgid "Open .eml files"
+msgstr ""
+
+#: src/mainwin.c:1424
+msgid "Reload"
+msgstr ""
+
+#: src/mainwin.c:1431
+msgid "Add, edit or delete email accounts"
+msgstr ""
+
+#: src/mainwin.c:1447
+msgid "Folders"
+msgstr ""
+
+#: src/mainwin.c:1531
+msgid "Sort by attachments"
+msgstr ""
+
+#: src/mainwin.c:1540
+msgid "Sort by signature/encryption"
+msgstr ""
+
+#: src/mainwin.c:1546
+msgid "Subject"
+msgstr ""
+
+#: src/mainwin.c:1547
+msgid "Date"
+msgstr ""
+
+#: src/mainwin.c:1548
+msgid "Size"
+msgstr ""
+
+#: src/mainwin.c:1555
+msgid "Messages"
+msgstr ""
+
+#: src/mainwin.c:1640
+msgid "Ready. Open a mail folder (Maildir or .eml) with File → Open Folder."
+msgstr ""
+
+#: src/message.c:34
+#, c-format
+msgid "“%s” does not look like a valid email message"
+msgstr ""
+
+#: src/message.c:61
+msgid "(no sender)"
+msgstr ""
+
+#: src/message.c:420 src/msgview.c:789 src/msgview.c:833
+msgid "(no subject)"
+msgstr ""
+
+#: src/msgview.c:13
+msgid "From:"
+msgstr ""
+
+#: src/msgview.c:13
+msgid "To:"
+msgstr ""
+
+#: src/msgview.c:13
+msgid "Cc:"
+msgstr ""
+
+#: src/msgview.c:13
+msgid "Date:"
+msgstr ""
+
+#: src/msgview.c:72
+msgid "Could not open the attachment"
+msgstr ""
+
+#: src/msgview.c:87
+msgid "Save Attachment"
+msgstr ""
+
+#: src/msgview.c:102
+msgid "Could not save the attachment"
+msgstr ""
+
+#: src/msgview.c:139
+msgid "Save All Attachments In…"
+msgstr ""
+
+#: src/msgview.c:156
+msgid "Could not save an attachment"
+msgstr ""
+
+#: src/msgview.c:208
+msgid "Open With…"
+msgstr ""
+
+#: src/msgview.c:218
+#, c-format
+msgid ""
+"Choose the application to open <b>%s</b>\n"
+"<small>(%s)</small>"
+msgstr ""
+
+#: src/msgview.c:249
+#, c-format
+msgid "_Always use for %s"
+msgstr ""
+
+#: src/msgview.c:365
+msgid "_Open"
+msgstr ""
+
+#: src/msgview.c:379
+msgid "Open _With"
+msgstr ""
+
+#: src/msgview.c:395
+msgid "_Other Application…"
+msgstr ""
+
+#: src/msgview.c:399
+msgid "_Save As…"
+msgstr ""
+
+#: src/msgview.c:630
+#, c-format
+msgid ""
+"%u attachment\n"
+"%s"
+msgid_plural ""
+"%u attachments\n"
+"%s"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/msgview.c:650
+msgid "Hide header details"
+msgstr ""
+
+#: src/msgview.c:651
+msgid "Show all header details"
+msgstr ""
+
+#: src/msgview.c:681
+#, c-format
+msgid "<b>Encrypted message.</b> %s"
+msgstr ""
+
+#: src/msgview.c:691
+#, c-format
+msgid "<b>Encrypted message</b>, decrypted with your key%s%s."
+msgstr ""
+
+#: src/msgview.c:964
+msgid "Open the selected attachment"
+msgstr ""
+
+#: src/msgview.c:967
+msgid "Save the selected attachment as…"
+msgstr ""
+
+#: src/msgview.c:979
+msgid ""
+"Double click: open with the system program · Right click: open with… / save "
+"as… · Drag: copy to a folder"
+msgstr ""
+
+#: src/msgview.c:1016
+msgid "Save _All…"
+msgstr ""
+
+#: src/msgview.c:1019
+msgid "Save all attachments to a folder"
+msgstr ""

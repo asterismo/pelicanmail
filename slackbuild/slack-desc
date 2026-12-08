@@ -1,0 +1,19 @@
+# HOW TO EDIT THIS FILE:
+# The "handy ruler" below makes it easier to edit a package description.
+# Line up the first '|' above the ':' following the base package name, and
+# the '|' on the right side marks the last column you can put a character in.
+# You must make exactly 11 lines for the formatting to be correct.  It's also
+# customary to leave one space after the ':' except on otherwise blank lines.
+
+           |-----handy-ruler------------------------------------------------------|
+pelicanmail: pelicanmail (cliente de correo liviano)
+pelicanmail:
+pelicanmail: PelicanMail es un cliente de correo en C y GTK2, al estilo Sylpheed:
+pelicanmail: IMAP y POP3/SMTP con TLS, configuracion automatica de cuentas,
+pelicanmail: firma y cifrado OpenPGP con GnuPG, adjuntos y vista de mensajes
+pelicanmail: MIME con GMime. Funciona en Slackware de 32 y 64 bits.
+pelicanmail: En es, en, pt, fr, it y de.
+pelicanmail:
+pelicanmail: Homepage: https://github.com/asterismo/pelicanmail
+pelicanmail:
+pelicanmail:

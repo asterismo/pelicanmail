@@ -9,8 +9,9 @@
 #include "accountdlg.h"
 #include "mailsync.h"
 #include "imap.h"
+#include "i18n.h"
 
-#define PELICANMAIL_VERSION "0.1.0"
+#define PELICANMAIL_VERSION "0.2.0"
 #define LOAD_BATCH 40
 #define ACCOUNT_PREFIX "cuenta:"   /* F_PATH de las filas de cuentas */
 #define IMAP_PREFIX    "imap:"     /* F_PATH de carpetas IMAP: imap:<cuenta>\n<carpeta> */
@@ -325,13 +326,14 @@ load_batch(gpointer data)
         n++;
     }
     if (mw->pending_pos < mw->pending->len) {
-        set_status(mw, "Leyendo mensajes… %u de %u",
+        set_status(mw, _("Reading messages… %u of %u"),
                    mw->pending_pos, mw->pending->len);
         return TRUE;
     }
-    if (!mw->imap_acc)
-        set_status(mw, "%d mensajes",
-                   gtk_tree_model_iter_n_children(GTK_TREE_MODEL(mw->list), NULL));
+    if (!mw->imap_acc) {
+        int n = gtk_tree_model_iter_n_children(GTK_TREE_MODEL(mw->list), NULL);
+        set_status(mw, ngettext("%d message", "%d messages", n), n);
+    }
     mw->load_id = 0;
     if (mw->reselect_uid) {         /* volver a marcar el mensaje que se miraba */
         GtkTreeIter it;
@@ -385,7 +387,7 @@ start_loading(MainWin *mw, GPtrArray *files)
     mw->pending_pos = 0;
     if (files->len == 0) {
         if (!mw->imap_acc)
-            set_status(mw, "Carpeta vacía");
+            set_status(mw, _("Empty folder"));
         g_ptr_array_free(files, TRUE);
         mw->pending = NULL;
         return;
@@ -452,14 +454,14 @@ ask_password(MainWin *mw, Account *a, const char *why, gboolean *remember)
     GtkWidget *d, *area, *e, *chk, *l;
     char      *msg, *pw = NULL;
 
-    d = gtk_dialog_new_with_buttons("Contraseña", GTK_WINDOW(mw->window), GTK_DIALOG_MODAL,
+    d = gtk_dialog_new_with_buttons(_("Password"), GTK_WINDOW(mw->window), GTK_DIALOG_MODAL,
                                     GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
                                     GTK_STOCK_OK, GTK_RESPONSE_OK, NULL);
     gtk_dialog_set_default_response(GTK_DIALOG(d), GTK_RESPONSE_OK);
     area = gtk_dialog_get_content_area(GTK_DIALOG(d));
     gtk_container_set_border_width(GTK_CONTAINER(area), 10);
     gtk_box_set_spacing(GTK_BOX(area), 8);
-    msg = g_markup_printf_escaped("%s%s<b>Contraseña de %s</b> (%s en %s):",
+    msg = g_markup_printf_escaped(_("%s%s<b>Password for %s</b> (%s on %s):"),
                                   why ? why : "", why ? "\n\n" : "",
                                   a->email, a->in_user, a->in_server);
     l = gtk_label_new(NULL);
@@ -472,7 +474,7 @@ ask_password(MainWin *mw, Account *a, const char *why, gboolean *remember)
     gtk_entry_set_visibility(GTK_ENTRY(e), FALSE);
     gtk_entry_set_activates_default(GTK_ENTRY(e), TRUE);
     gtk_box_pack_start(GTK_BOX(area), e, FALSE, FALSE, 0);
-    chk = gtk_check_button_new_with_mnemonic("_Recordar la contraseña");
+    chk = gtk_check_button_new_with_mnemonic(_("_Remember the password"));
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk), a->remember_password);
     gtk_box_pack_start(GTK_BOX(area), chk, FALSE, FALSE, 0);
     gtk_widget_show_all(d);
@@ -576,12 +578,12 @@ open_imap_folder(MainWin *mw, const char *acc, const char *folder)
     load_imap_list(mw, 0);   /* lo que haya en la caché, al instante */
     if (a && ensure_started(mw, a, TRUE)) {
         char *nice = g_ascii_strcasecmp(folder, "INBOX") ? imap_mutf7_to_utf8(folder)
-                                                         : g_strdup("Entrada");
-        set_status(mw, "Actualizando %s…", nice);
+                                                         : g_strdup(_("Inbox"));
+        set_status(mw, _("Updating %s…"), nice);
         g_free(nice);
         mailsync_sync_folder(acc, folder);
     } else {
-        set_status(mw, "Sin conexión: mostrando la copia local");
+        set_status(mw, _("Offline: showing the local copy"));
     }
 }
 
@@ -609,7 +611,7 @@ imap_message_opened(MainWin *mw, GtkTreeIter *it)
                        L_PATH, &path, -1);
     if (path && strstr(path, G_DIR_SEPARATOR_S ".encabezados" G_DIR_SEPARATOR_S)) {
         mw->pending_uid = uid;
-        set_status(mw, "Descargando el mensaje…");
+        set_status(mw, _("Downloading the message…"));
         mailsync_fetch_body(mw->imap_acc, mw->imap_folder, uid);
     }
     if (unread) {
@@ -634,14 +636,15 @@ cert_dialog(MainWin *mw, Account *a, const SyncEvent *ev)
     }
     d = gtk_message_dialog_new(GTK_WINDOW(mw->window), GTK_DIALOG_MODAL,
                                GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE,
-                               "El certificado de %s no es confiable", a->in_server);
+                               _("The certificate of %s is not trusted"), a->in_server);
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),
-        "%s\nHuella SHA-256:\n%s\n\nSi alguien interceptó la conexión, podría leer tu "
-        "contraseña y tu correo. Confiá solo si sabés que el servidor usa este "
-        "certificado (por ejemplo, uno autofirmado de tu proveedor o tu institución) "
-        "y comparaste la huella.", ev->cert_info ? ev->cert_info : "", pretty->str);
+        _("%s\nSHA-256 fingerprint:\n%s\n\nIf someone intercepted the "
+          "connection, they could read your password and your mail. Only "
+          "trust it if you know the server uses this certificate (for "
+          "example, a self-signed one from your provider or your "
+          "institution) and you compared the fingerprint."), ev->cert_info ? ev->cert_info : "", pretty->str);
     gtk_dialog_add_buttons(GTK_DIALOG(d), GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
-                           "_Confiar en este certificado", GTK_RESPONSE_ACCEPT, NULL);
+                           _("_Trust this certificate"), GTK_RESPONSE_ACCEPT, NULL);
     gtk_dialog_set_default_response(GTK_DIALOG(d), GTK_RESPONSE_CANCEL);
     r = gtk_dialog_run(GTK_DIALOG(d));
     gtk_widget_destroy(d);
@@ -658,7 +661,7 @@ cert_dialog(MainWin *mw, Account *a, const SyncEvent *ev)
             g_ascii_strcasecmp(mw->imap_folder, "INBOX"))
             mailsync_sync_folder(a->id, mw->imap_folder);
     } else {
-        set_status(mw, "%s: conexión cancelada (certificado no confiable)", a->email);
+        set_status(mw, _("%s: connection cancelled (untrusted certificate)"), a->email);
     }
 }
 
@@ -696,10 +699,10 @@ on_sync_event(const SyncEvent *ev, gpointer data)
             if (mw->pending_uid == ev->uid && selected_uid(mw) == ev->uid) {
                 GError *err = NULL;
                 if (!msgview_show_file(mw->mv, ev->path, &err)) {
-                    set_status(mw, "Error: %s", err->message);
+                    set_status(mw, _("Error: %s"), err->message);
                     g_clear_error(&err);
                 } else {
-                    set_status(mw, "Mensaje descargado");
+                    set_status(mw, _("Message downloaded"));
                 }
                 g_free(mw->current_path);
                 mw->current_path = g_strdup(ev->path);
@@ -718,7 +721,7 @@ on_sync_event(const SyncEvent *ev, gpointer data)
     case SYNC_EV_AUTH_ERROR:
         if (!mw->dialog_open) {
             gboolean remember = FALSE;
-            char    *why = g_strdup_printf("El servidor rechazó el inicio de sesión:\n%s",
+            char    *why = g_strdup_printf(_("The server rejected the login:\n%s"),
                                            ev->text);
             char    *pw;
             mw->dialog_open = TRUE;
@@ -735,15 +738,15 @@ on_sync_event(const SyncEvent *ev, gpointer data)
                 memset(pw, 0, strlen(pw));
                 g_free(pw);
             } else {
-                set_status(mw, "%s: sin conexión (contraseña rechazada)", a->email);
+                set_status(mw, _("%s: offline (password rejected)"), a->email);
             }
         }
         break;
     case SYNC_EV_SECURITY:
         a->in_security = (AccountSecurity) ev->uid;
         accounts_save(NULL);
-        set_status(mw, "%s: el puerto %d usa STARTTLS; corregí la configuración de la "
-                   "cuenta (sigue siendo una conexión cifrada)", a->name, a->in_port);
+        set_status(mw, _("%s: port %d uses STARTTLS; fix the account "
+                         "settings (it is still an encrypted connection)"), a->name, a->in_port);
         break;
     case SYNC_EV_CERT_ERROR:
         if (!mw->dialog_open) {
@@ -823,10 +826,9 @@ on_folder_changed(GtkTreeSelection *sel, MainWin *mw)
         g_clear_pointer(&mw->imap_acc, g_free);
         g_clear_pointer(&mw->imap_folder, g_free);
         if (a && a->in_proto == PROTO_POP3) {
-            set_status(mw, "%s — POP3 todavía no está soportado; llega en una etapa "
-                       "próxima.", a->email);
+            set_status(mw, _("%s — POP3 is not supported yet; it comes in an upcoming stage."), a->email);
         } else if (a && ensure_started(mw, a, TRUE)) {
-            set_status(mw, "%s — buscando carpetas en %s…", a->email, a->in_server);
+            set_status(mw, _("%s — looking for folders on %s…"), a->email, a->in_server);
             mailsync_sync_folders(a->id);
         }
     } else if (g_str_has_prefix(path, IMAP_PREFIX)) {
@@ -906,7 +908,7 @@ on_message_changed(GtkTreeSelection *sel, MainWin *mw)
     }
     if (g_strcmp0(path, mw->current_path) != 0) {
         if (!msgview_show_file(mw->mv, path, &err)) {
-            set_status(mw, "Error: %s", err->message);
+            set_status(mw, _("Error: %s"), err->message);
             g_clear_error(&err);
         }
         g_free(mw->current_path);
@@ -921,7 +923,7 @@ on_message_changed(GtkTreeSelection *sel, MainWin *mw)
 static void
 on_open_folder(GtkWidget *w, MainWin *mw)
 {
-    GtkWidget *dlg = gtk_file_chooser_dialog_new("Abrir carpeta de correo",
+    GtkWidget *dlg = gtk_file_chooser_dialog_new(_("Open Mail Folder"),
         GTK_WINDOW(mw->window), GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER,
         GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
         GTK_STOCK_OPEN, GTK_RESPONSE_ACCEPT, NULL);
@@ -937,19 +939,19 @@ on_open_folder(GtkWidget *w, MainWin *mw)
 static void
 on_open_message(GtkWidget *w, MainWin *mw)
 {
-    GtkWidget     *dlg = gtk_file_chooser_dialog_new("Abrir mensaje",
+    GtkWidget     *dlg = gtk_file_chooser_dialog_new(_("Open Message"),
         GTK_WINDOW(mw->window), GTK_FILE_CHOOSER_ACTION_OPEN,
         GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
         GTK_STOCK_OPEN, GTK_RESPONSE_ACCEPT, NULL);
     GtkFileFilter *f = gtk_file_filter_new();
 
     gtk_file_chooser_set_select_multiple(GTK_FILE_CHOOSER(dlg), TRUE);
-    gtk_file_filter_set_name(f, "Mensajes de correo (*.eml)");
+    gtk_file_filter_set_name(f, _("Email messages (*.eml)"));
     gtk_file_filter_add_pattern(f, "*.eml");
     gtk_file_filter_add_mime_type(f, "message/rfc822");
     gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(dlg), f);
     f = gtk_file_filter_new();
-    gtk_file_filter_set_name(f, "Todos los archivos");
+    gtk_file_filter_set_name(f, _("All files"));
     gtk_file_filter_add_pattern(f, "*");
     gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(dlg), f);
 
@@ -983,8 +985,8 @@ on_about(GtkWidget *w, MainWin *mw)
     gtk_show_about_dialog(GTK_WINDOW(mw->window),
         "program-name", "PelicanMail",
         "version", PELICANMAIL_VERSION,
-        "comments", "Cliente de correo liviano en GTK2",
-        "license", "GNU GPL versión 3 o posterior",
+        "comments", _("Lightweight GTK2 email client"),
+        "license", _("GNU GPL version 3 or later"),
         "authors", authors,
         "logo-icon-name", "pelicanmail",
         NULL);
@@ -1242,7 +1244,7 @@ open_message_window(MainWin *mw, const char *path)
     msgview_set_thumbnails(mv, mw->show_thumbs);
     g_signal_connect(win, "destroy", G_CALLBACK(on_msgwin_destroy), mv);
     if (!msgview_show_file(mv, path, &err)) {
-        set_status(mw, "Error: %s", err->message);
+        set_status(mw, _("Error: %s"), err->message);
         g_clear_error(&err);
         gtk_widget_destroy(win);
         return;
@@ -1284,12 +1286,12 @@ mainwin_first_run(MainWin *mw)
 
     d = gtk_message_dialog_new(GTK_WINDOW(mw->window), GTK_DIALOG_MODAL,
                                GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
-                               "¡Bienvenido a PelicanMail!");
+                               _("Welcome to PelicanMail!"));
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),
-        "Todavía no configuraste ninguna cuenta de correo. ¿Querés hacerlo "
-        "ahora? Siempre podés hacerlo después desde el botón Cuentas.");
-    gtk_dialog_add_buttons(GTK_DIALOG(d), "Ahora _no", GTK_RESPONSE_CANCEL,
-                           "_Configurar una cuenta", GTK_RESPONSE_ACCEPT, NULL);
+        _("You have not set up any email account yet. Do you want to do it "
+          "now? You can always do it later from the Accounts button."));
+    gtk_dialog_add_buttons(GTK_DIALOG(d), _("_Not now"), GTK_RESPONSE_CANCEL,
+                           _("_Set Up an Account"), GTK_RESPONSE_ACCEPT, NULL);
     gtk_dialog_set_default_response(GTK_DIALOG(d), GTK_RESPONSE_ACCEPT);
     r = gtk_dialog_run(GTK_DIALOG(d));
     gtk_widget_destroy(d);
@@ -1343,38 +1345,38 @@ build_menubar(MainWin *mw, GtkAccelGroup *accel)
     GtkWidget *m, *top;
 
     m = gtk_menu_new();
-    add_menu_item(m, GTK_STOCK_DIRECTORY, "Abrir _carpeta…", accel, GDK_KEY_o,
+    add_menu_item(m, GTK_STOCK_DIRECTORY, _("Open _Folder…"), accel, GDK_KEY_o,
                   GDK_CONTROL_MASK | GDK_SHIFT_MASK, G_CALLBACK(on_open_folder), mw);
-    add_menu_item(m, GTK_STOCK_OPEN, "Abrir _mensaje…", accel, GDK_KEY_o,
+    add_menu_item(m, GTK_STOCK_OPEN, _("Open _Message…"), accel, GDK_KEY_o,
                   GDK_CONTROL_MASK, G_CALLBACK(on_open_message), mw);
     gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
-    add_menu_item(m, GTK_STOCK_QUIT, "_Salir", accel, GDK_KEY_q,
+    add_menu_item(m, GTK_STOCK_QUIT, _("_Quit"), accel, GDK_KEY_q,
                   GDK_CONTROL_MASK, G_CALLBACK(on_quit), mw);
-    top = gtk_menu_item_new_with_mnemonic("_Archivo");
+    top = gtk_menu_item_new_with_mnemonic(_("_File"));
     gtk_menu_item_set_submenu(GTK_MENU_ITEM(top), m);
     gtk_menu_shell_append(GTK_MENU_SHELL(bar), top);
 
     m = gtk_menu_new();
-    add_menu_item(m, GTK_STOCK_PREFERENCES, "_Cuentas…", accel, 0, 0,
+    add_menu_item(m, GTK_STOCK_PREFERENCES, _("_Accounts…"), accel, 0, 0,
                   G_CALLBACK(on_accounts), mw);
-    add_menu_item(m, GTK_STOCK_ADD, "_Nueva cuenta…", accel, 0, 0,
+    add_menu_item(m, GTK_STOCK_ADD, _("_New Account…"), accel, 0, 0,
                   G_CALLBACK(on_new_account), mw);
-    top = gtk_menu_item_new_with_mnemonic("_Editar");
+    top = gtk_menu_item_new_with_mnemonic(_("_Edit"));
     gtk_menu_item_set_submenu(GTK_MENU_ITEM(top), m);
     gtk_menu_shell_append(GTK_MENU_SHELL(bar), top);
 
     m = gtk_menu_new();
-    mw->mi_preview = gtk_check_menu_item_new_with_mnemonic("_Vista previa del mensaje");
+    mw->mi_preview = gtk_check_menu_item_new_with_mnemonic(_("Message _Preview"));
     gtk_widget_add_accelerator(mw->mi_preview, "activate", accel, GDK_KEY_F8, 0,
                                GTK_ACCEL_VISIBLE);
     gtk_menu_shell_append(GTK_MENU_SHELL(m), mw->mi_preview);
-    mw->mi_thumbs = gtk_check_menu_item_new_with_mnemonic("_Miniaturas de imágenes adjuntas");
+    mw->mi_thumbs = gtk_check_menu_item_new_with_mnemonic(_("_Thumbnails of Attached Images"));
     gtk_menu_shell_append(GTK_MENU_SHELL(m), mw->mi_thumbs);
     gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
     {
         GSList *grp = NULL;
-        const char *names[2] = { "Diseño _clásico (lista arriba, mensaje abajo)",
-                                 "Diseño en _3 columnas" };
+        const char *names[2] = { _("_Classic Layout (list on top, message below)"),
+                                 _("_3-Column Layout") };
         int i;
         for (i = 0; i < 2; i++) {
             mw->mi_layout[i] = gtk_radio_menu_item_new_with_mnemonic(grp, names[i]);
@@ -1384,16 +1386,16 @@ build_menubar(MainWin *mw, GtkAccelGroup *accel)
         }
     }
     gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
-    add_menu_item(m, GTK_STOCK_REFRESH, "_Recargar carpeta", accel, GDK_KEY_F5,
+    add_menu_item(m, GTK_STOCK_REFRESH, _("_Reload Folder"), accel, GDK_KEY_F5,
                   0, G_CALLBACK(on_reload), mw);
-    top = gtk_menu_item_new_with_mnemonic("_Ver");
+    top = gtk_menu_item_new_with_mnemonic(_("_View"));
     gtk_menu_item_set_submenu(GTK_MENU_ITEM(top), m);
     gtk_menu_shell_append(GTK_MENU_SHELL(bar), top);
 
     m = gtk_menu_new();
-    add_menu_item(m, GTK_STOCK_ABOUT, "_Acerca de", accel, 0, 0,
+    add_menu_item(m, GTK_STOCK_ABOUT, _("_About"), accel, 0, 0,
                   G_CALLBACK(on_about), mw);
-    top = gtk_menu_item_new_with_mnemonic("Ay_uda");
+    top = gtk_menu_item_new_with_mnemonic(_("_Help"));
     gtk_menu_item_set_submenu(GTK_MENU_ITEM(top), m);
     gtk_menu_shell_append(GTK_MENU_SHELL(bar), top);
     return bar;
@@ -1407,26 +1409,26 @@ build_toolbar(MainWin *mw)
 
     gtk_toolbar_set_style(GTK_TOOLBAR(tb), GTK_TOOLBAR_BOTH);
     it = gtk_tool_button_new_from_stock(GTK_STOCK_DIRECTORY);
-    gtk_tool_button_set_label(GTK_TOOL_BUTTON(it), "Carpeta");
-    gtk_widget_set_tooltip_text(GTK_WIDGET(it), "Abrir una carpeta de correo (Maildir o .eml)");
+    gtk_tool_button_set_label(GTK_TOOL_BUTTON(it), _("Folder"));
+    gtk_widget_set_tooltip_text(GTK_WIDGET(it), _("Open a mail folder (Maildir or .eml)"));
     g_signal_connect(it, "clicked", G_CALLBACK(on_open_folder), mw);
     gtk_toolbar_insert(GTK_TOOLBAR(tb), it, -1);
 
     it = gtk_tool_button_new_from_stock(GTK_STOCK_OPEN);
-    gtk_tool_button_set_label(GTK_TOOL_BUTTON(it), "Mensaje");
-    gtk_widget_set_tooltip_text(GTK_WIDGET(it), "Abrir archivos .eml");
+    gtk_tool_button_set_label(GTK_TOOL_BUTTON(it), _("Message"));
+    gtk_widget_set_tooltip_text(GTK_WIDGET(it), _("Open .eml files"));
     g_signal_connect(it, "clicked", G_CALLBACK(on_open_message), mw);
     gtk_toolbar_insert(GTK_TOOLBAR(tb), it, -1);
 
     it = gtk_tool_button_new_from_stock(GTK_STOCK_REFRESH);
-    gtk_tool_button_set_label(GTK_TOOL_BUTTON(it), "Recargar");
+    gtk_tool_button_set_label(GTK_TOOL_BUTTON(it), _("Reload"));
     g_signal_connect(it, "clicked", G_CALLBACK(on_reload), mw);
     gtk_toolbar_insert(GTK_TOOLBAR(tb), it, -1);
 
     gtk_toolbar_insert(GTK_TOOLBAR(tb), gtk_separator_tool_item_new(), -1);
     it = gtk_tool_button_new_from_stock(GTK_STOCK_PREFERENCES);
-    gtk_tool_button_set_label(GTK_TOOL_BUTTON(it), "Cuentas");
-    gtk_widget_set_tooltip_text(GTK_WIDGET(it), "Agregar, editar o eliminar cuentas de correo");
+    gtk_tool_button_set_label(GTK_TOOL_BUTTON(it), _("Accounts"));
+    gtk_widget_set_tooltip_text(GTK_WIDGET(it), _("Add, edit or delete email accounts"));
     g_signal_connect(it, "clicked", G_CALLBACK(on_accounts), mw);
     gtk_toolbar_insert(GTK_TOOLBAR(tb), it, -1);
     return tb;
@@ -1442,7 +1444,7 @@ build_folder_view(MainWin *mw)
     mw->folders = gtk_tree_store_new(F_N, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
     mw->folder_view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(mw->folders));
     col = gtk_tree_view_column_new();
-    gtk_tree_view_column_set_title(col, "Carpetas");
+    gtk_tree_view_column_set_title(col, _("Folders"));
     r = gtk_cell_renderer_pixbuf_new();
     gtk_tree_view_column_pack_start(col, r, FALSE);
     gtk_tree_view_column_add_attribute(col, r, "stock-id", F_ICON);
@@ -1526,7 +1528,7 @@ build_message_list(MainWin *mw)
     gtk_tree_view_column_set_sizing(col, GTK_TREE_VIEW_COLUMN_FIXED);
     gtk_tree_view_column_set_fixed_width(col, 34);
     gtk_tree_view_column_set_sort_column_id(col, L_NATT);
-    gtk_tree_view_column_set_widget(col, header_icon("mail-attachment", "Ordenar por adjuntos"));
+    gtk_tree_view_column_set_widget(col, header_icon("mail-attachment", _("Sort by attachments")));
     gtk_tree_view_append_column(GTK_TREE_VIEW(mw->list_view), col);
 
     r = gtk_cell_renderer_pixbuf_new();
@@ -1535,20 +1537,22 @@ build_message_list(MainWin *mw)
     gtk_tree_view_column_set_sizing(col, GTK_TREE_VIEW_COLUMN_FIXED);
     gtk_tree_view_column_set_fixed_width(col, 34);
     gtk_tree_view_column_set_sort_column_id(col, L_CRYPTOK);
-    gtk_tree_view_column_set_widget(col, header_icon("dialog-password", "Ordenar por firma/cifrado"));
+    gtk_tree_view_column_set_widget(col, header_icon("dialog-password", _("Sort "
+                                                                          "by "
+                                                                          "signature/encryption")));
     gtk_tree_view_append_column(GTK_TREE_VIEW(mw->list_view), col);
 
     mw->col_wide[0] = add_text_col(mw->list_view, "De", L_FROM, L_FROM, FALSE, 200);
-    mw->col_wide[1] = add_text_col(mw->list_view, "Asunto", L_SUBJECT, L_SUBJECT, TRUE, -1);
-    mw->col_wide[2] = add_text_col(mw->list_view, "Fecha", L_DATESTR, L_DATE, FALSE, 130);
-    col = add_text_col(mw->list_view, "Tamaño", L_SIZESTR, L_SIZE, FALSE, 75);
+    mw->col_wide[1] = add_text_col(mw->list_view, _("Subject"), L_SUBJECT, L_SUBJECT, TRUE, -1);
+    mw->col_wide[2] = add_text_col(mw->list_view, _("Date"), L_DATESTR, L_DATE, FALSE, 130);
+    col = add_text_col(mw->list_view, _("Size"), L_SIZESTR, L_SIZE, FALSE, 75);
     mw->col_wide[3] = col;
 
     /* columna compacta: «remitente · fecha» arriba, asunto abajo */
     r = gtk_cell_renderer_text_new();
     g_object_set(r, "ellipsize", PANGO_ELLIPSIZE_END, NULL);
     col = gtk_tree_view_column_new();
-    gtk_tree_view_column_set_title(col, "Mensajes");
+    gtk_tree_view_column_set_title(col, _("Messages"));
     gtk_tree_view_column_pack_start(col, r, TRUE);
     gtk_tree_view_column_set_cell_data_func(col, r, compact_cell, NULL, NULL);
     gtk_tree_view_column_set_expand(col, TRUE);
@@ -1633,6 +1637,6 @@ mainwin_new(void)
     g_signal_connect(mw->mi_preview, "toggled", G_CALLBACK(on_toggle_preview), mw);
     g_signal_connect(mw->mi_layout[0], "toggled", G_CALLBACK(on_layout), mw);
     g_signal_connect(mw->mi_layout[1], "toggled", G_CALLBACK(on_layout), mw);
-    set_status(mw, "Listo. Abrí una carpeta de correo (Maildir o .eml) con Archivo → Abrir carpeta.");
+    set_status(mw, _("Ready. Open a mail folder (Maildir or .eml) with File → Open Folder."));
     return mw;
 }

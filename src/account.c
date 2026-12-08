@@ -12,6 +12,7 @@
 #include <unistd.h>
 #include <glib/gstdio.h>
 #include "account.h"
+#include "i18n.h"
 
 static GPtrArray *accounts = NULL;
 
@@ -106,20 +107,20 @@ typedef struct {
 static const Provider providers[] = {
     { "gmail.com googlemail.com", "Gmail",
       "imap.gmail.com", 993, "smtp.gmail.com", 587, SEC_STARTTLS, FALSE,
-      "Gmail exige una «contraseña de aplicación» (Cuenta de Google → "
-      "Seguridad → Verificación en dos pasos → Contraseñas de aplicaciones). "
-      "Tu contraseña normal no va a funcionar." },
+      N_("Gmail requires an “app password” (Google Account → Security → "
+         "2-Step Verification → App passwords). Your normal password will "
+         "not work.") },
     { "outlook.com hotmail.com live.com msn.com", "Outlook.com",
       "outlook.office365.com", 993, "smtp-mail.outlook.com", 587, SEC_STARTTLS, FALSE,
-      "Microsoft ya no acepta usuario y contraseña en Outlook.com/Hotmail: "
-      "exige OAuth2, que PelicanMail todavía no soporta." },
+      N_("Microsoft no longer accepts user name and password on "
+         "Outlook.com/Hotmail: it requires OAuth2, which PelicanMail does "
+         "not support yet.") },
     { "yahoo.com yahoo.com.ar yahoo.es ymail.com", "Yahoo",
       "imap.mail.yahoo.com", 993, "smtp.mail.yahoo.com", 465, SEC_SSL, FALSE,
-      "Yahoo exige una «contraseña de aplicación» generada en la "
-      "configuración de seguridad de la cuenta." },
+      N_("Yahoo requires an “app password” generated in the account's security settings.") },
     { "icloud.com me.com mac.com", "iCloud",
       "imap.mail.me.com", 993, "smtp.mail.me.com", 587, SEC_STARTTLS, TRUE,
-      "iCloud exige una «contraseña específica de app» (appleid.apple.com)." },
+      N_("iCloud requires an “app-specific password” (appleid.apple.com).") },
     { "gmx.com gmx.net gmx.de gmx.es", "GMX",
       "imap.gmx.net", 993, "mail.gmx.net", 587, SEC_STARTTLS, FALSE, NULL },
     { "posteo.de posteo.net", "Posteo",
@@ -130,8 +131,8 @@ static const Provider providers[] = {
       "disroot.org", 993, "disroot.org", 587, SEC_STARTTLS, TRUE, NULL },
     { "proton.me protonmail.com pm.me", "Proton Mail (Bridge)",
       "127.0.0.1", 1143, "127.0.0.1", 1025, SEC_STARTTLS, FALSE,
-      "Proton Mail solo funciona a través de Proton Mail Bridge corriendo en "
-      "esta computadora; usá la contraseña que muestra el Bridge." },
+      N_("Proton Mail only works through Proton Mail Bridge running on "
+         "this computer; use the password the Bridge shows.") },
 };
 
 static const Provider *
@@ -156,7 +157,7 @@ const char *
 account_provider_note(const char *email)
 {
     const Provider *p = find_provider(email);
-    return p ? p->note : NULL;
+    return p && p->note ? _(p->note) : NULL;
 }
 
 const char *
@@ -408,13 +409,13 @@ write_private(const char *path, const char *data, int mode, GError **err)
     fd = g_open(tmp, O_WRONLY | O_CREAT | O_TRUNC, mode);
     if (fd < 0) {
         g_set_error(err, G_FILE_ERROR, g_file_error_from_errno(errno),
-                    "No se pudo escribir %s: %s", tmp, g_strerror(errno));
+                    _("Could not write %s: %s"), tmp, g_strerror(errno));
         goto out;
     }
     g_chmod(tmp, mode);   /* por si ya existía con otros permisos */
     if (write(fd, data, len) != (gssize) len || fsync(fd) != 0) {
         g_set_error(err, G_FILE_ERROR, g_file_error_from_errno(errno),
-                    "Error al escribir %s: %s", tmp, g_strerror(errno));
+                    _("Error writing %s: %s"), tmp, g_strerror(errno));
         close(fd);
         g_unlink(tmp);
         goto out;
@@ -422,7 +423,7 @@ write_private(const char *path, const char *data, int mode, GError **err)
     close(fd);
     if (g_rename(tmp, path) != 0) {
         g_set_error(err, G_FILE_ERROR, g_file_error_from_errno(errno),
-                    "No se pudo reemplazar %s: %s", path, g_strerror(errno));
+                    _("Could not replace %s: %s"), path, g_strerror(errno));
         g_unlink(tmp);
         goto out;
     }
@@ -447,14 +448,14 @@ accounts_save(GError **err)
     g_mkdir_with_parents(dir, 0700);
 
     g_key_file_set_comment(kf, NULL, NULL,
-        " Cuentas de PelicanMail. Las contraseñas NO están acá:\n"
-        " se guardan aparte en el archivo «passwords» (permisos 0600).", NULL);
+        _(" PelicanMail accounts. The passwords are NOT here:\n they are "
+          "kept separately in the “passwords” file (permissions 0600)."), NULL);
     if (def)
         g_key_file_set_string(kf, "general", "predeterminada", def->id);
 
     g_key_file_set_comment(pw, NULL, NULL,
-        " Contraseñas de PelicanMail, en texto plano: este archivo solo\n"
-        " debe poder leerlo tu usuario (permisos 0600). No lo compartas.", NULL);
+        _(" PelicanMail passwords, in plain text: only your user\n should "
+          "be able to read this file (permissions 0600). Do not share it."), NULL);
 
     for (i = 0; i < arr->len; i++) {
         Account    *a = arr->pdata[i];
