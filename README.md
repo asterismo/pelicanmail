@@ -46,6 +46,15 @@ igual.
   el diseño y la posición de los divisores.
 - Lee carpetas **Maildir** (`cur/`, `new/`), carpetas **MH** como las de
   Sylpheed (`~/Mail/inbox/1, 2, 3…`) y carpetas con archivos `.eml`.
+- **Carpetas grandes sin esperas**: como Sylpheed, cada carpeta tiene un
+  **índice** con remitente, asunto, fecha, tamaño, adjuntos y cifrado de
+  cada mensaje. La primera vez se leen todos los mensajes; después se lee
+  solo el índice y los mensajes nuevos. Una carpeta de 36 mil mensajes se
+  abre en una fracción de segundo. La lectura va en un hilo aparte, así que
+  la ventana nunca se traba, y la lista tiene filas de alto fijo para que
+  el scroll sea fluido. Los índices de las cuentas IMAP van en su caché; los
+  de las carpetas locales, en `~/.cache/pelicanmail/indices/` (no se escribe
+  nada en tus carpetas). Borrarlos es seguro: se vuelven a armar.
 - Asuntos y remitentes decodificados (RFC 2047) en cualquier codificación,
   **emojis incluidos**.
 - Cuerpo en texto plano; los mensajes que solo traen HTML se convierten a
@@ -334,8 +343,8 @@ ves cuadraditos, el problema es de fuentes, no del programa.
    importantes, mover y borrar; sin conexión~~ ✔
 5. Respaldo completo de una cuenta en `.tar.gz` (carpetas, mensajes y
    configuración) y restaurarlo; panel de cuentas
-6. Carpetas grandes (40–50 mil mensajes): índice por carpeta y menos
-   memoria
+6. ~~Carpetas grandes (40–50 mil mensajes): índice por carpeta y menos
+   memoria~~ ✔
 7. IDLE (correo instantáneo), POP3
 
 La red irá siempre en hilos aparte para no bloquear la interfaz.
@@ -363,6 +372,9 @@ src/smtp.c      cliente SMTP sobre GIO (SSL/TLS, STARTTLS, AUTH PLAIN/LOGIN)
 src/addrbook.c  libreta: direcciones conocidas, contactos, grupos,
                 autocompletar y ventana de la libreta
 src/localstore.c guardar mensajes en carpetas locales (Maildir, MH, .eml)
+src/summary.c   índice por carpeta (resúmenes de los mensajes, como la
+                caché de Sylpheed)
+src/msglist.c   modelo propio de la lista de mensajes sobre el índice
 src/compose.c   ventana de redacción: responder, reenviar, adjuntos,
                 firmar y cifrar, borradores, corrector, direcciones
 src/icons.c     íconos chicos en pixel art (clip, candado, sello, cable,
