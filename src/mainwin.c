@@ -3175,6 +3175,41 @@ add_text_col(GtkWidget *tv, const char *title, int col_text, int sort_col,
     return col;
 }
 
+/* Todas las filas del mismo alto, con o sin emojis. Una fuente de reemplazo
+ * (la de los emojis, o las cajitas con el código si no hay ninguna) puede
+ * ser más alta que la del texto, y GTK midiría distinto esas filas al
+ * moverse con el teclado: la lista «saltaba» un par de píxeles. */
+static void
+fix_row_heights(GtkWidget *tv, GtkStyle *prev, MainWin *mw)
+{
+    PangoLayout *l = gtk_widget_create_pango_layout(tv, NULL);
+    int          h1, h2;
+    GList       *cols, *c;
+
+    pango_layout_set_markup(l, "<b>Ág</b> Ág \xf0\x9f\x98\x80\xf0\x9f\x93\x9a", -1);
+    pango_layout_get_pixel_size(l, NULL, &h1);
+    pango_layout_set_markup(l, "<b>Ág</b>  <small>Ág</small>\n<b>Ág</b> \xf0\x9f\x98\x80", -1);
+    pango_layout_get_pixel_size(l, NULL, &h2);
+    g_object_unref(l);
+
+    cols = gtk_tree_view_get_columns(GTK_TREE_VIEW(tv));
+    for (c = cols; c; c = c->next) {
+        GList *cells = gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(c->data)), *k;
+        int    h = c->data == (gpointer) mw->col_compact ? h2 : h1;
+        for (k = cells; k; k = k->next) {
+            gint ypad;
+            gtk_cell_renderer_get_padding(k->data, NULL, &ypad);
+            gtk_cell_renderer_set_fixed_size(k->data, -1, h + 2 * ypad);
+        }
+        g_list_free(cells);
+    }
+    g_list_free(cols);
+    if (gtk_tree_view_get_fixed_height_mode(GTK_TREE_VIEW(tv))) {   /* volver a medir */
+        gtk_tree_view_set_fixed_height_mode(GTK_TREE_VIEW(tv), FALSE);
+        gtk_tree_view_set_fixed_height_mode(GTK_TREE_VIEW(tv), TRUE);
+    }
+}
+
 static void
 compact_cell(GtkTreeViewColumn *c, GtkCellRenderer *r, GtkTreeModel *m,
              GtkTreeIter *it, gpointer data)
@@ -3329,6 +3364,9 @@ build_message_list(MainWin *mw)
         g_object_set(cells->data, "xalign", 1.0, NULL);
         g_list_free(cells);
     }
+
+    fix_row_heights(mw->list_view, NULL, mw);
+    g_signal_connect(mw->list_view, "style-set", G_CALLBACK(fix_row_heights), mw);
 
     gtk_tree_selection_set_mode(gtk_tree_view_get_selection(GTK_TREE_VIEW(mw->list_view)),
                                 GTK_SELECTION_MULTIPLE);

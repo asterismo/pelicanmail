@@ -10,6 +10,7 @@
 #include <locale.h>
 #include <gtk/gtk.h>
 #include <gmime/gmime.h>
+#include <fontconfig/fontconfig.h>
 #include "mainwin.h"
 #include "tbstyle.h"
 #include "attach.h"
@@ -19,6 +20,48 @@
 #ifndef DATADIR
 #define DATADIR "/usr/local/share"
 #endif
+
+/* Emojis: si ninguna fuente instalada los tiene, Pango dibuja cajitas con
+ * el código. En ese caso se suma, solo para PelicanMail, la fuente Noto
+ * Emoji (monocroma, licencia OFL) que viene con el programa. Si el sistema
+ * ya tiene una (p. ej. Noto Color Emoji) se usa esa. */
+static void
+emoji_font_init(void)
+{
+    static const char *dirs[] = { "data/fonts", DATADIR "/pelicanmail/fonts" };
+    FcPattern *pat;
+    FcCharSet *cs;
+    FcObjectSet *os;
+    FcFontSet *fs;
+    gboolean   have;
+    guint      i;
+
+    if (!FcInit())
+        return;
+    pat = FcPatternCreate();
+    cs = FcCharSetCreate();
+    FcCharSetAddChar(cs, 0x1F600);   /* 😀 */
+    FcCharSetAddChar(cs, 0x1F4DA);   /* 📚 */
+    FcPatternAddCharSet(pat, FC_CHARSET, cs);
+    os = FcObjectSetBuild(FC_FAMILY, NULL);
+    fs = FcFontList(NULL, pat, os);
+    have = fs && fs->nfont > 0;
+    if (fs)
+        FcFontSetDestroy(fs);
+    FcObjectSetDestroy(os);
+    FcCharSetDestroy(cs);
+    FcPatternDestroy(pat);
+    if (have)
+        return;
+    for (i = 0; i < G_N_ELEMENTS(dirs); i++) {
+        char *f = g_build_filename(dirs[i], "NotoEmoji-Regular.ttf", NULL);
+        gboolean ok = g_file_test(f, G_FILE_TEST_EXISTS) &&
+                      FcConfigAppFontAddFile(NULL, (const FcChar8 *) f);
+        g_free(f);
+        if (ok)
+            return;
+    }
+}
 
 static void
 usage(const char *prog)
@@ -44,6 +87,7 @@ main(int argc, char **argv)
         bindtextdomain(GETTEXT_PACKAGE, LOCALEDIR);
     bind_textdomain_codeset(GETTEXT_PACKAGE, "UTF-8");
     textdomain(GETTEXT_PACKAGE);
+    emoji_font_init();   /* antes de que Pango cargue las fuentes */
     gtk_init(&argc, &argv);
     tbstyle_init("pelicanmail");   /* barra normal o compacta */
     g_mime_init();
