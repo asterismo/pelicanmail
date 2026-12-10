@@ -13,7 +13,7 @@ LOCALEDIR ?= $(DATADIR)/locale
 DESTDIR ?=
 
 CC      ?= gcc
-PKGS     = gtk+-2.0 gmime-3.0 gio-2.0
+PKGS     = gtk+-2.0 gmime-3.0 gio-2.0 fontconfig
 # corrector ortográfico: opcional (gtkspell 2, serie l de Slackware)
 SPELL   := $(shell pkg-config --exists gtkspell-2.0 && echo gtkspell-2.0)
 ifneq ($(SPELL),)
@@ -101,6 +101,8 @@ icons:
 install: all
 	install -Dm755 $(APP) $(DESTDIR)$(BINDIR)/$(APP)
 	install -Dm644 data/$(APP).desktop $(DESTDIR)$(DATADIR)/applications/$(APP).desktop
+	install -Dm644 data/fonts/NotoEmoji-Regular.ttf $(DESTDIR)$(DATADIR)/$(APP)/fonts/NotoEmoji-Regular.ttf
+	install -Dm644 data/fonts/OFL.txt $(DESTDIR)$(DATADIR)/$(APP)/fonts/OFL.txt
 	for s in $(ICON_SIZES); do \
 		install -Dm644 data/icons/hicolor/$${s}x$${s}/apps/$(APP).png \
 			$(DESTDIR)$(DATADIR)/icons/hicolor/$${s}x$${s}/apps/$(APP).png; \
@@ -126,7 +128,10 @@ uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/$(APP) \
 		$(DESTDIR)$(DATADIR)/applications/$(APP).desktop \
 		$(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/$(APP).svg \
-		$(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/$(APP)-logo.svg
+		$(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/$(APP)-logo.svg \
+		$(DESTDIR)$(DATADIR)/$(APP)/fonts/NotoEmoji-Regular.ttf \
+		$(DESTDIR)$(DATADIR)/$(APP)/fonts/OFL.txt
+	-rmdir $(DESTDIR)$(DATADIR)/$(APP)/fonts $(DESTDIR)$(DATADIR)/$(APP) 2>/dev/null
 	for s in $(ICON_SIZES); do \
 		rm -f $(DESTDIR)$(DATADIR)/icons/hicolor/$${s}x$${s}/apps/$(APP).png \
 			$(DESTDIR)$(DATADIR)/icons/hicolor/$${s}x$${s}/apps/$(APP)-logo.png; \

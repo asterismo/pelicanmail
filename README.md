@@ -207,6 +207,7 @@ igual.
 |---|---|---|
 | `gtk+2`, `glib2`, `gmime` | l | interfaz y mensajes MIME |
 | `glib-networking` | l | TLS para IMAP |
+| `fontconfig` | x | cargar la fuente de emojis incluida |
 | `gpgme`, `gnupg2`, `pinentry` | n | OpenPGP (GMime tiene que estar compilado con GPGME, como el de Slackware) |
 | `gtkspell`, `enchant`, `hunspell` | l | corrector ortográfico (opcional: sin `gtkspell` compila igual, sin corrector) |
 | diccionarios hunspell | SlackBuilds.org | por ejemplo `hunspell-es`, `hunspell-en` |
@@ -330,8 +331,10 @@ make crypto-samples KEY=tu@correo  # firmados y cifrados con TU clave GnuPG
 ## Emojis
 
 GTK2 dibuja los emojis con Pango, así que hace falta una fuente que los
-tenga: *Noto Emoji* o *Noto Color Emoji*, o *Symbola*. Si en vez de emojis
-ves cuadraditos, el problema es de fuentes, no del programa.
+tenga. Si no hay ninguna instalada, PelicanMail usa la fuente **Noto
+Emoji** (monocroma, licencia OFL, en `data/fonts/`), que viene con el
+programa y se carga solo para él: no hace falta instalar nada. Si tenés
+*Noto Color Emoji* u otra fuente de emojis, se usa esa.
 
 ## Plan
 
@@ -353,7 +356,8 @@ La red irá siempre en hilos aparte para no bloquear la interfaz.
 
 ```
 data/           logo (SVG y PNG de 16 a 256 px, dibujado en
-                data/icons/make_icons.py) y lanzador .desktop
+                data/icons/make_icons.py), lanzador .desktop y
+                data/fonts/: Noto Emoji (OFL) para los emojis
 po/             traducciones (plantilla .pot y un .po por idioma)
 slackbuild/     SlackBuild y build-all.sh para el paquete .tgz
 install.sh      instalador; uninstall.sh lo deshace
