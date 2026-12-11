@@ -15,6 +15,7 @@
 #include "tbstyle.h"
 #include "attach.h"
 #include "account.h"
+#include "single.h"
 #include "i18n.h"
 
 #ifndef DATADIR
@@ -63,6 +64,19 @@ emoji_font_init(void)
     }
 }
 
+/* Otra vez se abrió PelicanMail: esta ventana al frente, y lo que se
+ * haya pedido abrir */
+static void
+on_second_start(char **args, gpointer data)
+{
+    MainWin *mw = data;
+    if (args[0] && !args[1] && g_file_test(args[0], G_FILE_TEST_IS_DIR))
+        mainwin_set_root(mw, args[0]);
+    else if (args[0])
+        mainwin_add_files(mw, args);
+    mainwin_present(mw);
+}
+
 static void
 usage(const char *prog)
 {
@@ -104,8 +118,13 @@ main(int argc, char **argv)
         return 0;
     }
 
+    /* ¿ya hay uno abierto? entonces que se muestre ese */
+    if (!g_getenv("PELICANMAIL_OTRA_VENTANA") && single_instance_forward(argc, argv))
+        return 0;
+
     accounts_load();
     mw = mainwin_new();
+    single_instance_listen(on_second_start, mw);
     mainwin_refresh_accounts(mw);   /* las cuentas arriba del árbol */
 
     if (argc == 2 && g_file_test(argv[1], G_FILE_TEST_IS_DIR)) {

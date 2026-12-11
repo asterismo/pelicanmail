@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include <glib/gstdio.h>
 #include <gdk/gdkkeysyms.h>
+#include <gdk/gdkx.h>
 #include "mainwin.h"
 #include "tbstyle.h"
 #include "msgview.h"
@@ -3887,4 +3888,16 @@ mainwin_new(void)
     g_signal_connect(mw->mi_layout[1], "toggled", G_CALLBACK(on_layout), mw);
     set_status(mw, _("Ready. Open a mail folder (Maildir or .eml) with File → Open Folder."));
     return mw;
+}
+
+/* Traer la ventana al frente (otra vez se abrió PelicanMail) */
+void
+mainwin_present(MainWin *mw)
+{
+    GdkWindow *w = gtk_widget_get_window(mw->window);
+    gtk_window_deiconify(GTK_WINDOW(mw->window));
+    if (w)   /* con la hora del servidor X el gestor de ventanas no lo frena */
+        gtk_window_present_with_time(GTK_WINDOW(mw->window), gdk_x11_get_server_time(w));
+    else
+        gtk_window_present(GTK_WINDOW(mw->window));
 }

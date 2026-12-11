@@ -16,5 +16,6 @@ void     mainwin_add_files(MainWin *mw, char **files);
 void     mainwin_refresh_accounts(MainWin *mw);
 void     mainwin_first_run(MainWin *mw);
 void     mainwin_start_sync(MainWin *mw);
+void     mainwin_present(MainWin *mw);
 
 #endif
