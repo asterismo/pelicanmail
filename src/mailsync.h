@@ -32,8 +32,10 @@ typedef enum {
     SYNC_EV_CERT_ERROR,     /* certificado no confiable: cert_fpr, cert_info */
     SYNC_EV_SECURITY,       /* la seguridad correcta del puerto es otra: uid =
                                AccountSecurity que funcionó */
-    SYNC_EV_SEARCH          /* resultado de buscar en el contenido: path =
+    SYNC_EV_SEARCH,         /* resultado de buscar en el contenido: path =
                                UIDs "3,5,9", text = lo buscado */
+    SYNC_EV_REPLY           /* respuesta encontrada en Enviados: path = el
+                               archivo (NULL si no está), text = Message-ID */
 } SyncEventType;
 
 typedef struct {
@@ -109,9 +111,13 @@ typedef struct {
     gboolean  full;       /* TRUE: mensaje completo en caché */
     gboolean  seen;
     gboolean  flagged;    /* importante (\\Flagged) */
+    gboolean  answered;   /* respondido (\\Answered) */
 } SyncEntry;
 
 GPtrArray *mailsync_cached_folders(const char *account_id);       /* SyncFolder* */
+/* Busca en 'sent' la respuesta a 'msgid' (In-Reply-To o References), la
+ * baja y avisa con SYNC_EV_REPLY */
+void       mailsync_find_reply(const char *account_id, const char *sent, const char *msgid);
 GPtrArray *mailsync_cached_entries(const char *account_id, const char *folder); /* SyncEntry* */
 char      *mailsync_cache_dir(const char *account_id, const char *folder);
 

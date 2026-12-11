@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include <glib/gstdio.h>
 #include <gdk/gdkkeysyms.h>
+#include <gdk/gdkx.h>
 #include "mainwin.h"
 #include "tbstyle.h"
 #include "msgview.h"
@@ -30,6 +31,7 @@
 #define LOAD_BATCH 40
 #define ACCOUNT_PREFIX "cuenta:"   /* F_PATH de las filas de cuentas */
 #define IMAP_PREFIX    "imap:"     /* F_PATH de carpetas IMAP: imap:<cuenta>\n<carpeta> */
+#define COMBINED_KEY   "combinada:"   /* F_PATH de la Entrada combinada */
 #define POLL_SECONDS   300         /* revisar correo nuevo cada 5 minutos */
 
 enum { F_NAME, F_PATH, F_ICON, F_N };
@@ -40,6 +42,9 @@ enum { FILTER_SUBJECT = 1, FILTER_FROM = 2, FILTER_TO = 4, FILTER_BODY = 8 };
 struct _MainWin {
     GtkWidget    *window;
     GtkWidget    *folder_view, *list_view, *status;
+    GtkCellRenderer *folder_cells[2];   /* ícono y nombre (densidad) */
+    gboolean      folds_restoring;
+    GHashTable   *folded;         /* claves de las ramas plegadas */
     GtkTreeStore *folders;
     MsgList      *list;
     Summary      *sum;            /* índice de la carpeta mostrada */
@@ -62,6 +67,15 @@ struct _MainWin {
     GtkTreeViewColumn *col_wide[4];   /* De, Asunto, Fecha, Tamaño */
     GtkTreeViewColumn *col_compact;   /* dos líneas, para 3 columnas */
     GtkTreeViewColumn *col_flag;      /* «!» importante */
+    GtkTreeViewColumn *col_replied;   /* flecha: respondido */
+    GtkTreeViewColumn *col_account;   /* cuenta (Entrada combinada) */
+    GtkTreeViewColumn *col_crypto_hdr;
+    gboolean           combined;      /* se muestra la Entrada combinada */
+    gboolean           combined_ui;   /* sincronizando menú y botón */
+    GtkWidget         *mi_combined;
+    GtkToolItem       *tb_combined;
+    gboolean           restoring_cols;
+    guint              n_list_cols;
     gboolean      drag_pending;       /* clic sobre una selección múltiple */
     /* filtro de la lista */
     GtkWidget    *filter_entry;
@@ -95,9 +109,26 @@ static void     refs_free(GList *refs);
 static void     start_compose(MainWin *mw, ComposeMode mode);
 static gboolean in_drafts_folder(MainWin *mw);
 static void     filter_reset(MainWin *mw);
+static void     open_message_window_in(MainWin *mw, const char *path, const char *acc,
+                                       const char *folder, guint32 uid);
+static GdkPixbuf *folder_icon(const char *name, const char *special, gboolean top);
+static void     restore_folds(MainWin *mw);
+static void     apply_folder_density(MainWin *mw);
+static void     on_folder_fold(GtkTreeView *tv, GtkTreeIter *it, GtkTreePath *p, MainWin *mw);
+static gboolean on_folder_press(GtkWidget *tv, GdkEventButton *ev, MainWin *mw);
+static int      conf_get_int(const char *group, const char *key, int def);
+static void     conf_set_int(const char *group, const char *key, int v);
+static char    *conf_get_str(const char *group, const char *key);
+static void     conf_set_str(const char *group, const char *key, const char *v);
 static void     on_message_changed(GtkTreeSelection *sel, MainWin *mw);
 static guint32  selected_uid(MainWin *mw);
 static void     load_imap_list(MainWin *mw, guint32 keep_uid, gboolean keep_scroll);
+static void     load_combined(MainWin *mw, gboolean keep_scroll);
+static void     update_account_col(MainWin *mw);
+static gboolean scope_row(MainWin *mw, GtkTreeIter *it);
+static gboolean scope_selected(MainWin *mw);
+static void     scope_pop(MainWin *mw, gboolean pushed);
+static void     start_compose_in(MainWin *mw, ComposeMode mode);
 
 /* ---------- utilidades ---------- */
 
@@ -166,12 +197,49 @@ add_subfolders(MainWin *mw, GtkTreeIter *parent, const char *dir, int depth)
         char       *esc = g_markup_escape_text(shown, -1);
         gtk_tree_store_append(mw->folders, &it, parent);
         gtk_tree_store_set(mw->folders, &it, F_NAME, esc, F_PATH, full,
-                           F_ICON, GTK_STOCK_DIRECTORY, -1);
+                           F_ICON, folder_icon(shown, NULL, depth == 0), -1);
         g_free(esc);
         add_subfolders(mw, &it, full, depth + 1);
         g_free(full);
     }
     g_ptr_array_free(names, TRUE);
+}
+
+/* Ícono de una carpeta: por la marca que da el servidor (SPECIAL-USE) o,
+ * en el primer nivel, por el nombre, como Sylpheed. Las del usuario (y las
+ * que se llaman igual pero están dentro de otra) llevan la carpeta azul. */
+static GdkPixbuf *
+folder_icon(const char *name, const char *special, gboolean top)
+{
+    static const struct { const char *n; IconKind k; } names[] = {
+        { "inbox", ICON_INBOX }, { "entrada", ICON_INBOX },
+        { "sent", ICON_SENT }, { "sent items", ICON_SENT }, { "sent messages", ICON_SENT },
+        { "sent mail", ICON_SENT }, { "enviados", ICON_SENT },
+        { "elementos enviados", ICON_SENT },
+        { "drafts", ICON_DRAFTS }, { "draft", ICON_DRAFTS }, { "borradores", ICON_DRAFTS },
+        { "queue", ICON_QUEUE }, { "outbox", ICON_QUEUE }, { "cola", ICON_QUEUE },
+        { "bandeja de salida", ICON_QUEUE },
+        { "trash", ICON_TRASH }, { "deleted items", ICON_TRASH },
+        { "deleted messages", ICON_TRASH }, { "papelera", ICON_TRASH },
+        { "junk", ICON_JUNK }, { "junk e-mail", ICON_JUNK }, { "junk email", ICON_JUNK },
+        { "spam", ICON_JUNK }, { "correo no deseado", ICON_JUNK }, { "bulk mail", ICON_JUNK },
+    };
+    guint i;
+
+    if (special) {
+        if (!strcmp(special, "\\Sent"))
+            return icon_get(ICON_SENT);
+        if (!strcmp(special, "\\Drafts"))
+            return icon_get(ICON_DRAFTS);
+        if (!strcmp(special, "\\Trash"))
+            return icon_get(ICON_TRASH);
+        if (!strcmp(special, "\\Junk"))
+            return icon_get(ICON_JUNK);
+    }
+    for (i = 0; top && name && i < G_N_ELEMENTS(names); i++)
+        if (!g_ascii_strcasecmp(name, names[i].n))
+            return icon_get(names[i].k);
+    return icon_get(ICON_FOLDER);
 }
 
 /* Las cuentas van arriba del árbol; sus carpetas llegan con IMAP/POP3 */
@@ -180,6 +248,15 @@ add_account_rows(MainWin *mw)
 {
     GPtrArray *arr = accounts_get();
     guint      i;
+
+    if (arr->len && conf_get_int("vista", "entrada_combinada", 0)) {
+        GtkTreeIter it;
+        char       *lbl = g_markup_printf_escaped("<b>%s</b>", _("All Inboxes"));
+        gtk_tree_store_append(mw->folders, &it, NULL);
+        gtk_tree_store_set(mw->folders, &it, F_NAME, lbl, F_PATH, COMBINED_KEY,
+                           F_ICON, icon_get(ICON_INBOX), -1);
+        g_free(lbl);
+    }
 
     for (i = 0; i < arr->len; i++) {
         Account    *a = arr->pdata[i];
@@ -196,7 +273,7 @@ add_account_rows(MainWin *mw)
 
         gtk_tree_store_append(mw->folders, &it, NULL);
         gtk_tree_store_set(mw->folders, &it, F_NAME, label, F_PATH, key,
-                           F_ICON, GTK_STOCK_NETWORK, -1);
+                           F_ICON, icon_get(ICON_ACCOUNT), -1);
         g_free(label);
         g_free(esc);
         g_free(key);
@@ -210,11 +287,8 @@ add_account_rows(MainWin *mw)
             char        *lbl = f->unread ? g_strdup_printf("<b>%s (%u)</b>", n, f->unread)
                                          : g_strdup(n);
             char        *fkey = g_strconcat(IMAP_PREFIX, a->id, "\n", f->raw, NULL);
-            const char  *icon = !g_ascii_strcasecmp(f->raw, "INBOX") ? GTK_STOCK_HOME
-                              : (f->special && !strcmp(f->special, "\\Trash")) ? GTK_STOCK_DELETE
-                              : (f->special && !strcmp(f->special, "\\Sent")) ? GTK_STOCK_GO_FORWARD
-                              : (f->special && !strcmp(f->special, "\\Drafts")) ? GTK_STOCK_EDIT
-                              : GTK_STOCK_DIRECTORY;
+            GdkPixbuf   *icon = !g_ascii_strcasecmp(f->raw, "INBOX") ? icon_get(ICON_INBOX)
+                              : folder_icon(f->name, f->special, f->parent == NULL);
 
             gtk_tree_store_append(mw->folders, &child, parent ? parent : &it);
             gtk_tree_store_set(mw->folders, &child, F_NAME, lbl, F_PATH, fkey,
@@ -263,7 +337,7 @@ mainwin_refresh_accounts(MainWin *mw)
     } else {
         gtk_tree_store_clear(mw->folders);
         add_account_rows(mw);
-        gtk_tree_view_expand_all(GTK_TREE_VIEW(mw->folder_view));
+        restore_folds(mw);
         reselect_current(mw);
     }
 }
@@ -286,14 +360,17 @@ mainwin_set_root(MainWin *mw, const char *dir)
     {
         char *esc = g_markup_escape_text(base, -1);
         gtk_tree_store_append(mw->folders, &it, NULL);
-        gtk_tree_store_set(mw->folders, &it, F_NAME, esc, F_PATH, dir,
-                           F_ICON, GTK_STOCK_HARDDISK, -1);
+        GdkPixbuf *disk = gtk_widget_render_icon(mw->folder_view, GTK_STOCK_HARDDISK,
+                                                 GTK_ICON_SIZE_MENU, NULL);
+        gtk_tree_store_set(mw->folders, &it, F_NAME, esc, F_PATH, dir, F_ICON, disk, -1);
+        if (disk)
+            g_object_unref(disk);
         g_free(esc);
     }
     g_free(base);
     add_subfolders(mw, &it, dir, 0);
 
-    gtk_tree_view_expand_all(GTK_TREE_VIEW(mw->folder_view));
+    restore_folds(mw);
     if (mw->current_key) {          /* se estaba mirando algo: mantenerlo */
         reselect_current(mw);
     } else {
@@ -652,6 +729,7 @@ typedef struct {
     char         *dir, *index;
     char         *acc, *folder;   /* IMAP */
     GPtrArray    *files;          /* SumFile* (archivos sueltos) o NULL */
+    GPtrArray    *c_ids, *c_folders, *c_names;   /* Entrada combinada */
     gboolean      check_stat;
     GCancellable *cancel;
     Summary      *result;
@@ -690,9 +768,12 @@ load_done(gpointer data)
                 addrbook_learn(r->from_name, r->from_email);
         }
         refresh_view(mw, j->keep_scroll);
-        if (mw->reload_pending && mw->imap_acc) {
+        if (mw->reload_pending && (mw->imap_acc || mw->combined)) {
             mw->reload_pending = FALSE;
-            load_imap_list(mw, selected_uid(mw), TRUE);
+            if (mw->combined)
+                load_combined(mw, TRUE);
+            else
+                load_imap_list(mw, selected_uid(mw), TRUE);
         }
 #ifdef __GLIBC__
         malloc_trim(0);   /* devolver al sistema lo que usó GMime al leer */
@@ -702,15 +783,66 @@ load_done(gpointer data)
     g_object_unref(j->cancel);
     if (j->files)
         g_ptr_array_free(j->files, TRUE);
+    if (j->c_ids) {
+        g_ptr_array_free(j->c_ids, TRUE);
+        g_ptr_array_free(j->c_folders, TRUE);
+        g_ptr_array_free(j->c_names, TRUE);
+    }
     g_free(j->dir); g_free(j->index); g_free(j->acc); g_free(j->folder);
     g_free(j);
     return FALSE;
+}
+
+/* Archivos de la caché de una carpeta IMAP, con sus marcas */
+static GPtrArray *
+imap_sum_files(const char *acc, const char *folder, const char *dir)
+{
+    GPtrArray *entries = mailsync_cached_entries(acc, folder);
+    GPtrArray *files = g_ptr_array_new_with_free_func((GDestroyNotify) sum_file_free);
+    gsize      n = strlen(dir);
+    guint      i;
+    for (i = 0; i < entries->len; i++) {
+        SyncEntry *e = entries->pdata[i];
+        SumFile   *f = g_new0(SumFile, 1);
+        f->rel = g_strdup(g_str_has_prefix(e->path, dir) ? e->path + n + 1 : e->path);
+        f->uid = e->uid;
+        f->unread = !e->seen;
+        f->flagged = e->flagged;
+        f->answered = e->answered;
+        g_ptr_array_add(files, f);
+    }
+    g_ptr_array_unref(entries);
+    return files;
 }
 
 static gpointer
 load_thread(gpointer data)
 {
     LoadJob *j = data;
+
+    if (j->c_ids) {   /* Entrada combinada: un índice por cuenta, juntos */
+        GPtrArray *parts = g_ptr_array_new_with_free_func((GDestroyNotify) summary_unref);
+        guint      i;
+        for (i = 0; i < j->c_ids->len && !g_cancellable_is_cancelled(j->cancel); i++) {
+            const char *acc = j->c_ids->pdata[i], *fol = j->c_folders->pdata[i];
+            char       *dir = mailsync_cache_dir(acc, fol);
+            char       *idx = g_build_filename(dir, ".resumen", NULL);
+            GPtrArray  *files = imap_sum_files(acc, fol, dir);
+            g_ptr_array_add(parts, summary_load(dir, files, idx, FALSE, j->cancel,
+                                                load_progress, j));
+            g_ptr_array_free(files, TRUE);
+            g_free(idx);
+            g_free(dir);
+        }
+        g_ptr_array_add(j->c_ids, NULL);
+        g_ptr_array_add(j->c_folders, NULL);
+        g_ptr_array_add(j->c_names, NULL);
+        j->result = summary_merge(parts, (char **) j->c_ids->pdata,
+                                  (char **) j->c_folders->pdata, (char **) j->c_names->pdata);
+        g_ptr_array_free(parts, TRUE);
+        g_idle_add(load_done, j);
+        return NULL;
+    }
 
     if (j->acc) {   /* IMAP: lo que hay en la caché y sus marcas */
         GPtrArray *entries = mailsync_cached_entries(j->acc, j->folder);
@@ -724,6 +856,7 @@ load_thread(gpointer data)
             f->uid = e->uid;
             f->unread = !e->seen;
             f->flagged = e->flagged;
+            f->answered = e->answered;
             g_ptr_array_add(j->files, f);
         }
         g_ptr_array_unref(entries);
@@ -959,6 +1092,29 @@ ensure_started(MainWin *mw, Account *a, gboolean interactive)
 }
 
 /* keep_scroll: recarga de la misma carpeta (sincronización): no saltar */
+/* Entrada combinada: las Entradas de todas las cuentas habilitadas */
+static void
+load_combined(MainWin *mw, gboolean keep_scroll)
+{
+    LoadJob   *j = g_new0(LoadJob, 1);
+    GPtrArray *arr = accounts_get();
+    guint      i;
+
+    j->dir = g_strdup(G_DIR_SEPARATOR_S);
+    j->c_ids = g_ptr_array_new_with_free_func(g_free);
+    j->c_folders = g_ptr_array_new_with_free_func(g_free);
+    j->c_names = g_ptr_array_new_with_free_func(g_free);
+    for (i = 0; i < arr->len; i++) {
+        Account *a = arr->pdata[i];
+        if (!a->enabled || a->in_proto != PROTO_IMAP)
+            continue;
+        g_ptr_array_add(j->c_ids, g_strdup(a->id));
+        g_ptr_array_add(j->c_folders, g_strdup("INBOX"));
+        g_ptr_array_add(j->c_names, g_strdup(a->name));
+    }
+    start_load(mw, j, keep_scroll);
+}
+
 static void
 load_imap_list(MainWin *mw, guint32 keep_uid, gboolean keep_scroll)
 {
@@ -1007,11 +1163,15 @@ row_path(MainWin *mw, GtkTreeIter *it)
     char *path = NULL;
     guint uid = 0;
 
+    MsgRow *row = msg_list_row(mw->list, it);
+    const char *acc = mw->imap_acc ? mw->imap_acc : row ? row->acc : NULL;
+    const char *fol = mw->imap_acc ? mw->imap_folder : row ? row->folder : NULL;
+
     gtk_tree_model_get(GTK_TREE_MODEL(mw->list), it, L_PATH, &path, L_UID, &uid, -1);
-    if (!path || g_file_test(path, G_FILE_TEST_EXISTS) || !mw->imap_acc || !uid)
+    if (!path || g_file_test(path, G_FILE_TEST_EXISTS) || !acc || !uid)
         return path;
     {
-        char       *dir = mailsync_cache_dir(mw->imap_acc, mw->imap_folder);
+        char       *dir = mailsync_cache_dir(acc, fol);
         const char *subs[] = { "cur", ".encabezados" };
         char        prefix[24], exact[16];
         guint       i;
@@ -1153,8 +1313,21 @@ on_sync_event(const SyncEvent *ev, gpointer data)
     case SYNC_EV_FOLDERS:
         mainwin_refresh_accounts(mw);
         break;
+    case SYNC_EV_REPLY:
+        if (ev->path) {
+            open_message_window_in(mw, ev->path, ev->account, ev->folder, ev->uid);
+            set_status(mw, "%s", "");
+        } else {
+            set_status(mw, _("Your reply was not found in %s"), ev->folder);
+        }
+        break;
     case SYNC_EV_FOLDER:
-        if (current && !g_strcmp0(mw->imap_folder, ev->folder)) {
+        if (mw->combined && !g_ascii_strcasecmp(ev->folder, "INBOX")) {
+            if (mw->loading)
+                mw->reload_pending = TRUE;
+            else
+                load_combined(mw, TRUE);
+        } else if (current && !g_strcmp0(mw->imap_folder, ev->folder)) {
             if (mw->loading)   /* al terminar la carga en curso */
                 mw->reload_pending = TRUE;
             else
@@ -1162,14 +1335,19 @@ on_sync_event(const SyncEvent *ev, gpointer data)
         }
         break;
     case SYNC_EV_BODY:
-        if (current && !g_strcmp0(mw->imap_folder, ev->folder)) {
+        if ((current && !g_strcmp0(mw->imap_folder, ev->folder)) ||
+            (mw->combined && !g_ascii_strcasecmp(ev->folder, "INBOX"))) {
             /* actualizar la fila y, si sigue seleccionada, mostrarla */
             GtkTreeIter it;
-            if (msg_list_find_uid(mw->list, ev->uid, &it))
+            gboolean    found = msg_list_find(mw->list, mw->combined ? ev->account : NULL,
+                                              ev->uid, &it);
+            if (found)
                 msg_list_set_path(mw->list, &it, ev->path);
+            if (mw->combined && !found)
+                break;
             if (mw->pending_uid == ev->uid && mw->pending_compose) {
                 compose_open(GTK_WINDOW(mw->window), mw->pending_compose, ev->path,
-                             mw->imap_acc, mw->imap_folder, ev->uid);
+                             ev->account, ev->folder, ev->uid);
                 mw->pending_compose = COMPOSE_NONE;
                 mw->pending_uid = 0;
                 set_status(mw, _("Message downloaded"));
@@ -1312,8 +1490,16 @@ on_folder_changed(GtkTreeSelection *sel, MainWin *mw)
     /* otra carpeta: el filtro se limpia (no cuando solo se redibuja el
      * árbol, p. ej. al actualizar los contadores) */
     filter_reset(mw);
+    mw->combined = FALSE;
 
-    if (g_str_has_prefix(path, ACCOUNT_PREFIX)) {
+    if (!strcmp(path, COMBINED_KEY)) {
+        clear_list(mw);
+        g_clear_pointer(&mw->imap_acc, g_free);
+        g_clear_pointer(&mw->imap_folder, g_free);
+        mw->combined = TRUE;
+        set_status(mw, _("Reading messages…"));
+        load_combined(mw, FALSE);
+    } else if (g_str_has_prefix(path, ACCOUNT_PREFIX)) {
         Account *a = find_account(path + strlen(ACCOUNT_PREFIX));
         clear_list(mw);
         g_clear_pointer(&mw->imap_acc, g_free);
@@ -1333,7 +1519,260 @@ on_folder_changed(GtkTreeSelection *sel, MainWin *mw)
     } else {
         load_folder(mw, path);
     }
+    update_account_col(mw);
     g_free(path);
+}
+
+/* ---------- Entrada combinada: mostrarla u ocultarla ---------- */
+
+static void
+update_account_col(MainWin *mw)
+{
+    gboolean compact = mw->layout == LAYOUT_COLUMNS && mw->show_preview;
+    if (mw->col_account)
+        gtk_tree_view_column_set_visible(mw->col_account, mw->combined && !compact);
+}
+
+static void
+select_folder_key(MainWin *mw, const char *key)
+{
+    g_free(mw->current_key);
+    mw->current_key = NULL;
+    {
+        char *k = g_strdup(key);
+        mw->current_key = k;   /* reselect_current lo busca... */
+        reselect_current(mw);
+        mw->current_key = NULL;   /* ...y on_folder_changed lo abre */
+        g_free(k);
+    }
+    on_folder_changed(gtk_tree_view_get_selection(GTK_TREE_VIEW(mw->folder_view)), mw);
+}
+
+static void
+set_combined_enabled(MainWin *mw, gboolean on)
+{
+    if (mw->combined_ui)
+        return;
+    mw->combined_ui = TRUE;
+    if (mw->mi_combined)
+        gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(mw->mi_combined), on);
+    if (mw->tb_combined)
+        gtk_toggle_tool_button_set_active(GTK_TOGGLE_TOOL_BUTTON(mw->tb_combined), on);
+    mw->combined_ui = FALSE;
+    if (on == conf_get_int("vista", "entrada_combinada", 0))
+        return;
+    conf_set_int("vista", "entrada_combinada", on);
+    if (!on && mw->combined) {   /* se estaba mirando: dejar la lista vacía */
+        clear_list(mw);
+        mw->combined = FALSE;
+        g_clear_pointer(&mw->current_key, g_free);
+        update_account_col(mw);
+    }
+    mainwin_refresh_accounts(mw);
+    if (on)
+        select_folder_key(mw, COMBINED_KEY);
+}
+
+static void
+on_combined_menu(GtkCheckMenuItem *mi, MainWin *mw)
+{
+    set_combined_enabled(mw, gtk_check_menu_item_get_active(mi));
+}
+
+static void
+on_combined_tool(GtkToggleToolButton *b, MainWin *mw)
+{
+    set_combined_enabled(mw, gtk_toggle_tool_button_get_active(b));
+}
+
+/* ---------- árbol: densidad, ramas plegadas, menú de las cuentas ---------- */
+
+/* 0 normal, 1 compacta, 2 muy compacta (Ver → Densidad del árbol) */
+static void
+apply_folder_density(MainWin *mw)
+{
+    static gboolean rc_done;
+    int d = CLAMP(conf_get_int("arbol", "densidad", 2), 0, 2);
+    /* normal: como antes; compacta: sin relleno; muy compacta: además
+     * letra un poco más chica */
+    int ypad = d == 0 ? 1 : 0;
+    int i;
+
+    if (!rc_done) {   /* triángulos chicos y sin separación extra entre filas */
+        gtk_rc_parse_string("style \"pm-carpetas\" {\n"
+                            "  GtkTreeView::expander-size = 10\n"
+                            "  GtkTreeView::vertical-separator = 0\n"
+                            "}\n"
+                            "widget \"*pelicanmail-carpetas\" style \"pm-carpetas\"\n");
+        rc_done = TRUE;
+    }
+    for (i = 0; i < 2; i++)
+        if (mw->folder_cells[i])
+            g_object_set(mw->folder_cells[i], "ypad", ypad, NULL);
+    if (mw->folder_cells[1])
+        g_object_set(mw->folder_cells[1], "scale", d == 2 ? 0.9 : 1.0,
+                     "scale-set", d == 2, NULL);
+    gtk_tree_view_columns_autosize(GTK_TREE_VIEW(mw->folder_view));
+}
+
+static void
+on_density(GtkCheckMenuItem *mi, MainWin *mw)
+{
+    if (!gtk_check_menu_item_get_active(mi))
+        return;
+    conf_set_int("arbol", "densidad", GPOINTER_TO_INT(g_object_get_data(G_OBJECT(mi), "d")));
+    apply_folder_density(mw);
+}
+
+/* Las ramas plegadas se recuerdan (por clave: cuenta o carpeta) */
+static GHashTable *
+folded_set(MainWin *mw)
+{
+    if (!mw->folded) {
+        char  *v = conf_get_str("arbol", "plegadas");
+        char **parts;
+        int    i;
+        mw->folded = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+        if (v) {
+            parts = g_strsplit(v, "\t", -1);
+            for (i = 0; parts[i]; i++)
+                if (*parts[i])
+                    g_hash_table_add(mw->folded, g_strdup(parts[i]));
+            g_strfreev(parts);
+            g_free(v);
+        }
+    }
+    return mw->folded;
+}
+
+static void
+save_folded(MainWin *mw)
+{
+    GHashTableIter hi;
+    gpointer       k;
+    GString       *g = g_string_new(NULL);
+    g_hash_table_iter_init(&hi, folded_set(mw));
+    while (g_hash_table_iter_next(&hi, &k, NULL))
+        g_string_append_printf(g, "%s%s", g->len ? "\t" : "", (char *) k);
+    conf_set_str("arbol", "plegadas", g->str);
+    g_string_free(g, TRUE);
+}
+
+/* Abre los hijos de 'parent' que el usuario no había plegado (GTK los deja
+ * cerrados al volver a abrir el padre) */
+static void
+expand_unfolded_children(MainWin *mw, GtkTreeIter *parent, GtkTreePath *pp)
+{
+    GtkTreeModel *m = GTK_TREE_MODEL(mw->folders);
+    GtkTreeIter   c;
+    gboolean      ok = gtk_tree_model_iter_children(m, &c, parent);
+    while (ok) {
+        if (gtk_tree_model_iter_has_child(m, &c)) {
+            char        *k;
+            GtkTreePath *p = gtk_tree_model_get_path(m, &c);
+            gtk_tree_model_get(m, &c, F_PATH, &k, -1);
+            if (!k || !g_hash_table_contains(folded_set(mw), k)) {
+                gtk_tree_view_expand_row(GTK_TREE_VIEW(mw->folder_view), p, FALSE);
+                expand_unfolded_children(mw, &c, p);
+            }
+            g_free(k);
+            gtk_tree_path_free(p);
+        }
+        ok = gtk_tree_model_iter_next(m, &c);
+    }
+}
+
+static void
+on_folder_fold(GtkTreeView *tv, GtkTreeIter *it, GtkTreePath *p, MainWin *mw)
+{
+    char    *k;
+    gboolean open = gtk_tree_view_row_expanded(tv, p);
+
+    if (mw->folds_restoring)
+        return;
+    gtk_tree_model_get(GTK_TREE_MODEL(mw->folders), it, F_PATH, &k, -1);
+    if (!k)
+        return;
+    if (open)
+        g_hash_table_remove(folded_set(mw), k);
+    else
+        g_hash_table_add(folded_set(mw), g_strdup(k));
+    g_free(k);
+    save_folded(mw);
+    if (open) {
+        mw->folds_restoring = TRUE;
+        expand_unfolded_children(mw, it, p);
+        mw->folds_restoring = FALSE;
+    }
+}
+
+/* Después de rearmar el árbol: todo abierto menos lo que el usuario plegó */
+static void
+restore_folds(MainWin *mw)
+{
+    mw->folds_restoring = TRUE;
+    expand_unfolded_children(mw, NULL, NULL);
+    mw->folds_restoring = FALSE;
+}
+
+static void on_accounts(GtkWidget *w, MainWin *mw);
+
+static void
+on_account_move(GtkWidget *item, MainWin *mw)
+{
+    Account *a = find_account(g_object_get_data(G_OBJECT(item), "cuenta"));
+    if (a && accounts_move(a, GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item), "d")))) {
+        accounts_save(NULL);
+        mainwin_refresh_accounts(mw);
+    }
+}
+
+/* Clic derecho en una cuenta: subirla, bajarla o editar las cuentas */
+static gboolean
+on_folder_press(GtkWidget *tv, GdkEventButton *ev, MainWin *mw)
+{
+    GtkTreePath *p;
+    GtkTreeIter  it;
+    char        *key = NULL;
+    GtkWidget   *menu, *mi;
+    GPtrArray   *arr = accounts_get();
+    Account     *a;
+    int          d;
+
+    if (ev->type != GDK_BUTTON_PRESS || ev->button != 3 ||
+        !gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(tv), ev->x, ev->y, &p, NULL, NULL, NULL))
+        return FALSE;
+    if (gtk_tree_model_get_iter(GTK_TREE_MODEL(mw->folders), &it, p))
+        gtk_tree_model_get(GTK_TREE_MODEL(mw->folders), &it, F_PATH, &key, -1);
+    gtk_tree_path_free(p);
+    if (!key || !g_str_has_prefix(key, ACCOUNT_PREFIX) ||
+        !(a = find_account(key + strlen(ACCOUNT_PREFIX)))) {
+        g_free(key);
+        return FALSE;
+    }
+    menu = gtk_menu_new();
+    for (d = -1; d <= 1; d += 2) {
+        mi = gtk_image_menu_item_new_with_mnemonic(d < 0 ? _("Move Account _Up")
+                                                         : _("Move Account _Down"));
+        gtk_image_menu_item_set_image(GTK_IMAGE_MENU_ITEM(mi),
+            gtk_image_new_from_stock(d < 0 ? GTK_STOCK_GO_UP : GTK_STOCK_GO_DOWN,
+                                     GTK_ICON_SIZE_MENU));
+        g_object_set_data_full(G_OBJECT(mi), "cuenta", g_strdup(a->id), g_free);
+        g_object_set_data(G_OBJECT(mi), "d", GINT_TO_POINTER(d));
+        gtk_widget_set_sensitive(mi, d < 0 ? arr->pdata[0] != a
+                                           : arr->pdata[arr->len - 1] != a);
+        g_signal_connect(mi, "activate", G_CALLBACK(on_account_move), mw);
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), mi);
+    }
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+    mi = gtk_image_menu_item_new_from_stock(GTK_STOCK_PREFERENCES, NULL);
+    gtk_menu_item_set_label(GTK_MENU_ITEM(mi), _("Accounts…"));
+    g_signal_connect(mi, "activate", G_CALLBACK(on_accounts), mw);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), mi);
+    gtk_widget_show_all(menu);
+    gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL, ev->button, ev->time);
+    g_free(key);
+    return TRUE;
 }
 
 static void
@@ -1394,8 +1833,18 @@ on_new_account(GtkWidget *w, MainWin *mw)
     }
 }
 
+static void on_message_changed_in(GtkTreeSelection *sel, MainWin *mw);
+
 static void
 on_message_changed(GtkTreeSelection *sel, MainWin *mw)
+{
+    gboolean pushed = gtk_tree_selection_count_selected_rows(sel) == 1 && scope_selected(mw);
+    on_message_changed_in(sel, mw);
+    scope_pop(mw, pushed);
+}
+
+static void
+on_message_changed_in(GtkTreeSelection *sel, MainWin *mw)
 {
     GtkTreeIter   it;
     char         *path;
@@ -1483,7 +1932,14 @@ static void
 on_reload(GtkWidget *w, MainWin *mw)
 {
     /* volver a leer la carpeta mostrada (y pedirle novedades al servidor) */
-    if (mw->imap_acc) {
+    if (mw->combined) {
+        GPtrArray *arr = accounts_get();
+        guint      i;
+        load_combined(mw, TRUE);
+        for (i = 0; i < arr->len; i++)
+            if (mailsync_running(((Account *) arr->pdata[i])->id))
+                mailsync_sync_folder(((Account *) arr->pdata[i])->id, "INBOX");
+    } else if (mw->imap_acc) {
         Account *a = find_account(mw->imap_acc);
         load_imap_list(mw, selected_uid(mw), TRUE);
         if (a && ensure_started(mw, a, TRUE))
@@ -1622,6 +2078,89 @@ conf_set_int(const char *group, const char *key, int v)
     g_key_file_free(kf);
 }
 
+static char *
+conf_get_str(const char *group, const char *key)
+{
+    GKeyFile *kf = g_key_file_new();
+    char     *path = config_path(), *v = NULL;
+    if (g_key_file_load_from_file(kf, path, G_KEY_FILE_NONE, NULL))
+        v = g_key_file_get_string(kf, group, key, NULL);
+    g_key_file_free(kf);
+    g_free(path);
+    return v;
+}
+
+static void
+conf_set_str(const char *group, const char *key, const char *v)
+{
+    GKeyFile *kf = g_key_file_new();
+    char     *path = config_path(), *dir = g_path_get_dirname(path), *data;
+
+    g_key_file_load_from_file(kf, path, G_KEY_FILE_KEEP_COMMENTS, NULL);
+    g_key_file_set_string(kf, group, key, v);
+    data = g_key_file_to_data(kf, NULL, NULL);
+    g_mkdir_with_parents(dir, 0700);
+    g_file_set_contents(path, data, -1, NULL);
+    g_free(data);
+    g_free(dir);
+    g_free(path);
+    g_key_file_free(kf);
+}
+
+/* ---------- orden de las columnas (se arrastran por el encabezado) ---------- */
+
+static void
+save_col_order(GtkTreeView *tv, MainWin *mw)
+{
+    GList   *cols, *c;
+    GString *g;
+
+    if (mw->restoring_cols || !mw->col_compact)
+        return;
+    cols = gtk_tree_view_get_columns(tv);
+    if (g_list_length(cols) != mw->n_list_cols) {   /* armando o destruyendo */
+        g_list_free(cols);
+        return;
+    }
+    g = g_string_new(NULL);
+    for (c = cols; c; c = c->next)
+        if (c->data != (gpointer) mw->col_compact)
+            g_string_append_printf(g, "%s%d", g->len ? ";" : "",
+                                   gtk_tree_view_column_get_sort_column_id(c->data));
+    g_list_free(cols);
+    conf_set_str("lista", "orden_columnas", g->str);
+    g_string_free(g, TRUE);
+}
+
+static void
+restore_col_order(MainWin *mw)
+{
+    char             *v = conf_get_str("lista", "orden_columnas");
+    char            **ids;
+    GtkTreeViewColumn *prev = NULL;
+    int               i;
+
+    if (!v)
+        return;
+    mw->restoring_cols = TRUE;
+    ids = g_strsplit(v, ";", -1);
+    for (i = 0; ids[i]; i++) {
+        int    id = atoi(ids[i]);
+        GList *cols = gtk_tree_view_get_columns(GTK_TREE_VIEW(mw->list_view)), *c;
+        for (c = cols; c; c = c->next)
+            if (c->data != (gpointer) mw->col_compact &&
+                gtk_tree_view_column_get_sort_column_id(c->data) == id) {
+                gtk_tree_view_move_column_after(GTK_TREE_VIEW(mw->list_view), c->data, prev);
+                prev = c->data;
+                break;
+            }
+        g_list_free(cols);
+    }
+    g_strfreev(ids);
+    g_free(v);
+    mw->restoring_cols = FALSE;
+}
+
 /* ---------- diseño: clásico o 3 columnas, vista previa visible o no ---------- */
 
 static void
@@ -1663,6 +2202,8 @@ apply_layout(MainWin *mw)
         for (i = 0; i < 4; i++)
             gtk_tree_view_column_set_visible(mw->col_wide[i], !compact);
         gtk_tree_view_column_set_visible(mw->col_compact, compact);
+        msgview_set_attach_bottom(mw->mv, mw->layout == LAYOUT_COLUMNS);
+        update_account_col(mw);
         gtk_tree_view_set_fixed_height_mode(GTK_TREE_VIEW(mw->list_view), TRUE);
     }
     gtk_paned_pack2(GTK_PANED(mw->hpaned), inner, TRUE, FALSE);
@@ -1809,8 +2350,20 @@ on_msgwin_destroy(GtkWidget *w, MsgView *mv)
 }
 
 
+static void open_message_window_in(MainWin *mw, const char *path, const char *acc,
+                                   const char *folder, guint32 uid);
+
 static void
 open_message_window(MainWin *mw, const char *path, guint32 uid)
+{
+    open_message_window_in(mw, path, mw->imap_acc, mw->imap_folder, uid);
+}
+
+/* Un mensaje en su ventana; acc/folder/uid: dónde está (para responder,
+ * borrar, marcar), que puede no ser la carpeta que se está mirando */
+static void
+open_message_window_in(MainWin *mw, const char *path, const char *acc, const char *folder,
+                       guint32 uid)
 {
     MsgView   *mv = msgview_new();
     GtkWidget *win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
@@ -1822,8 +2375,8 @@ open_message_window(MainWin *mw, const char *path, guint32 uid)
     ctx->mw = mw;
     ctx->win = win;
     ctx->path = g_strdup(path);
-    ctx->acc = g_strdup(mw->imap_acc);
-    ctx->folder = g_strdup(mw->imap_folder);
+    ctx->acc = g_strdup(acc);
+    ctx->folder = g_strdup(folder);
     ctx->uid = uid;
     g_object_set_data_full(G_OBJECT(win), "ctx", ctx, (GDestroyNotify) msgwin_free);
     gtk_window_set_default_size(GTK_WINDOW(win), 820, 620);
@@ -1852,16 +2405,20 @@ on_message_activated(GtkTreeView *tv, GtkTreePath *p, GtkTreeViewColumn *c, Main
     char         *path;
     guint         uid;
 
+    gboolean      pushed;
+
     if (!gtk_tree_model_get_iter(model, &it, p))
         return;
+    pushed = scope_row(mw, &it);
     path = row_path(mw, &it);
     gtk_tree_model_get(model, &it, L_UID, &uid, -1);
     if (in_drafts_folder(mw)) {
         /* en Borradores, doble clic sigue escribiendo el borrador */
-        start_compose(mw, COMPOSE_DRAFT);
+        start_compose_in(mw, COMPOSE_DRAFT);
     } else {
         open_message_window(mw, path, uid);
     }
+    scope_pop(mw, pushed);
     g_free(path);
 }
 
@@ -1994,8 +2551,99 @@ remove_rows(MainWin *mw, GList *refs)
 
 /* ---------- importante ---------- */
 
+/* ---------- Entrada combinada: cada acción va a la cuenta de su fila ---------- */
+
+/* Mientras dura, la ventana «mira» la Entrada de la cuenta de esa fila:
+ * así las funciones de siempre (bajar, marcar, mover) sirven tal cual */
+static gboolean
+scope_push(MainWin *mw, const char *acc, const char *folder)
+{
+    if (!mw->combined || !acc)
+        return FALSE;
+    g_free(mw->imap_acc);
+    g_free(mw->imap_folder);
+    mw->imap_acc = g_strdup(acc);
+    mw->imap_folder = g_strdup(folder);
+    mw->combined = FALSE;
+    return TRUE;
+}
+
+static void
+scope_pop(MainWin *mw, gboolean pushed)
+{
+    if (!pushed)
+        return;
+    g_clear_pointer(&mw->imap_acc, g_free);
+    g_clear_pointer(&mw->imap_folder, g_free);
+    mw->combined = TRUE;
+}
+
+static gboolean
+scope_row(MainWin *mw, GtkTreeIter *it)
+{
+    MsgRow *r = mw->combined ? msg_list_row(mw->list, it) : NULL;
+    return r ? scope_push(mw, r->acc, r->folder) : FALSE;
+}
+
+static gboolean
+scope_selected(MainWin *mw)
+{
+    GtkTreeIter it;
+    return mw->combined && first_selected(mw, &it) && scope_row(mw, &it);
+}
+
+typedef void (*GroupFunc)(MainWin *mw, GList *refs, gpointer data);
+
+/* Reparte las filas por cuenta y llama a 'f' con cada grupo */
+static void
+combined_each(MainWin *mw, GList *refs, GroupFunc f, gpointer data)
+{
+    GHashTable *groups = g_hash_table_new(g_str_hash, g_str_equal);   /* acc -> GList* */
+    GHashTable *folders = g_hash_table_new(g_str_hash, g_str_equal);
+    GList      *l, *keys, *k;
+
+    for (l = refs; l; l = l->next) {
+        GtkTreeIter it;
+        MsgRow     *r;
+        if (!ref_iter(mw, l->data, &it) || !(r = msg_list_row(mw->list, &it)) || !r->acc)
+            continue;
+        g_hash_table_insert(groups, (gpointer) r->acc,
+                            g_list_append(g_hash_table_lookup(groups, r->acc), l->data));
+        g_hash_table_insert(folders, (gpointer) r->acc, (gpointer) r->folder);
+    }
+    keys = g_hash_table_get_keys(groups);
+    for (k = keys; k; k = k->next) {
+        GList   *g = g_hash_table_lookup(groups, k->data);
+        gboolean pushed = scope_push(mw, k->data, g_hash_table_lookup(folders, k->data));
+        f(mw, g, data);
+        scope_pop(mw, pushed);
+        g_list_free(g);
+    }
+    g_list_free(keys);
+    g_hash_table_destroy(groups);
+    g_hash_table_destroy(folders);
+}
+
+static void set_flagged(MainWin *mw, GList *refs, gboolean on);
+static void set_flagged_one(MainWin *mw, GList *refs, gboolean on);
+static void
+set_flagged_group(MainWin *mw, GList *refs, gpointer data)
+{
+    set_flagged(mw, refs, GPOINTER_TO_INT(data));
+}
+
 static void
 set_flagged(MainWin *mw, GList *refs, gboolean on)
+{
+    if (mw->combined) {
+        combined_each(mw, refs, set_flagged_group, GINT_TO_POINTER(on));
+        return;
+    }
+    set_flagged_one(mw, refs, on);
+}
+
+static void
+set_flagged_one(MainWin *mw, GList *refs, gboolean on)
 {
     GList *l;
 
@@ -2048,20 +2696,15 @@ on_toggle_flag(GtkWidget *w, MainWin *mw)
 /* ---------- leído / no leído (IMAP) ---------- */
 
 static void
-on_toggle_unread(GtkWidget *w, MainWin *mw)
+set_unread_group(MainWin *mw, GList *refs, gpointer data)
 {
-    GList      *refs = selected_refs(mw), *l;
+    gboolean    unread = GPOINTER_TO_INT(data);
     GtkTreeIter it;
-    gboolean    unread = FALSE;
+    GList      *l;
     char       *uidset;
 
-    if (!mw->imap_acc || !refs) {
-        refs_free(refs);
+    if (!mw->imap_acc || !refs)
         return;
-    }
-    if (ref_iter(mw, refs->data, &it))
-        gtk_tree_model_get(GTK_TREE_MODEL(mw->list), &it, L_UNREAD, &unread, -1);
-    unread = !unread;
     uidset = refs_uidset(mw, refs);
     mailsync_set_flag(mw->imap_acc, mw->imap_folder, uidset, 'S', !unread);
     for (l = refs; l; l = l->next)
@@ -2070,6 +2713,21 @@ on_toggle_unread(GtkWidget *w, MainWin *mw)
             msg_list_changed(mw->list, &it);
         }
     g_free(uidset);
+}
+
+static void
+on_toggle_unread(GtkWidget *w, MainWin *mw)
+{
+    GList      *refs = selected_refs(mw);
+    GtkTreeIter it;
+    gboolean    unread = FALSE;
+
+    if (refs && ref_iter(mw, refs->data, &it))
+        gtk_tree_model_get(GTK_TREE_MODEL(mw->list), &it, L_UNREAD, &unread, -1);
+    if (mw->combined)
+        combined_each(mw, refs, set_unread_group, GINT_TO_POINTER(!unread));
+    else
+        set_unread_group(mw, refs, GINT_TO_POINTER(!unread));
     refs_free(refs);
 }
 
@@ -2131,8 +2789,33 @@ folder_label(const char *key)
  * dentro de una cuenta (lo hace el servidor), IMAP entre cuentas y entre
  * IMAP y carpetas locales (se bajan los mensajes que falten) y local a
  * local. Al mover, el original se borra cuando el destino ya lo guardó. */
+typedef struct { const char *dest; gboolean move; } TransferArgs;
+static void transfer_refs_one(MainWin *mw, GList *refs, const char *dest_key, gboolean move);
+static void transfer_refs(MainWin *mw, GList *refs, const char *dest_key, gboolean move);
+
+static void
+transfer_group(MainWin *mw, GList *refs, gpointer data)
+{
+    TransferArgs *t = data;
+    char         *self = g_strconcat(IMAP_PREFIX, mw->imap_acc, "\n", mw->imap_folder, NULL);
+    if (strcmp(self, t->dest))   /* a su misma carpeta no */
+        transfer_refs(mw, refs, t->dest, t->move);
+    g_free(self);
+}
+
 static void
 transfer_refs(MainWin *mw, GList *refs, const char *dest_key, gboolean move)
+{
+    if (mw->combined) {
+        TransferArgs t = { dest_key, move };
+        combined_each(mw, refs, transfer_group, &t);
+        return;
+    }
+    transfer_refs_one(mw, refs, dest_key, move);
+}
+
+static void
+transfer_refs_one(MainWin *mw, GList *refs, const char *dest_key, gboolean move)
 {
     char    *dacc = NULL, *dfolder = NULL;
     gboolean dimap = split_imap_key(dest_key, &dacc, &dfolder);
@@ -2261,8 +2944,24 @@ confirm(MainWin *mw, const char *primary, const char *secondary, const char *ok_
     return r == GTK_RESPONSE_ACCEPT;
 }
 
+static void delete_refs_one(MainWin *mw, GList *refs);
+static void
+delete_group(MainWin *mw, GList *refs, gpointer data)
+{
+    delete_refs_one(mw, refs);
+}
+
 static void
 delete_refs(MainWin *mw, GList *refs)
+{
+    if (mw->combined)
+        combined_each(mw, refs, delete_group, NULL);
+    else
+        delete_refs_one(mw, refs);
+}
+
+static void
+delete_refs_one(MainWin *mw, GList *refs)
 {
     guint n = g_list_length(refs);
     char *q;
@@ -2345,8 +3044,18 @@ compose_account(MainWin *mw)
     return a ? a->id : NULL;
 }
 
+static void start_compose_in(MainWin *mw, ComposeMode mode);
+
 static void
 start_compose(MainWin *mw, ComposeMode mode)
+{
+    gboolean pushed = mode != COMPOSE_NEW && scope_selected(mw);
+    start_compose_in(mw, mode);
+    scope_pop(mw, pushed);
+}
+
+static void
+start_compose_in(MainWin *mw, ComposeMode mode)
 {
     char *path = NULL;
     guint uid = 0;
@@ -2493,7 +3202,7 @@ popup_list_menu(MainWin *mw, GdkEventButton *ev)
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
     menu_add(menu, NULL, flagged ? _("Remove _Important Mark") : _("Mark as _Important"),
              G_CALLBACK(on_toggle_flag), mw);
-    if (mw->imap_acc)
+    if (mw->imap_acc || mw->combined)
         menu_add(menu, NULL, unread ? _("Mark as R_ead") : _("Mark as _Unread"),
                  G_CALLBACK(on_toggle_unread), mw);
     item = menu_add(menu, NULL, _("_Move To"), NULL, mw);
@@ -2509,6 +3218,125 @@ popup_list_menu(MainWin *mw, GdkEventButton *ev)
     gtk_widget_show_all(menu);
     gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL,
                    ev ? ev->button : 0, ev ? ev->time : gtk_get_current_event_time());
+}
+
+/* ---------- «respondido»: abrir la respuesta ---------- */
+
+/* Valor de un encabezado (sin plegar), leyendo solo el principio del archivo */
+static char *
+read_header(const char *path, const char *name)
+{
+    FILE    *f = fopen(path, "r");
+    char     line[4096];
+    GString *val = NULL;
+    gsize    nl = strlen(name);
+
+    if (!f)
+        return NULL;
+    while (fgets(line, sizeof line, f)) {
+        if (line[0] == '\n' || (line[0] == '\r' && line[1] == '\n'))
+            break;   /* fin de los encabezados */
+        if (val && (line[0] == ' ' || line[0] == '\t')) {   /* continuación */
+            g_string_append(val, g_strchomp(line));
+            continue;
+        }
+        if (val)
+            break;
+        if (!g_ascii_strncasecmp(line, name, nl) && line[nl] == ':')
+            val = g_string_new(g_strstrip(line + nl + 1));
+    }
+    fclose(f);
+    return val ? g_string_free(val, FALSE) : NULL;
+}
+
+/* «<abc@host>» -> «abc@host» (como lo busca el servidor) */
+static char *
+bare_id(const char *v)
+{
+    const char *a = v ? strchr(v, '<') : NULL, *b = a ? strchr(a, '>') : NULL;
+    if (a && b && b > a + 1)
+        return g_strndup(a + 1, b - a - 1);
+    return v && *v ? g_strdup(v) : NULL;
+}
+
+/* Carpetas locales: busca en las carpetas de enviados (por nombre) */
+static char *
+find_local_reply(MainWin *mw, const char *id)
+{
+    static const char *names[] = { "sent", "enviados", "sent items", "sent messages", NULL };
+    static const char *subs[] = { "cur", "new", "", NULL };
+    GDir       *d;
+    const char *e;
+    char       *found = NULL;
+
+    if (!mw->root || !(d = g_dir_open(mw->root, 0, NULL)))
+        return NULL;
+    while (!found && (e = g_dir_read_name(d))) {
+        const char *shown = e[0] == '.' ? e + 1 : e;
+        char       *dir;
+        int         k;
+        gboolean    is_sent = FALSE;
+        for (k = 0; names[k]; k++)
+            is_sent |= !g_ascii_strcasecmp(shown, names[k]);
+        if (!is_sent)
+            continue;
+        dir = g_build_filename(mw->root, e, NULL);
+        for (k = 0; subs[k] && !found; k++) {
+            char       *sd = *subs[k] ? g_build_filename(dir, subs[k], NULL) : g_strdup(dir);
+            GDir       *sdd = g_dir_open(sd, 0, NULL);
+            const char *f;
+            while (!found && sdd && (f = g_dir_read_name(sdd))) {
+                char *p = g_build_filename(sd, f, NULL);
+                if (g_file_test(p, G_FILE_TEST_IS_REGULAR)) {
+                    char *irt = read_header(p, "In-Reply-To");
+                    char *refs = (irt && strstr(irt, id)) ? NULL : read_header(p, "References");
+                    if ((irt && strstr(irt, id)) || (refs && strstr(refs, id)))
+                        found = g_strdup(p);
+                    g_free(irt);
+                    g_free(refs);
+                }
+                g_free(p);
+            }
+            if (sdd)
+                g_dir_close(sdd);
+            g_free(sd);
+        }
+        g_free(dir);
+    }
+    g_dir_close(d);
+    return found;
+}
+
+static void
+find_reply(MainWin *mw, const char *path)
+{
+    char *mid = read_header(path, "Message-ID");
+    char *id = bare_id(mid);
+
+    g_free(mid);
+    if (!id) {
+        set_status(mw, _("This message has no Message-ID: its reply cannot be found"));
+        return;
+    }
+    if (mw->imap_acc) {
+        Account *a = find_account(mw->imap_acc);
+        char    *sent = mailsync_special_folder(mw->imap_acc, "\\Sent");
+        if (!sent)
+            set_status(mw, _("This account has no Sent folder"));
+        else if (a && ensure_started(mw, a, TRUE)) {
+            mailsync_find_reply(mw->imap_acc, sent, id);
+            set_status(mw, _("Looking for your reply in %s…"), sent);
+        }
+        g_free(sent);
+    } else {
+        char *found = find_local_reply(mw, id);
+        if (found)
+            open_message_window_in(mw, found, NULL, NULL, 0);
+        else
+            set_status(mw, _("Your reply was not found in the Sent folder"));
+        g_free(found);
+    }
+    g_free(id);
 }
 
 /* ---------- clics y teclas en la lista ---------- */
@@ -2538,6 +3366,22 @@ on_list_button(GtkWidget *w, GdkEventButton *ev, MainWin *mw)
         set_flagged(mw, one, !on);
         refs_free(one);
         handled = TRUE;
+    } else if (ev->button == 1 && col == mw->col_replied &&
+               !(ev->state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK))) {
+        /* clic en la flecha: abrir la respuesta */
+        GtkTreeIter it;
+        gboolean    ans = FALSE;
+        char       *path = NULL;
+        if (gtk_tree_model_get_iter(GTK_TREE_MODEL(mw->list), &it, p))
+            gtk_tree_model_get(GTK_TREE_MODEL(mw->list), &it, L_ANSWERED, &ans,
+                               L_PATH, &path, -1);
+        if (ans && path) {
+            gboolean pushed = scope_row(mw, &it);
+            find_reply(mw, path);
+            scope_pop(mw, pushed);
+            handled = TRUE;
+        }
+        g_free(path);
     } else if (ev->button == 3) {
         if (!gtk_tree_selection_path_is_selected(sel, p)) {
             gtk_tree_selection_unselect_all(sel);
@@ -2620,7 +3464,8 @@ folder_key_at(MainWin *mw, int x, int y)
         gtk_tree_model_get(GTK_TREE_MODEL(mw->folders), &it, F_PATH, &key, -1);
     if (p)
         gtk_tree_path_free(p);
-    if (key && (g_str_has_prefix(key, ACCOUNT_PREFIX) || !g_strcmp0(key, mw->current_key)))
+    if (key && (g_str_has_prefix(key, ACCOUNT_PREFIX) || !strcmp(key, COMBINED_KEY) ||
+                !g_strcmp0(key, mw->current_key)))
         g_clear_pointer(&key, g_free);
     return key;
 }
@@ -2760,6 +3605,8 @@ on_folder_drag_drop(GtkWidget *w, GdkDragContext *ctx, int x, int y, guint time,
  * Filtro de la lista (cuadro de texto arriba de los mensajes)
  * ==================================================================== */
 
+static void     filter_paint(MainWin *mw);
+
 static void
 apply_filter(MainWin *mw)
 {
@@ -2779,6 +3626,7 @@ apply_filter(MainWin *mw)
         mw->filter_text = g_utf8_casefold(trim, -1);
     }
     g_free(trim);
+    filter_paint(mw);
 
     if (mw->imap_acc) {
         if (mw->filter_text && (mw->filter_fields & FILTER_BODY)) {
@@ -2849,6 +3697,16 @@ on_filter_key(GtkWidget *w, GdkEventKey *ev, MainWin *mw)
     return FALSE;
 }
 
+/* Mientras hay un filtro el cuadro se pinta de rojo pastel: lo que se ve
+ * no es toda la carpeta */
+static void
+filter_paint(MainWin *mw)
+{
+    static const GdkColor pastel = { 0, 0xFAFA, 0xD7D7, 0xD7D7 };
+    gtk_widget_modify_base(mw->filter_entry, GTK_STATE_NORMAL,
+                           mw->filter_text ? &pastel : NULL);
+}
+
 /* Al cambiar de carpeta el filtro se limpia (sin recargar dos veces) */
 static void
 filter_reset(MainWin *mw)
@@ -2866,6 +3724,7 @@ filter_reset(MainWin *mw)
     g_clear_pointer(&mw->filter_raw, g_free);
     g_clear_pointer(&mw->filter_uids, g_hash_table_destroy);
     mw->filter_waiting = FALSE;
+    filter_paint(mw);
 }
 
 static void
@@ -3042,6 +3901,31 @@ build_menubar(MainWin *mw, GtkAccelGroup *accel)
             gtk_menu_shell_append(GTK_MENU_SHELL(m), mw->mi_layout[i]);
         }
     }
+    mw->mi_combined = gtk_check_menu_item_new_with_mnemonic(_("All _Inboxes Together"));
+    gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(mw->mi_combined),
+                                   conf_get_int("vista", "entrada_combinada", 0));
+    gtk_widget_set_tooltip_text(mw->mi_combined,
+        _("Show the Inboxes of all accounts in one list, with the account of each message"));
+    g_signal_connect(mw->mi_combined, "toggled", G_CALLBACK(on_combined_menu), mw);
+    gtk_menu_shell_append(GTK_MENU_SHELL(m), mw->mi_combined);
+    {   /* alto de las filas del árbol de carpetas */
+        GtkWidget  *sub = gtk_menu_new(), *item;
+        GSList     *grp = NULL;
+        const char *names[3] = { _("_Normal"), _("_Compact"), _("_Very Compact") };
+        int         i, cur = CLAMP(conf_get_int("arbol", "densidad", 2), 0, 2);
+        for (i = 0; i < 3; i++) {
+            item = gtk_radio_menu_item_new_with_mnemonic(grp, names[i]);
+            grp = gtk_radio_menu_item_get_group(GTK_RADIO_MENU_ITEM(item));
+            g_object_set_data(G_OBJECT(item), "d", GINT_TO_POINTER(i));
+            gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(item), i == cur);
+            g_signal_connect(item, "toggled", G_CALLBACK(on_density), mw);
+            gtk_menu_shell_append(GTK_MENU_SHELL(sub), item);
+        }
+        item = gtk_menu_item_new_with_mnemonic(_("Folder Tree _Density"));
+        gtk_menu_item_set_submenu(GTK_MENU_ITEM(item), sub);
+        gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
+        gtk_menu_shell_append(GTK_MENU_SHELL(m), item);
+    }
     gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
     add_menu_item(m, GTK_STOCK_REFRESH, _("_Reload Folder"), accel, GDK_KEY_F5,
                   0, G_CALLBACK(on_reload), mw);
@@ -3108,6 +3992,21 @@ build_toolbar(MainWin *mw)
             gtk_image_new_from_pixbuf(gdk_pixbuf_scale_simple(icon_get(ICON_CONTACT), 24, 24,
                                                               GDK_INTERP_NEAREST)));
     }
+    {   /* Entrada combinada */
+        GtkToolItem *t = gtk_toggle_tool_button_new();
+        gtk_tool_button_set_label(GTK_TOOL_BUTTON(t), _("All Inboxes"));
+        gtk_tool_button_set_icon_widget(GTK_TOOL_BUTTON(t),
+            gtk_image_new_from_pixbuf(gdk_pixbuf_scale_simple(icon_get(ICON_INBOX), 24, 24,
+                                                              GDK_INTERP_NEAREST)));
+        gtk_tool_item_set_is_important(t, TRUE);
+        gtk_widget_set_tooltip_text(GTK_WIDGET(t),
+            _("Inboxes of all accounts together, with the account of each message"));
+        gtk_toggle_tool_button_set_active(GTK_TOGGLE_TOOL_BUTTON(t),
+                                          conf_get_int("vista", "entrada_combinada", 0));
+        g_signal_connect(t, "toggled", G_CALLBACK(on_combined_tool), mw);
+        gtk_toolbar_insert(GTK_TOOLBAR(tb), t, -1);
+        mw->tb_combined = t;
+    }
     tool_button(tb, NULL, GTK_STOCK_PREFERENCES, _("Accounts"),
                 _("Add, edit or delete email accounts"), G_CALLBACK(on_accounts), mw);
     tbstyle_add(tb);   /* normal o compacta (Ver → Barra de herramientas compacta) */
@@ -3121,21 +4020,28 @@ build_folder_view(MainWin *mw)
     GtkCellRenderer   *r;
     GtkWidget         *sw;
 
-    mw->folders = gtk_tree_store_new(F_N, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
+    mw->folders = gtk_tree_store_new(F_N, G_TYPE_STRING, G_TYPE_STRING, GDK_TYPE_PIXBUF);
     mw->folder_view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(mw->folders));
     col = gtk_tree_view_column_new();
     gtk_tree_view_column_set_title(col, _("Folders"));
     r = gtk_cell_renderer_pixbuf_new();
     gtk_tree_view_column_pack_start(col, r, FALSE);
-    gtk_tree_view_column_add_attribute(col, r, "stock-id", F_ICON);
+    gtk_tree_view_column_add_attribute(col, r, "pixbuf", F_ICON);
+    mw->folder_cells[0] = r;
     r = gtk_cell_renderer_text_new();
     gtk_tree_view_column_pack_start(col, r, TRUE);
     gtk_tree_view_column_add_attribute(col, r, "markup", F_NAME);
+    mw->folder_cells[1] = r;
     gtk_tree_view_append_column(GTK_TREE_VIEW(mw->folder_view), col);
-    /* sin flechitas: cada nivel se corre 12 px, así el árbol queda angosto
-     * (con flechas GTK deja ~20 px por nivel). Doble clic abre o cierra. */
-    gtk_tree_view_set_show_expanders(GTK_TREE_VIEW(mw->folder_view), FALSE);
-    gtk_tree_view_set_level_indentation(GTK_TREE_VIEW(mw->folder_view), 12);
+    /* triángulos para plegar, como Sylpheed; chicos para que el árbol no
+     * se vaya muy a la derecha (cada nivel se corre lo que mide uno) */
+    gtk_widget_set_name(mw->folder_view, "pelicanmail-carpetas");
+    gtk_tree_view_set_show_expanders(GTK_TREE_VIEW(mw->folder_view), TRUE);
+    gtk_tree_view_set_level_indentation(GTK_TREE_VIEW(mw->folder_view), 0);
+    apply_folder_density(mw);
+    g_signal_connect(mw->folder_view, "row-collapsed", G_CALLBACK(on_folder_fold), mw);
+    g_signal_connect(mw->folder_view, "row-expanded", G_CALLBACK(on_folder_fold), mw);
+    g_signal_connect(mw->folder_view, "button-press-event", G_CALLBACK(on_folder_press), mw);
     g_signal_connect(mw->folder_view, "row-activated", G_CALLBACK(on_folder_activated), mw);
     gtk_drag_dest_set(mw->folder_view, 0, msg_targets, G_N_ELEMENTS(msg_targets),
                       GDK_ACTION_MOVE | GDK_ACTION_COPY);
@@ -3217,11 +4123,15 @@ compact_cell(GtkTreeViewColumn *c, GtkCellRenderer *r, GtkTreeModel *m,
     char    *from, *subj, *date, *markup;
     gboolean unread;
 
+    char    *acc;
+
     gtk_tree_model_get(m, it, L_FROM, &from, L_SUBJECT, &subj, L_DATESTR, &date,
-                       L_UNREAD, &unread, -1);
-    markup = g_markup_printf_escaped(unread ? "<b>%s</b>  <small>%s</small>\n<b>%s</b>"
-                                            : "<b>%s</b>  <small>%s</small>\n%s",
-                                     from ? from : "", date ? date : "", subj ? subj : "");
+                       L_UNREAD, &unread, L_ACCOUNT, &acc, -1);
+    markup = g_markup_printf_escaped(unread ? "<b>%s</b>  <small>%s%s%s</small>\n<b>%s</b>"
+                                            : "<b>%s</b>  <small>%s%s%s</small>\n%s",
+                                     from ? from : "", date ? date : "",
+                                     acc ? " · " : "", acc ? acc : "", subj ? subj : "");
+    g_free(acc);
     g_object_set(r, "markup", markup, NULL);
     {
         char *bg;
@@ -3262,6 +4172,8 @@ icon_cell(GtkTreeViewColumn *c, GtkCellRenderer *r, GtkTreeModel *m, GtkTreeIter
     gtk_tree_model_get(m, it, col, &v, -1);
     if (col == L_NATT && v > 0)
         pb = icon_get(ICON_ATTACH);
+    else if (col == L_ANSWERED && v)
+        pb = icon_get(ICON_REPLIED);
     else if (col == L_CRYPTOK && v != CRYPTO_NONE)
         pb = icon_get((v == CRYPTO_ENCRYPTED || v == CRYPTO_INLINE_ENCRYPTED) ? ICON_LOCK
                                                                               : ICON_SEAL);
@@ -3317,6 +4229,19 @@ build_message_list(MainWin *mw)
     gtk_tree_view_append_column(GTK_TREE_VIEW(mw->list_view), col);
     mw->col_flag = col;
 
+    /* flecha: respondido. Clic para abrir la respuesta */
+    r = gtk_cell_renderer_pixbuf_new();
+    col = gtk_tree_view_column_new();
+    gtk_tree_view_column_pack_start(col, r, TRUE);
+    gtk_tree_view_column_set_cell_data_func(col, r, icon_cell, GINT_TO_POINTER(L_ANSWERED), NULL);
+    gtk_tree_view_column_set_sizing(col, GTK_TREE_VIEW_COLUMN_FIXED);
+    gtk_tree_view_column_set_fixed_width(col, 30);
+    gtk_tree_view_column_set_sort_column_id(col, L_ANSWERED);
+    gtk_tree_view_column_set_widget(col, header_pixbuf(ICON_REPLIED,
+        _("Replied: click the arrow of a message to open your reply")));
+    gtk_tree_view_append_column(GTK_TREE_VIEW(mw->list_view), col);
+    mw->col_replied = col;
+
     r = gtk_cell_renderer_pixbuf_new();
     col = gtk_tree_view_column_new();
     gtk_tree_view_column_pack_start(col, r, TRUE);
@@ -3337,12 +4262,19 @@ build_message_list(MainWin *mw)
     gtk_tree_view_column_set_widget(col, header_pixbuf(ICON_LOCK,
                                                        _("Sort by signature/encryption")));
     gtk_tree_view_append_column(GTK_TREE_VIEW(mw->list_view), col);
+    mw->col_crypto_hdr = col;
 
-    mw->col_wide[0] = add_text_col(mw->list_view, _("From"), L_FROM, L_FROM, FALSE, 200);
     mw->col_wide[1] = add_text_col(mw->list_view, _("Subject"), L_SUBJECT, L_SUBJECT, TRUE, -1);
+    mw->col_wide[0] = add_text_col(mw->list_view, _("From"), L_FROM, L_FROM, FALSE, 200);
     mw->col_wide[2] = add_text_col(mw->list_view, _("Date"), L_DATESTR, L_DATE, FALSE, 130);
     col = add_text_col(mw->list_view, _("Size"), L_SIZESTR, L_SIZE, FALSE, 75);
     mw->col_wide[3] = col;
+    /* de qué cuenta es cada mensaje: solo en la Entrada combinada */
+    mw->col_account = add_text_col(mw->list_view, _("Account"), L_ACCOUNT, L_ACCOUNT,
+                                   FALSE, 110);
+    gtk_tree_view_column_set_visible(mw->col_account, FALSE);
+    gtk_tree_view_move_column_after(GTK_TREE_VIEW(mw->list_view), mw->col_account,
+                                    mw->col_crypto_hdr);
 
     /* columna compacta: «remitente · fecha» arriba, asunto abajo */
     r = gtk_cell_renderer_text_new();
@@ -3367,6 +4299,19 @@ build_message_list(MainWin *mw)
 
     fix_row_heights(mw->list_view, NULL, mw);
     g_signal_connect(mw->list_view, "style-set", G_CALLBACK(fix_row_heights), mw);
+    {   /* las columnas se reordenan arrastrando el encabezado */
+        GList *cols = gtk_tree_view_get_columns(GTK_TREE_VIEW(mw->list_view)), *c;
+        for (c = cols; c; c = c->next)
+            gtk_tree_view_column_set_reorderable(c->data, c->data != (gpointer) mw->col_compact);
+        g_list_free(cols);
+    }
+    {
+        GList *cols = gtk_tree_view_get_columns(GTK_TREE_VIEW(mw->list_view));
+        mw->n_list_cols = g_list_length(cols);
+        g_list_free(cols);
+    }
+    restore_col_order(mw);
+    g_signal_connect(mw->list_view, "columns-changed", G_CALLBACK(save_col_order), mw);
 
     gtk_tree_selection_set_mode(gtk_tree_view_get_selection(GTK_TREE_VIEW(mw->list_view)),
                                 GTK_SELECTION_MULTIPLE);
@@ -3510,4 +4455,16 @@ mainwin_new(void)
     g_signal_connect(mw->mi_layout[1], "toggled", G_CALLBACK(on_layout), mw);
     set_status(mw, _("Ready. Open a mail folder (Maildir or .eml) with File → Open Folder."));
     return mw;
+}
+
+/* Traer la ventana al frente (otra vez se abrió PelicanMail) */
+void
+mainwin_present(MainWin *mw)
+{
+    GdkWindow *w = gtk_widget_get_window(mw->window);
+    gtk_window_deiconify(GTK_WINDOW(mw->window));
+    if (w)   /* con la hora del servidor X el gestor de ventanas no lo frena */
+        gtk_window_present_with_time(GTK_WINDOW(mw->window), gdk_x11_get_server_time(w));
+    else
+        gtk_window_present(GTK_WINDOW(mw->window));
 }

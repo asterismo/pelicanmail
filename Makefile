@@ -13,7 +13,7 @@ LOCALEDIR ?= $(DATADIR)/locale
 DESTDIR ?=
 
 CC      ?= gcc
-PKGS     = gtk+-2.0 gmime-3.0 gio-2.0 fontconfig
+PKGS     = gtk+-2.0 gmime-3.0 gio-2.0 gio-unix-2.0 fontconfig
 # corrector ortográfico: opcional (gtkspell 2, serie l de Slackware)
 SPELL   := $(shell pkg-config --exists gtkspell-2.0 && echo gtkspell-2.0)
 ifneq ($(SPELL),)
@@ -31,7 +31,7 @@ ALL_LIBS = $(shell pkg-config --libs $(PKGS)) $(LDLIBS)
 SRC = src/main.c src/tbstyle.c src/crypto.c src/mainwin.c src/msgview.c src/message.c src/attach.c \
       src/account.c src/accountdlg.c src/probe.c \
       src/imap.c src/mailsync.c src/icons.c src/smtp.c src/compose.c src/addrbook.c src/localstore.c \
-      src/summary.c src/msglist.c
+      src/summary.c src/msglist.c src/single.c
 OBJ = $(SRC:.c=.o)
 
 ICON_SIZES = 16 22 24 32 48 64 128 256

@@ -17,5 +17,6 @@ void       msgview_clear(MsgView *mv);
 void       msgview_free(MsgView *mv);
 char      *msgview_title(MsgView *mv);
 void       msgview_set_thumbnails(MsgView *mv, gboolean on);
+void       msgview_set_attach_bottom(MsgView *mv, gboolean bottom);
 
 #endif

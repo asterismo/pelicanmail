@@ -271,6 +271,25 @@ accounts_default(void)
     return arr->len ? arr->pdata[0] : NULL;
 }
 
+/* Sube (delta -1) o baja (+1) una cuenta en la lista: es el orden del
+ * árbol de carpetas y se guarda en accounts.conf */
+gboolean
+accounts_move(Account *a, int delta)
+{
+    GPtrArray *arr = accounts_get();
+    guint      i;
+    for (i = 0; i < arr->len; i++)
+        if (arr->pdata[i] == a) {
+            gint j = (gint) i + delta;
+            if (j < 0 || (guint) j >= arr->len)
+                return FALSE;
+            arr->pdata[i] = arr->pdata[j];
+            arr->pdata[j] = a;
+            return TRUE;
+        }
+    return FALSE;
+}
+
 gboolean
 accounts_any_enabled(void)
 {

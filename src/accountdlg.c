@@ -1070,7 +1070,7 @@ account_edit_run(GtkWindow *parent, Account *a)
 enum { C_DEFAULT, C_NAME, C_EMAIL, C_TYPE, C_PTR, C_ENABLED, C_N };
 
 typedef struct {
-    GtkWidget           *dlg, *view, *edit_btn, *del_btn, *def_btn;
+    GtkWidget           *dlg, *view, *edit_btn, *del_btn, *def_btn, *up_btn, *down_btn;
     GtkListStore        *store;
     AccountsChangedFunc  cb;
     gpointer             cb_data;
@@ -1122,7 +1122,25 @@ update_buttons(GtkTreeSelection *s, AccountsDlg *d)
     gtk_widget_set_sensitive(d->edit_btn, a != NULL);
     gtk_widget_set_sensitive(d->del_btn, a != NULL);
     gtk_widget_set_sensitive(d->def_btn, a && !a->is_default);
+    {
+        GPtrArray *arr = accounts_get();
+        gtk_widget_set_sensitive(d->up_btn, a && arr->len && arr->pdata[0] != a);
+        gtk_widget_set_sensitive(d->down_btn, a && arr->len && arr->pdata[arr->len - 1] != a);
+    }
 }
+
+static void
+move_selected(AccountsDlg *d, int delta)
+{
+    Account *a = selected(d);
+    if (a && accounts_move(a, delta)) {
+        accounts_save(NULL);
+        refill(d, a);
+    }
+}
+
+static void on_up(GtkButton *b, AccountsDlg *d)   { move_selected(d, -1); }
+static void on_down(GtkButton *b, AccountsDlg *d) { move_selected(d, +1); }
 
 static void
 on_add(GtkButton *b, AccountsDlg *d)
@@ -1284,6 +1302,13 @@ accounts_dialog_run(GtkWindow *parent, AccountsChangedFunc cb, gpointer data)
     gtk_widget_set_tooltip_text(d.def_btn, _("The account used to send if "
                                              "you don't choose another one"));
     gtk_box_pack_start(GTK_BOX(vb), d.def_btn, FALSE, FALSE, 0);
+    /* el orden de la lista es el del árbol de carpetas */
+    d.up_btn = side_button(GTK_STOCK_GO_UP, _("_Up"), G_CALLBACK(on_up), &d);
+    gtk_widget_set_tooltip_text(d.up_btn, _("Move the account up in the folder tree"));
+    gtk_box_pack_start(GTK_BOX(vb), d.up_btn, FALSE, FALSE, 0);
+    d.down_btn = side_button(GTK_STOCK_GO_DOWN, _("Do_wn"), G_CALLBACK(on_down), &d);
+    gtk_widget_set_tooltip_text(d.down_btn, _("Move the account down in the folder tree"));
+    gtk_box_pack_start(GTK_BOX(vb), d.down_btn, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(hb), vb, FALSE, FALSE, 0);
 
     g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(d.view)), "changed",

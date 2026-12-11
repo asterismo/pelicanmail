@@ -55,6 +55,7 @@ void       accounts_remove(Account *a);
 void       accounts_set_default(Account *a);
 Account   *accounts_default(void);
 gboolean   accounts_any_enabled(void);
+gboolean   accounts_move(Account *a, int delta);
 char      *accounts_new_id(void);
 
 /* Completa servidores, puertos y usuario a partir de la dirección.

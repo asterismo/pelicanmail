@@ -243,7 +243,7 @@ set_folder_unread(const char *acc, const char *folder, guint unread)
 
 typedef enum { JOB_FOLDERS, JOB_FOLDER, JOB_BODY, JOB_SEEN, JOB_FLAG, JOB_MOVE,
                JOB_DELETE, JOB_APPEND, JOB_DELETE_HDR, JOB_COPY, JOB_TRANSFER,
-               JOB_SEARCH, JOB_QUIT } JobType;
+               JOB_SEARCH, JOB_FIND_REPLY, JOB_QUIT } JobType;
 
 typedef struct {
     JobType  type;
@@ -730,6 +730,8 @@ do_flag(Worker *w, const char *folder, const char *uidset, char letter, gboolean
                 set_folder_unread(w->id, folder, unseen);
                 emit(SYNC_EV_FOLDERS, w->id, NULL, 0, NULL, NULL);
             }
+        } else if (letter == 'R') {   /* respondido: que aparezca la flecha */
+            emit(SYNC_EV_FOLDER, w->id, folder, 0, NULL, NULL);
         }
     }
 out:
@@ -973,6 +975,52 @@ do_transfer(Worker *w, Job *j, GError **err)
     return ok;
 }
 
+/* ---------- trabajo: la respuesta a un mensaje, en Enviados ---------- */
+
+static char *
+cached_full_path(const char *dir, guint32 uid)
+{
+    GHashTable *full = scan_dir(dir, "cur");
+    const char *n = g_hash_table_lookup(full, GUINT_TO_POINTER(uid));
+    char       *p = n ? g_build_filename(dir, "cur", n, NULL) : NULL;
+    g_hash_table_destroy(full);
+    return p;
+}
+
+static gboolean
+do_find_reply(Worker *w, const char *folder, const char *msgid, GError **err)
+{
+    static const char *hdrs[] = { "In-Reply-To", "References" };
+    char    *uids = NULL, *path = NULL, *dir;
+    guint32  best = 0;
+    guint    h;
+
+    if (g_strcmp0(w->selected, folder) != 0 && !select_folder(w, folder, NULL, err))
+        return FALSE;
+    for (h = 0; h < G_N_ELEMENTS(hdrs) && !best; h++) {
+        char **v;
+        int    i;
+        uids = imap_search_header(w->conn, hdrs[h], msgid, err);
+        if (!uids)
+            return FALSE;
+        v = g_strsplit(uids, ",", -1);
+        for (i = 0; v[i]; i++)   /* la más nueva */
+            best = MAX(best, (guint32) g_ascii_strtoull(v[i], NULL, 10));
+        g_strfreev(v);
+        g_clear_pointer(&uids, g_free);
+    }
+    dir = mailsync_cache_dir(w->id, folder);
+    if (best) {
+        path = cached_full_path(dir, best);
+        if (!path && do_body(w, folder, best, err))
+            path = cached_full_path(dir, best);
+    }
+    emit(SYNC_EV_REPLY, w->id, folder, best, path, msgid);
+    g_free(path);
+    g_free(dir);
+    return TRUE;
+}
+
 /* ---------- trabajo: buscar en el contenido (lo hace el servidor) ---------- */
 
 static gboolean
@@ -1073,6 +1121,7 @@ worker_main(gpointer data)
             case JOB_MOVE:    ok = do_move(w, j->folder, j->uidset, j->dest, &err); break;
             case JOB_DELETE:  ok = do_move(w, j->folder, j->uidset, NULL, &err); break;
             case JOB_SEARCH:   ok = do_search(w, j->folder, j->flags, &err); break;
+            case JOB_FIND_REPLY: ok = do_find_reply(w, j->folder, j->flags, &err); break;
             case JOB_COPY:     ok = do_copy(w, j->folder, j->uidset, j->dest, &err); break;
             case JOB_TRANSFER: ok = do_transfer(w, j, &err); break;
             case JOB_DELETE_HDR: ok = do_delete_hdr(w, j->folder, j->flags, &err); break;
@@ -1220,6 +1269,16 @@ mailsync_search(const char *acc, const char *folder, const char *text)
     j->type = JOB_SEARCH;
     j->folder = g_strdup(folder);
     j->flags = g_strdup(text);
+    push_job(acc, j);
+}
+
+void
+mailsync_find_reply(const char *acc, const char *sent, const char *msgid)
+{
+    Job *j = g_new0(Job, 1);
+    j->type = JOB_FIND_REPLY;
+    j->folder = g_strdup(sent);
+    j->flags = g_strdup(msgid);
     push_job(acc, j);
 }
 
@@ -1414,6 +1473,7 @@ mailsync_cached_entries(const char *acc, const char *folder)
         e->full = TRUE;
         e->seen = strchr(flags_of(v), 'S') != NULL;
         e->flagged = strchr(flags_of(v), 'F') != NULL;
+        e->answered = strchr(flags_of(v), 'R') != NULL;
         g_ptr_array_add(out, e);
     }
     g_hash_table_iter_init(&it, hdrs);
@@ -1429,6 +1489,7 @@ mailsync_cached_entries(const char *acc, const char *folder)
         fl = g_key_file_get_string(kf, "marcas", key, NULL);
         e->seen = fl && strchr(fl, 'S');
         e->flagged = fl && strchr(fl, 'F');
+        e->answered = fl && strchr(fl, 'R');
         g_free(fl);
         g_ptr_array_add(out, e);
     }
