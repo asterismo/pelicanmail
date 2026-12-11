@@ -1177,7 +1177,7 @@ build_attach_pane(MsgView *mv)
 
     /* cabecera: clip + "3 adjuntos / 1,2 MB" + botones chicos */
     bar = gtk_hbox_new(FALSE, 2);
-    img = gtk_image_new_from_icon_name("mail-attachment", GTK_ICON_SIZE_MENU);
+    img = gtk_image_new_from_pixbuf(icon_get(ICON_ATTACH));   /* el del tema puede faltar */
     gtk_box_pack_start(GTK_BOX(bar), img, FALSE, FALSE, 3);
     mv->attach_title = gtk_label_new(NULL);
     gtk_misc_set_alignment(GTK_MISC(mv->attach_title), 0, 0.5);

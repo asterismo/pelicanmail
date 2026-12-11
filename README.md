@@ -43,7 +43,21 @@ igual.
   **3 columnas** (carpetas | lista | mensaje), con la lista en filas de dos
   líneas. La **vista previa se puede ocultar** (F8) para ver solo la lista;
   entonces el doble clic abre el mensaje en su propia ventana. Se recuerda
-  el diseño y la posición de los divisores.
+  el diseño y la posición de los divisores. En 3 columnas los adjuntos van
+  en una franja debajo del texto del mensaje.
+- **Árbol de carpetas** con íconos propios estilo Sylpheed: la cuenta
+  (buzón), la Entrada (bandeja), Enviados, Borradores, Cola, Papelera y Spam
+  tienen su ícono; las carpetas del usuario, la carpeta azul. Cada cuenta o
+  carpeta con subcarpetas se pliega con su **triángulo**, y lo plegado se
+  recuerda. *Ver → Densidad del árbol*: normal, compacta (por defecto) o muy
+  compacta, para que entren más carpetas. Las cuentas se **reordenan** con
+  clic derecho en la cuenta (*Subir / Bajar*) o en *Cuentas*.
+- **Todas las Entradas juntas** (botón *Todas las Entradas* o *Ver*): una
+  fila arriba del árbol con las Entradas de todas las cuentas habilitadas en
+  una sola lista, con una columna que dice de qué cuenta es cada mensaje.
+  Leer, marcar, responder, mover y borrar van a la cuenta de cada mensaje.
+- **Una sola ventana**: si se abre PelicanMail otra vez (desde el menú o
+  con un `.eml`), se trae al frente la que ya estaba abierta.
 - Lee carpetas **Maildir** (`cur/`, `new/`), carpetas **MH** como las de
   Sylpheed (`~/Mail/inbox/1, 2, 3…`) y carpetas con archivos `.eml`.
 - **Carpetas grandes sin esperas**: como Sylpheed, cada carpeta tiene un
@@ -62,9 +76,10 @@ igual.
 - **Encabezado compacto**: asunto, remitente y fecha en dos líneas. El
   botón **(+)** despliega De/Para/Cc/Fecha completos; el estado se mantiene
   al cambiar de mensaje.
-- **Lista de mensajes ordenable** por importante, adjuntos, firma/cifrado,
-  remitente, asunto (ignorando "Re:"/"Fwd:"), fecha o tamaño: clic en el
-  encabezado de la columna. El orden elegido se recuerda
+- **Lista de mensajes ordenable** por importante, respondido, adjuntos,
+  firma/cifrado, asunto (ignorando "Re:"/"Fwd:"), remitente, fecha o tamaño:
+  clic en el encabezado de la columna. Las columnas se **reordenan
+  arrastrando** el encabezado. El orden elegido se recuerda
   (`~/.config/pelicanmail/pelicanmail.conf`). Los íconos de adjunto
   (clip), cifrado (candado) y firma (sello) están dibujados en pixel art
   dentro del programa: se ven igual con cualquier tema.
@@ -72,8 +87,13 @@ igual.
   Ctrl+F): muestra solo los mensajes que tienen ese texto. Las casillas a
   su derecha eligen dónde buscar: asunto, remitente, destinatarios (Para y
   Cc) y contenido. En cuentas IMAP el contenido lo busca el servidor; en carpetas
-  locales se lee cada mensaje (más lento en carpetas muy grandes). Esc
-  borra el filtro; al cambiar de carpeta se limpia solo.
+  locales se lee cada mensaje (más lento en carpetas muy grandes). Mientras
+  hay un filtro el cuadro se pinta de **rojo pastel**: lo que se ve no es
+  toda la carpeta. Esc borra el filtro; al cambiar de carpeta se limpia solo.
+- **Respondidos**: una flechita en la lista marca los mensajes que
+  respondiste. **Clic en la flecha** abre tu respuesta en una ventana: se
+  busca en Enviados (en IMAP lo busca el servidor, por *In-Reply-To* o
+  *References*).
 - **Importantes**: clic en la columna **!** de un mensaje (o Ctrl+I) para
   marcarlo; la fila se resalta con fondo naranja claro y un **!** rojo. En
   IMAP es la marca estándar `\Flagged` (la ven también otros programas); en
@@ -136,6 +156,9 @@ igual.
     con una persona y un **+**: abre «Agregar a la libreta» con la dirección
     y el nombre ya cargados y el cursor en el nombre; Enter confirma. Si ya
     está en la libreta se ve la persona sola (clic para editarla).
+  - En *Todas las conocidas*, el **+** de cada fila la pasa a la libreta
+    (si le falta el nombre, lo pide). Para varias: elegirlas con Ctrl o
+    Mayús y usar *Agregar a la libreta*.
   - Contactos y **grupos** se crean, editan y borran desde la ventana de la
     libreta, que también busca por nombre o dirección y tiene *Redactar*
     para escribirles a los seleccionados.
@@ -144,7 +167,8 @@ igual.
 - **Con conexión / sin conexión**: el cable de la barra de estado (abajo a
   la derecha). Clic para trabajar sin conexión: no se conecta a ningún
   servidor y se puede leer lo ya descargado.
-- **Barra lateral de adjuntos** a la derecha del cuerpo del mensaje:
+- **Barra lateral de adjuntos** a la derecha del cuerpo del mensaje (debajo
+  en el diseño de 3 columnas):
   ícono, nombre y debajo tamaño · tipo. Aparece solo si hay adjuntos y se
   ensancha arrastrando el divisor:
   - **Doble clic** o Enter: abre con el programa que el sistema tiene para
@@ -379,6 +403,7 @@ src/localstore.c guardar mensajes en carpetas locales (Maildir, MH, .eml)
 src/summary.c   índice por carpeta (resúmenes de los mensajes, como la
                 caché de Sylpheed)
 src/msglist.c   modelo propio de la lista de mensajes sobre el índice
+src/single.c    una sola ventana por sesión (socket Unix)
 src/compose.c   ventana de redacción: responder, reenviar, adjuntos,
                 firmar y cifrar, borradores, corrector, direcciones
 src/icons.c     íconos chicos en pixel art (clip, candado, sello, cable,
