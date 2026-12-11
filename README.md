@@ -49,8 +49,8 @@ igual.
   (buzón), la Entrada (bandeja), Enviados, Borradores, Cola, Papelera y Spam
   tienen su ícono; las carpetas del usuario, la carpeta azul. Cada cuenta o
   carpeta con subcarpetas se pliega con su **triángulo**, y lo plegado se
-  recuerda. *Ver → Densidad del árbol*: normal, compacta (por defecto) o muy
-  compacta, para que entren más carpetas. Las cuentas se **reordenan** con
+  recuerda. *Ver → Densidad del árbol*: normal (22 px), compacta (20 px) o
+  muy compacta (18 px, la de por defecto), para que entren más carpetas. Las cuentas se **reordenan** con
   clic derecho en la cuenta (*Subir / Bajar*) o en *Cuentas*.
 - **Todas las Entradas juntas** (botón *Todas las Entradas* o *Ver*): una
   fila arriba del árbol con las Entradas de todas las cuentas habilitadas en

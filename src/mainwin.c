@@ -1592,7 +1592,7 @@ static void
 apply_folder_density(MainWin *mw)
 {
     static gboolean rc_done;
-    int d = CLAMP(conf_get_int("arbol", "densidad", 1), 0, 2);
+    int d = CLAMP(conf_get_int("arbol", "densidad", 2), 0, 2);
     /* normal: como antes; compacta: sin relleno; muy compacta: además
      * letra un poco más chica */
     int ypad = d == 0 ? 1 : 0;
@@ -3912,7 +3912,7 @@ build_menubar(MainWin *mw, GtkAccelGroup *accel)
         GtkWidget  *sub = gtk_menu_new(), *item;
         GSList     *grp = NULL;
         const char *names[3] = { _("_Normal"), _("_Compact"), _("_Very Compact") };
-        int         i, cur = CLAMP(conf_get_int("arbol", "densidad", 1), 0, 2);
+        int         i, cur = CLAMP(conf_get_int("arbol", "densidad", 2), 0, 2);
         for (i = 0; i < 3; i++) {
             item = gtk_radio_menu_item_new_with_mnemonic(grp, names[i]);
             grp = gtk_radio_menu_item_get_group(GTK_RADIO_MENU_ITEM(item));
