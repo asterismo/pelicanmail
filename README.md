@@ -398,12 +398,18 @@ los ocho programas de la familia, así todos siguen siendo del mismo juego
 (estilo GNUstep / WindowMaker: luz arriba a la izquierda, sombra suave y
 contorno fino):
 
-- **El ícono** (`pelicanmail.svg` y PNG de 16 a 256 px): lo que hace el programa
-  en grande, con el animalito chico abajo a la izquierda; de 16 a 24 px, sin
-  el animalito. Es el de la ventana, la barra de tareas, el menú y el dock
-  de WindowMaker, donde tiene que entenderse qué programa es.
+- **El ícono** (`pelicanmail.svg` y PNG de 16 a 256 px): el sobre de frente,
+  ocupando todo el ancho, con la solapa marcada, el lacre rojo y el borde de
+  correo aéreo, en grande y llenando el cuadrado, con el pelícano chico abajo
+  a la izquierda. De 16 a 24 px va sin el animalito y con el contorno más
+  grueso. Es el de la ventana, la barra de tareas, el menú y el dock de
+  WindowMaker: cada programa de la familia tiene su forma y su color, para
+  reconocerlo de un vistazo.
 - **El logo** (`pelicanmail-logo.svg` y PNG de 48 a 256 px): el animal grande, de
   perfil, con su objeto. Va en *Ayuda → Acerca de* y en este README.
+
+<p align="center"><img src="data/icons/hicolor/48x48/apps/pelicanmail.png" alt="ícono a 48 px" width="48" height="48"> &nbsp; <img src="data/icons/hicolor/24x24/apps/pelicanmail.png" alt="ícono a 24 px" width="24" height="24"> &nbsp; <img src="data/icons/hicolor/16x16/apps/pelicanmail.png" alt="ícono a 16 px" width="16" height="16"> &nbsp; &nbsp; &nbsp; <img src="data/icons/hicolor/64x64/apps/pelicanmail-logo.png" alt="logo" width="64" height="64"></p>
+<p align="center"><sub>El ícono a 48, 24 y 16 px (como en la barra de tareas) y el logo.</sub></p>
 
 Para retocarlos se edita ese archivo y se corre `make icons`.
 Necesita `rsvg-convert` (librsvg, serie l de Slackware; `librsvg2-bin` en
