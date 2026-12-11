@@ -62,6 +62,8 @@ struct _MainWin {
     GtkTreeViewColumn *col_wide[4];   /* De, Asunto, Fecha, Tamaño */
     GtkTreeViewColumn *col_compact;   /* dos líneas, para 3 columnas */
     GtkTreeViewColumn *col_flag;      /* «!» importante */
+    gboolean           restoring_cols;
+    guint              n_list_cols;
     gboolean      drag_pending;       /* clic sobre una selección múltiple */
     /* filtro de la lista */
     GtkWidget    *filter_entry;
@@ -1622,6 +1624,89 @@ conf_set_int(const char *group, const char *key, int v)
     g_key_file_free(kf);
 }
 
+static char *
+conf_get_str(const char *group, const char *key)
+{
+    GKeyFile *kf = g_key_file_new();
+    char     *path = config_path(), *v = NULL;
+    if (g_key_file_load_from_file(kf, path, G_KEY_FILE_NONE, NULL))
+        v = g_key_file_get_string(kf, group, key, NULL);
+    g_key_file_free(kf);
+    g_free(path);
+    return v;
+}
+
+static void
+conf_set_str(const char *group, const char *key, const char *v)
+{
+    GKeyFile *kf = g_key_file_new();
+    char     *path = config_path(), *dir = g_path_get_dirname(path), *data;
+
+    g_key_file_load_from_file(kf, path, G_KEY_FILE_KEEP_COMMENTS, NULL);
+    g_key_file_set_string(kf, group, key, v);
+    data = g_key_file_to_data(kf, NULL, NULL);
+    g_mkdir_with_parents(dir, 0700);
+    g_file_set_contents(path, data, -1, NULL);
+    g_free(data);
+    g_free(dir);
+    g_free(path);
+    g_key_file_free(kf);
+}
+
+/* ---------- orden de las columnas (se arrastran por el encabezado) ---------- */
+
+static void
+save_col_order(GtkTreeView *tv, MainWin *mw)
+{
+    GList   *cols, *c;
+    GString *g;
+
+    if (mw->restoring_cols || !mw->col_compact)
+        return;
+    cols = gtk_tree_view_get_columns(tv);
+    if (g_list_length(cols) != mw->n_list_cols) {   /* armando o destruyendo */
+        g_list_free(cols);
+        return;
+    }
+    g = g_string_new(NULL);
+    for (c = cols; c; c = c->next)
+        if (c->data != (gpointer) mw->col_compact)
+            g_string_append_printf(g, "%s%d", g->len ? ";" : "",
+                                   gtk_tree_view_column_get_sort_column_id(c->data));
+    g_list_free(cols);
+    conf_set_str("lista", "orden_columnas", g->str);
+    g_string_free(g, TRUE);
+}
+
+static void
+restore_col_order(MainWin *mw)
+{
+    char             *v = conf_get_str("lista", "orden_columnas");
+    char            **ids;
+    GtkTreeViewColumn *prev = NULL;
+    int               i;
+
+    if (!v)
+        return;
+    mw->restoring_cols = TRUE;
+    ids = g_strsplit(v, ";", -1);
+    for (i = 0; ids[i]; i++) {
+        int    id = atoi(ids[i]);
+        GList *cols = gtk_tree_view_get_columns(GTK_TREE_VIEW(mw->list_view)), *c;
+        for (c = cols; c; c = c->next)
+            if (c->data != (gpointer) mw->col_compact &&
+                gtk_tree_view_column_get_sort_column_id(c->data) == id) {
+                gtk_tree_view_move_column_after(GTK_TREE_VIEW(mw->list_view), c->data, prev);
+                prev = c->data;
+                break;
+            }
+        g_list_free(cols);
+    }
+    g_strfreev(ids);
+    g_free(v);
+    mw->restoring_cols = FALSE;
+}
+
 /* ---------- diseño: clásico o 3 columnas, vista previa visible o no ---------- */
 
 static void
@@ -1663,6 +1748,7 @@ apply_layout(MainWin *mw)
         for (i = 0; i < 4; i++)
             gtk_tree_view_column_set_visible(mw->col_wide[i], !compact);
         gtk_tree_view_column_set_visible(mw->col_compact, compact);
+        msgview_set_attach_bottom(mw->mv, mw->layout == LAYOUT_COLUMNS);
         gtk_tree_view_set_fixed_height_mode(GTK_TREE_VIEW(mw->list_view), TRUE);
     }
     gtk_paned_pack2(GTK_PANED(mw->hpaned), inner, TRUE, FALSE);
@@ -2760,6 +2846,8 @@ on_folder_drag_drop(GtkWidget *w, GdkDragContext *ctx, int x, int y, guint time,
  * Filtro de la lista (cuadro de texto arriba de los mensajes)
  * ==================================================================== */
 
+static void     filter_paint(MainWin *mw);
+
 static void
 apply_filter(MainWin *mw)
 {
@@ -2779,6 +2867,7 @@ apply_filter(MainWin *mw)
         mw->filter_text = g_utf8_casefold(trim, -1);
     }
     g_free(trim);
+    filter_paint(mw);
 
     if (mw->imap_acc) {
         if (mw->filter_text && (mw->filter_fields & FILTER_BODY)) {
@@ -2849,6 +2938,16 @@ on_filter_key(GtkWidget *w, GdkEventKey *ev, MainWin *mw)
     return FALSE;
 }
 
+/* Mientras hay un filtro el cuadro se pinta de rojo pastel: lo que se ve
+ * no es toda la carpeta */
+static void
+filter_paint(MainWin *mw)
+{
+    static const GdkColor pastel = { 0, 0xFAFA, 0xD7D7, 0xD7D7 };
+    gtk_widget_modify_base(mw->filter_entry, GTK_STATE_NORMAL,
+                           mw->filter_text ? &pastel : NULL);
+}
+
 /* Al cambiar de carpeta el filtro se limpia (sin recargar dos veces) */
 static void
 filter_reset(MainWin *mw)
@@ -2866,6 +2965,7 @@ filter_reset(MainWin *mw)
     g_clear_pointer(&mw->filter_raw, g_free);
     g_clear_pointer(&mw->filter_uids, g_hash_table_destroy);
     mw->filter_waiting = FALSE;
+    filter_paint(mw);
 }
 
 static void
@@ -3338,8 +3438,8 @@ build_message_list(MainWin *mw)
                                                        _("Sort by signature/encryption")));
     gtk_tree_view_append_column(GTK_TREE_VIEW(mw->list_view), col);
 
-    mw->col_wide[0] = add_text_col(mw->list_view, _("From"), L_FROM, L_FROM, FALSE, 200);
     mw->col_wide[1] = add_text_col(mw->list_view, _("Subject"), L_SUBJECT, L_SUBJECT, TRUE, -1);
+    mw->col_wide[0] = add_text_col(mw->list_view, _("From"), L_FROM, L_FROM, FALSE, 200);
     mw->col_wide[2] = add_text_col(mw->list_view, _("Date"), L_DATESTR, L_DATE, FALSE, 130);
     col = add_text_col(mw->list_view, _("Size"), L_SIZESTR, L_SIZE, FALSE, 75);
     mw->col_wide[3] = col;
@@ -3367,6 +3467,19 @@ build_message_list(MainWin *mw)
 
     fix_row_heights(mw->list_view, NULL, mw);
     g_signal_connect(mw->list_view, "style-set", G_CALLBACK(fix_row_heights), mw);
+    {   /* las columnas se reordenan arrastrando el encabezado */
+        GList *cols = gtk_tree_view_get_columns(GTK_TREE_VIEW(mw->list_view)), *c;
+        for (c = cols; c; c = c->next)
+            gtk_tree_view_column_set_reorderable(c->data, c->data != (gpointer) mw->col_compact);
+        g_list_free(cols);
+    }
+    {
+        GList *cols = gtk_tree_view_get_columns(GTK_TREE_VIEW(mw->list_view));
+        mw->n_list_cols = g_list_length(cols);
+        g_list_free(cols);
+    }
+    restore_col_order(mw);
+    g_signal_connect(mw->list_view, "columns-changed", G_CALLBACK(save_col_order), mw);
 
     gtk_tree_selection_set_mode(gtk_tree_view_get_selection(GTK_TREE_VIEW(mw->list_view)),
                                 GTK_SELECTION_MULTIPLE);

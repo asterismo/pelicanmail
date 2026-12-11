@@ -868,10 +868,12 @@ group_dialog(GtkWindow *parent, Group *g)
  * ==================================================================== */
 
 enum { B_ICON, B_NAME, B_DETAIL, B_KIND, B_KEY, B_N };   /* B_KEY: dirección o grupo */
-enum { N_NAME, N_EMAIL, N_N };
+enum { N_NAME, N_EMAIL, N_INBOOK, N_N };
 
 typedef struct {
     GtkWidget          *win, *book_view, *known_view, *search, *notebook, *known_label;
+    GtkToolItem        *add_btn;
+    GtkTreeViewColumn  *plus_col;
     GtkListStore       *book, *knownst;
     GtkTreeModel       *book_filter, *known_filter;
     AbPickFunc          pick;
@@ -910,8 +912,11 @@ fill_book(AbWin *w)
     arr = sorted_values(known);
     for (i = 0; i < arr->len; i++) {
         Addr *a = arr->pdata[i];
+        char *k = key_of(a->email);
         gtk_list_store_insert_with_values(w->knownst, NULL, -1, N_NAME, a->name ? a->name : "",
-                                          N_EMAIL, a->email, -1);
+                                          N_EMAIL, a->email,
+                                          N_INBOOK, g_hash_table_contains(contacts, k), -1);
+        g_free(k);
     }
     lbl = g_strdup_printf(_("All Known Addresses (%u)"), arr->len);
     gtk_label_set_text(GTK_LABEL(w->known_label), lbl);
@@ -1192,6 +1197,94 @@ tool(GtkWidget *tb, GdkPixbuf *pb, const char *stock, const char *label, const c
     return it;
 }
 
+static void
+known_icon_cell(GtkTreeViewColumn *c, GtkCellRenderer *r, GtkTreeModel *m, GtkTreeIter *it,
+                gpointer data)
+{
+    gboolean in;
+    gtk_tree_model_get(m, it, N_INBOOK, &in, -1);
+    g_object_set(r, "pixbuf", icon_get(in ? ICON_CONTACT : ICON_CONTACT_ADD), NULL);
+}
+
+/* Agrega una dirección conocida: si ya tiene nombre, directo; si no, se
+ * pide. Devuelve FALSE si el usuario canceló. */
+static gboolean
+add_known(AbWin *w, const char *name, const char *email)
+{
+    if (name && *name) {
+        addrbook_set_contact(NULL, name, email);
+        return TRUE;
+    }
+    return contact_dialog(GTK_WINDOW(w->win), _("Add to Address Book"), _("_Add"),
+                          name, email, NULL);
+}
+
+/* Botón «Agregar a la libreta»: todas las direcciones conocidas elegidas */
+static void
+on_add_known(GtkWidget *b, AbWin *w)
+{
+    GtkTreeModel *m;
+    GList *rows = gtk_tree_selection_get_selected_rows(
+        gtk_tree_view_get_selection(GTK_TREE_VIEW(w->known_view)), &m), *l;
+    GPtrArray *names = g_ptr_array_new_with_free_func(g_free);
+    GPtrArray *mails = g_ptr_array_new_with_free_func(g_free);
+    guint      i;
+
+    /* primero se copian: cada alta rearma la lista */
+    for (l = rows; l; l = l->next) {
+        GtkTreeIter it;
+        char       *n, *e;
+        gboolean    in;
+        if (!gtk_tree_model_get_iter(m, &it, l->data))
+            continue;
+        gtk_tree_model_get(m, &it, N_NAME, &n, N_EMAIL, &e, N_INBOOK, &in, -1);
+        if (in) {
+            g_free(n); g_free(e);
+            continue;
+        }
+        g_ptr_array_add(names, n);
+        g_ptr_array_add(mails, e);
+    }
+    g_list_free_full(rows, (GDestroyNotify) gtk_tree_path_free);
+    for (i = 0; i < mails->len; i++)
+        add_known(w, names->pdata[i], mails->pdata[i]);   /* cancelar salta esa */
+    g_ptr_array_free(names, TRUE);
+    g_ptr_array_free(mails, TRUE);
+}
+
+/* Clic en el «+» de una fila */
+static gboolean
+on_known_press(GtkWidget *tv, GdkEventButton *ev, AbWin *w)
+{
+    GtkTreePath       *p;
+    GtkTreeViewColumn *col;
+    GtkTreeModel      *m = gtk_tree_view_get_model(GTK_TREE_VIEW(tv));
+    GtkTreeIter        it;
+    gboolean           done = FALSE;
+
+    if (ev->type != GDK_BUTTON_PRESS || ev->button != 1 ||
+        !gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(tv), ev->x, ev->y, &p, &col, NULL, NULL))
+        return FALSE;
+    if (col == w->plus_col && gtk_tree_model_get_iter(m, &it, p)) {
+        char    *n, *e;
+        gboolean in;
+        gtk_tree_model_get(m, &it, N_NAME, &n, N_EMAIL, &e, N_INBOOK, &in, -1);
+        if (!in) {
+            add_known(w, n, e);
+            done = TRUE;
+        }
+        g_free(n); g_free(e);
+    }
+    gtk_tree_path_free(p);
+    return done;
+}
+
+static void
+on_tab_switched(GtkNotebook *nb, gpointer page, guint num, AbWin *w)
+{
+    gtk_widget_set_sensitive(GTK_WIDGET(w->add_btn), num == 1);
+}
+
 static GtkWidget *
 make_view(GtkTreeModel *model, gboolean book)
 {
@@ -1206,6 +1299,13 @@ make_view(GtkTreeModel *model, gboolean book)
         r = gtk_cell_renderer_pixbuf_new();
         col = gtk_tree_view_column_new_with_attributes("", r, "pixbuf", B_ICON, NULL);
         gtk_tree_view_append_column(GTK_TREE_VIEW(tv), col);
+    } else {   /* «+»: agregar a la libreta; contacto: ya está */
+        r = gtk_cell_renderer_pixbuf_new();
+        col = gtk_tree_view_column_new();
+        gtk_tree_view_column_pack_start(col, r, FALSE);
+        gtk_tree_view_column_set_cell_data_func(col, r, known_icon_cell, NULL, NULL);
+        gtk_tree_view_append_column(GTK_TREE_VIEW(tv), col);
+        g_object_set_data(G_OBJECT(tv), "plus-col", col);
     }
     r = gtk_cell_renderer_text_new();
     g_object_set(r, "ellipsize", PANGO_ELLIPSIZE_END, NULL);
@@ -1260,6 +1360,10 @@ addrbook_window(GtkWindow *parent, AbPickFunc pick, gpointer pick_data)
     tool(tb, icon_get(ICON_GROUP), NULL, _("New Group"),
          _("A group of contacts: writing its name in To fills in all its addresses"),
          G_CALLBACK(on_new_group), w);
+    w->add_btn = tool(tb, icon_get(ICON_CONTACT_ADD), NULL, _("Add to Address Book"),
+                      _("Add the selected known addresses to the address book (Ctrl or "
+                        "Shift to select several)"),
+                      G_CALLBACK(on_add_known), w);
     tool(tb, NULL, GTK_STOCK_EDIT, _("Edit"), NULL, G_CALLBACK(on_edit), w);
     tool(tb, NULL, GTK_STOCK_DELETE, _("Delete"), NULL, G_CALLBACK(on_delete), w);
     gtk_toolbar_insert(GTK_TOOLBAR(tb), gtk_separator_tool_item_new(), -1);
@@ -1292,7 +1396,7 @@ addrbook_window(GtkWindow *parent, AbPickFunc pick, gpointer pick_data)
 
     w->book = gtk_list_store_new(B_N, GDK_TYPE_PIXBUF, G_TYPE_STRING, G_TYPE_STRING,
                                  G_TYPE_INT, G_TYPE_STRING);
-    w->knownst = gtk_list_store_new(N_N, G_TYPE_STRING, G_TYPE_STRING);
+    w->knownst = gtk_list_store_new(N_N, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_BOOLEAN);
     w->book_filter = gtk_tree_model_filter_new(GTK_TREE_MODEL(w->book), NULL);
     gtk_tree_model_filter_set_visible_func(GTK_TREE_MODEL_FILTER(w->book_filter),
                                            filter_visible, w, NULL);
@@ -1316,10 +1420,13 @@ addrbook_window(GtkWindow *parent, AbPickFunc pick, gpointer pick_data)
     sw = make_view(w->known_filter, FALSE);
     g_object_unref(w->known_filter);
     w->known_view = g_object_get_data(G_OBJECT(sw), "view");
+    w->plus_col = g_object_get_data(G_OBJECT(w->known_view), "plus-col");
     g_signal_connect(w->known_view, "row-activated", G_CALLBACK(on_row_activated), w);
+    g_signal_connect(w->known_view, "button-press-event", G_CALLBACK(on_known_press), w);
     gtk_widget_set_tooltip_text(w->known_view,
-        _("Addresses collected from the messages you received and sent. Double click "
-          "(or Edit) to add one to the address book."));
+        _("Addresses collected from the messages you received and sent. The + adds one "
+          "to the address book; select several with Ctrl or Shift and use «Add to "
+          "Address Book»."));
     w->known_label = gtk_label_new(NULL);
     gtk_notebook_append_page(GTK_NOTEBOOK(w->notebook), sw, w->known_label);
     gtk_box_pack_start(GTK_BOX(vb), w->notebook, TRUE, TRUE, 0);
@@ -1333,6 +1440,8 @@ addrbook_window(GtkWindow *parent, AbPickFunc pick, gpointer pick_data)
 
     fill_book(w);
     w->listener = addrbook_connect_changed(on_book_changed, w);
+    g_signal_connect(w->notebook, "switch-page", G_CALLBACK(on_tab_switched), w);
+    gtk_widget_set_sensitive(GTK_WIDGET(w->add_btn), FALSE);
     gtk_widget_show_all(w->win);
     gtk_widget_grab_focus(w->search);
 }

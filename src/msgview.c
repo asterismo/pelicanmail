@@ -36,7 +36,8 @@ struct _MsgView {
     GtkWidget     *hdr_key[H_N], *hdr_val[H_N];
     gboolean       expanded;
     /* cuerpo y barra lateral de adjuntos */
-    GtkWidget     *paned;
+    GtkWidget     *paned, *text_sw;
+    gboolean       attach_bottom;   /* adjuntos debajo del texto (3 columnas) */
     GtkWidget     *text;
     GtkTextBuffer *buf;
     GtkWidget     *attach_pane, *attach_title, *attach_sw, *attach_view;
@@ -578,6 +579,34 @@ make_thumbnail(GMimePart *part, gssize size)
     g_object_unref(loader);
     g_object_unref(mem);
     return pix;
+}
+
+/* Adjuntos al costado (diseño clásico, el mensaje es ancho) o debajo del
+ * texto (3 columnas, el mensaje es angosto) */
+void
+msgview_set_attach_bottom(MsgView *mv, gboolean bottom)
+{
+    GtkWidget *p;
+
+    if (mv->attach_bottom == bottom)
+        return;
+    mv->attach_bottom = bottom;
+    g_object_ref(mv->text_sw);
+    g_object_ref(mv->attach_pane);
+    gtk_container_remove(GTK_CONTAINER(mv->paned), mv->text_sw);
+    gtk_container_remove(GTK_CONTAINER(mv->paned), mv->attach_pane);
+    gtk_widget_destroy(mv->paned);
+
+    p = bottom ? gtk_vpaned_new() : gtk_hpaned_new();
+    gtk_paned_pack1(GTK_PANED(p), mv->text_sw, TRUE, FALSE);
+    gtk_paned_pack2(GTK_PANED(p), mv->attach_pane, FALSE, FALSE);
+    g_object_unref(mv->text_sw);
+    g_object_unref(mv->attach_pane);
+    /* abajo: una franja baja con la lista; al costado: lo que pida */
+    gtk_widget_set_size_request(mv->attach_sw, -1, bottom ? 90 : -1);
+    gtk_box_pack_start(GTK_BOX(mv->box), p, TRUE, TRUE, 0);
+    gtk_widget_show(p);
+    mv->paned = p;
 }
 
 void
@@ -1269,6 +1298,7 @@ msgview_new(void)
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw),
                                    GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
     gtk_container_add(GTK_CONTAINER(sw), mv->text);
+    mv->text_sw = sw;
     gtk_paned_pack1(GTK_PANED(mv->paned), sw, TRUE, FALSE);
 
     mv->attach_pane = build_attach_pane(mv);
