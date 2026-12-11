@@ -425,6 +425,30 @@ static const char *xpm_tree_trash[] = {
 "................"
 };
 
+static const char *xpm_replied[] = {
+"16 16 4 1",
+". c None",
+"h c #F7D676",
+"o c #6B4A12",
+"y c #E9A920",
+"................",
+"................",
+"................",
+".....o..........",
+"....oyo.........",
+"...oyhoooooo....",
+"..oyhhhhhhhyo...",
+".oyyyyyyyyyyyo..",
+"..oyyyooooyyyo..",
+"...oyo....oyyo..",
+"....o.....oyyo..",
+"..........oyyo..",
+"..........oooo..",
+"................",
+"................",
+"................"
+};
+
 GdkPixbuf *
 icon_get(IconKind k)
 {
@@ -439,7 +463,8 @@ icon_get(IconKind k)
                        : k == ICON_FOLDER ? xpm_tree_folder : k == ICON_ACCOUNT ? xpm_tree_account
                        : k == ICON_INBOX ? xpm_tree_inbox : k == ICON_SENT ? xpm_tree_sent
                        : k == ICON_QUEUE ? xpm_tree_queue : k == ICON_JUNK ? xpm_tree_junk
-                       : k == ICON_DRAFTS ? xpm_tree_drafts : xpm_tree_trash;
+                       : k == ICON_DRAFTS ? xpm_tree_drafts : k == ICON_TRASH ? xpm_tree_trash
+                       : xpm_replied;
         cache[k] = gdk_pixbuf_new_from_xpm_data(x);
     }
     return cache[k];

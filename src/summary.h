@@ -31,6 +31,7 @@ typedef struct {
     guint8      crypto;
     guint8      unread : 1;
     guint8      flagged : 1;
+    guint8      answered : 1;
     guint8      fresh : 1;   /* recién analizado (para la libreta) */
 } MsgRow;
 
@@ -47,6 +48,7 @@ typedef struct {
     guint32  uid;
     gboolean unread;
     gboolean flagged;
+    gboolean answered;
 } SumFile;
 
 void      sum_file_free(SumFile *f);

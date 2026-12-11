@@ -250,6 +250,7 @@ list_sub(GPtrArray *out, const char *dir, const char *sub)
         if (sub) {   /* Maildir: marcas en el nombre */
             const char *m = strstr(e, ":2,");
             f->flagged = m && strchr(m + 3, 'F');
+            f->answered = m && strchr(m + 3, 'R');
         }
         g_ptr_array_add(out, f);
     }
@@ -347,6 +348,7 @@ summary_load(const char *dir, GPtrArray *files, const char *index, gboolean chec
         r.uid = f->uid;
         r.unread = f->unread;
         r.flagged = f->flagged;
+        r.answered = f->answered;
         g_array_append_val(s->rows, r);
         g_array_append_val(mtimes, mt);
         used++;
@@ -391,6 +393,7 @@ summary_load(const char *dir, GPtrArray *files, const char *index, gboolean chec
         r.uid = f->uid;
         r.unread = f->unread;
         r.flagged = f->flagged;
+        r.answered = f->answered;
         r.fresh = TRUE;
         msg_summary_free(m);
         g_array_append_val(s->rows, r);

@@ -16,7 +16,7 @@
 
 enum { L_ATTACH, L_CRYPTO, L_FROM, L_SUBJECT, L_DATESTR, L_DATE, L_PATH,
        L_SIZESTR, L_SIZE, L_NATT, L_CRYPTOK, L_UID, L_UNREAD, L_WEIGHT,
-       L_FLAGGED, L_BG, L_N };
+       L_FLAGGED, L_BG, L_ANSWERED, L_N };
 
 #define FLAG_BG "#FFF0D2"   /* fondo de los mensajes importantes */
 

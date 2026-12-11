@@ -66,6 +66,7 @@ struct _MainWin {
     GtkTreeViewColumn *col_wide[4];   /* De, Asunto, Fecha, Tamaño */
     GtkTreeViewColumn *col_compact;   /* dos líneas, para 3 columnas */
     GtkTreeViewColumn *col_flag;      /* «!» importante */
+    GtkTreeViewColumn *col_replied;   /* flecha: respondido */
     gboolean           restoring_cols;
     guint              n_list_cols;
     gboolean      drag_pending;       /* clic sobre una selección múltiple */
@@ -101,6 +102,8 @@ static void     refs_free(GList *refs);
 static void     start_compose(MainWin *mw, ComposeMode mode);
 static gboolean in_drafts_folder(MainWin *mw);
 static void     filter_reset(MainWin *mw);
+static void     open_message_window_in(MainWin *mw, const char *path, const char *acc,
+                                       const char *folder, guint32 uid);
 static GdkPixbuf *folder_icon(const char *name, const char *special, gboolean top);
 static void     restore_folds(MainWin *mw);
 static void     apply_folder_density(MainWin *mw);
@@ -776,6 +779,7 @@ load_thread(gpointer data)
             f->uid = e->uid;
             f->unread = !e->seen;
             f->flagged = e->flagged;
+            f->answered = e->answered;
             g_ptr_array_add(j->files, f);
         }
         g_ptr_array_unref(entries);
@@ -1204,6 +1208,14 @@ on_sync_event(const SyncEvent *ev, gpointer data)
     switch (ev->type) {
     case SYNC_EV_FOLDERS:
         mainwin_refresh_accounts(mw);
+        break;
+    case SYNC_EV_REPLY:
+        if (ev->path) {
+            open_message_window_in(mw, ev->path, ev->account, ev->folder, ev->uid);
+            set_status(mw, "%s", "");
+        } else {
+            set_status(mw, _("Your reply was not found in %s"), ev->folder);
+        }
         break;
     case SYNC_EV_FOLDER:
         if (current && !g_strcmp0(mw->imap_folder, ev->folder)) {
@@ -2135,8 +2147,20 @@ on_msgwin_destroy(GtkWidget *w, MsgView *mv)
 }
 
 
+static void open_message_window_in(MainWin *mw, const char *path, const char *acc,
+                                   const char *folder, guint32 uid);
+
 static void
 open_message_window(MainWin *mw, const char *path, guint32 uid)
+{
+    open_message_window_in(mw, path, mw->imap_acc, mw->imap_folder, uid);
+}
+
+/* Un mensaje en su ventana; acc/folder/uid: dónde está (para responder,
+ * borrar, marcar), que puede no ser la carpeta que se está mirando */
+static void
+open_message_window_in(MainWin *mw, const char *path, const char *acc, const char *folder,
+                       guint32 uid)
 {
     MsgView   *mv = msgview_new();
     GtkWidget *win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
@@ -2148,8 +2172,8 @@ open_message_window(MainWin *mw, const char *path, guint32 uid)
     ctx->mw = mw;
     ctx->win = win;
     ctx->path = g_strdup(path);
-    ctx->acc = g_strdup(mw->imap_acc);
-    ctx->folder = g_strdup(mw->imap_folder);
+    ctx->acc = g_strdup(acc);
+    ctx->folder = g_strdup(folder);
     ctx->uid = uid;
     g_object_set_data_full(G_OBJECT(win), "ctx", ctx, (GDestroyNotify) msgwin_free);
     gtk_window_set_default_size(GTK_WINDOW(win), 820, 620);
@@ -2837,6 +2861,125 @@ popup_list_menu(MainWin *mw, GdkEventButton *ev)
                    ev ? ev->button : 0, ev ? ev->time : gtk_get_current_event_time());
 }
 
+/* ---------- «respondido»: abrir la respuesta ---------- */
+
+/* Valor de un encabezado (sin plegar), leyendo solo el principio del archivo */
+static char *
+read_header(const char *path, const char *name)
+{
+    FILE    *f = fopen(path, "r");
+    char     line[4096];
+    GString *val = NULL;
+    gsize    nl = strlen(name);
+
+    if (!f)
+        return NULL;
+    while (fgets(line, sizeof line, f)) {
+        if (line[0] == '\n' || (line[0] == '\r' && line[1] == '\n'))
+            break;   /* fin de los encabezados */
+        if (val && (line[0] == ' ' || line[0] == '\t')) {   /* continuación */
+            g_string_append(val, g_strchomp(line));
+            continue;
+        }
+        if (val)
+            break;
+        if (!g_ascii_strncasecmp(line, name, nl) && line[nl] == ':')
+            val = g_string_new(g_strstrip(line + nl + 1));
+    }
+    fclose(f);
+    return val ? g_string_free(val, FALSE) : NULL;
+}
+
+/* «<abc@host>» -> «abc@host» (como lo busca el servidor) */
+static char *
+bare_id(const char *v)
+{
+    const char *a = v ? strchr(v, '<') : NULL, *b = a ? strchr(a, '>') : NULL;
+    if (a && b && b > a + 1)
+        return g_strndup(a + 1, b - a - 1);
+    return v && *v ? g_strdup(v) : NULL;
+}
+
+/* Carpetas locales: busca en las carpetas de enviados (por nombre) */
+static char *
+find_local_reply(MainWin *mw, const char *id)
+{
+    static const char *names[] = { "sent", "enviados", "sent items", "sent messages", NULL };
+    static const char *subs[] = { "cur", "new", "", NULL };
+    GDir       *d;
+    const char *e;
+    char       *found = NULL;
+
+    if (!mw->root || !(d = g_dir_open(mw->root, 0, NULL)))
+        return NULL;
+    while (!found && (e = g_dir_read_name(d))) {
+        const char *shown = e[0] == '.' ? e + 1 : e;
+        char       *dir;
+        int         k;
+        gboolean    is_sent = FALSE;
+        for (k = 0; names[k]; k++)
+            is_sent |= !g_ascii_strcasecmp(shown, names[k]);
+        if (!is_sent)
+            continue;
+        dir = g_build_filename(mw->root, e, NULL);
+        for (k = 0; subs[k] && !found; k++) {
+            char       *sd = *subs[k] ? g_build_filename(dir, subs[k], NULL) : g_strdup(dir);
+            GDir       *sdd = g_dir_open(sd, 0, NULL);
+            const char *f;
+            while (!found && sdd && (f = g_dir_read_name(sdd))) {
+                char *p = g_build_filename(sd, f, NULL);
+                if (g_file_test(p, G_FILE_TEST_IS_REGULAR)) {
+                    char *irt = read_header(p, "In-Reply-To");
+                    char *refs = (irt && strstr(irt, id)) ? NULL : read_header(p, "References");
+                    if ((irt && strstr(irt, id)) || (refs && strstr(refs, id)))
+                        found = g_strdup(p);
+                    g_free(irt);
+                    g_free(refs);
+                }
+                g_free(p);
+            }
+            if (sdd)
+                g_dir_close(sdd);
+            g_free(sd);
+        }
+        g_free(dir);
+    }
+    g_dir_close(d);
+    return found;
+}
+
+static void
+find_reply(MainWin *mw, const char *path)
+{
+    char *mid = read_header(path, "Message-ID");
+    char *id = bare_id(mid);
+
+    g_free(mid);
+    if (!id) {
+        set_status(mw, _("This message has no Message-ID: its reply cannot be found"));
+        return;
+    }
+    if (mw->imap_acc) {
+        Account *a = find_account(mw->imap_acc);
+        char    *sent = mailsync_special_folder(mw->imap_acc, "\\Sent");
+        if (!sent)
+            set_status(mw, _("This account has no Sent folder"));
+        else if (a && ensure_started(mw, a, TRUE)) {
+            mailsync_find_reply(mw->imap_acc, sent, id);
+            set_status(mw, _("Looking for your reply in %s…"), sent);
+        }
+        g_free(sent);
+    } else {
+        char *found = find_local_reply(mw, id);
+        if (found)
+            open_message_window_in(mw, found, NULL, NULL, 0);
+        else
+            set_status(mw, _("Your reply was not found in the Sent folder"));
+        g_free(found);
+    }
+    g_free(id);
+}
+
 /* ---------- clics y teclas en la lista ---------- */
 
 static gboolean
@@ -2864,6 +3007,20 @@ on_list_button(GtkWidget *w, GdkEventButton *ev, MainWin *mw)
         set_flagged(mw, one, !on);
         refs_free(one);
         handled = TRUE;
+    } else if (ev->button == 1 && col == mw->col_replied &&
+               !(ev->state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK))) {
+        /* clic en la flecha: abrir la respuesta */
+        GtkTreeIter it;
+        gboolean    ans = FALSE;
+        char       *path = NULL;
+        if (gtk_tree_model_get_iter(GTK_TREE_MODEL(mw->list), &it, p))
+            gtk_tree_model_get(GTK_TREE_MODEL(mw->list), &it, L_ANSWERED, &ans,
+                               L_PATH, &path, -1);
+        if (ans && path) {
+            find_reply(mw, path);
+            handled = TRUE;
+        }
+        g_free(path);
     } else if (ev->button == 3) {
         if (!gtk_tree_selection_path_is_selected(sel, p)) {
             gtk_tree_selection_unselect_all(sel);
@@ -3627,6 +3784,8 @@ icon_cell(GtkTreeViewColumn *c, GtkCellRenderer *r, GtkTreeModel *m, GtkTreeIter
     gtk_tree_model_get(m, it, col, &v, -1);
     if (col == L_NATT && v > 0)
         pb = icon_get(ICON_ATTACH);
+    else if (col == L_ANSWERED && v)
+        pb = icon_get(ICON_REPLIED);
     else if (col == L_CRYPTOK && v != CRYPTO_NONE)
         pb = icon_get((v == CRYPTO_ENCRYPTED || v == CRYPTO_INLINE_ENCRYPTED) ? ICON_LOCK
                                                                               : ICON_SEAL);
@@ -3681,6 +3840,19 @@ build_message_list(MainWin *mw)
                                                       _("Important: click a row to mark it")));
     gtk_tree_view_append_column(GTK_TREE_VIEW(mw->list_view), col);
     mw->col_flag = col;
+
+    /* flecha: respondido. Clic para abrir la respuesta */
+    r = gtk_cell_renderer_pixbuf_new();
+    col = gtk_tree_view_column_new();
+    gtk_tree_view_column_pack_start(col, r, TRUE);
+    gtk_tree_view_column_set_cell_data_func(col, r, icon_cell, GINT_TO_POINTER(L_ANSWERED), NULL);
+    gtk_tree_view_column_set_sizing(col, GTK_TREE_VIEW_COLUMN_FIXED);
+    gtk_tree_view_column_set_fixed_width(col, 30);
+    gtk_tree_view_column_set_sort_column_id(col, L_ANSWERED);
+    gtk_tree_view_column_set_widget(col, header_pixbuf(ICON_REPLIED,
+        _("Replied: click the arrow of a message to open your reply")));
+    gtk_tree_view_append_column(GTK_TREE_VIEW(mw->list_view), col);
+    mw->col_replied = col;
 
     r = gtk_cell_renderer_pixbuf_new();
     col = gtk_tree_view_column_new();

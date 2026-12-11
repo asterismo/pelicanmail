@@ -62,6 +62,7 @@ msg_list_class_init(MsgListClass *k)
     col_types[L_WEIGHT] = G_TYPE_INT;
     col_types[L_FLAGGED] = G_TYPE_BOOLEAN;
     col_types[L_BG] = G_TYPE_STRING;
+    col_types[L_ANSWERED] = G_TYPE_BOOLEAN;
 }
 
 static void
@@ -197,6 +198,9 @@ m_get_value(GtkTreeModel *m, GtkTreeIter *it, gint c, GValue *v)
     case L_BG:
         g_value_set_static_string(v, r->flagged ? FLAG_BG : NULL);
         break;
+    case L_ANSWERED:
+        g_value_set_boolean(v, r->answered);
+        break;
     }
 }
 
@@ -303,6 +307,9 @@ cmp_rows(gconstpointer pa, gconstpointer pb, gpointer data)
         break;
     case L_UNREAD:
         r = (gint) a->unread - (gint) b->unread;
+        break;
+    case L_ANSWERED:
+        r = (gint) a->answered - (gint) b->answered;
         break;
     }
     if (!r)   /* desempate: por fecha */
