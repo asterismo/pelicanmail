@@ -40,6 +40,9 @@ enum { FILTER_SUBJECT = 1, FILTER_FROM = 2, FILTER_TO = 4, FILTER_BODY = 8 };
 struct _MainWin {
     GtkWidget    *window;
     GtkWidget    *folder_view, *list_view, *status;
+    GtkCellRenderer *folder_cells[2];   /* ícono y nombre (densidad) */
+    gboolean      folds_restoring;
+    GHashTable   *folded;         /* claves de las ramas plegadas */
     GtkTreeStore *folders;
     MsgList      *list;
     Summary      *sum;            /* índice de la carpeta mostrada */
@@ -97,6 +100,15 @@ static void     refs_free(GList *refs);
 static void     start_compose(MainWin *mw, ComposeMode mode);
 static gboolean in_drafts_folder(MainWin *mw);
 static void     filter_reset(MainWin *mw);
+static GdkPixbuf *folder_icon(const char *name, const char *special, gboolean top);
+static void     restore_folds(MainWin *mw);
+static void     apply_folder_density(MainWin *mw);
+static void     on_folder_fold(GtkTreeView *tv, GtkTreeIter *it, GtkTreePath *p, MainWin *mw);
+static gboolean on_folder_press(GtkWidget *tv, GdkEventButton *ev, MainWin *mw);
+static int      conf_get_int(const char *group, const char *key, int def);
+static void     conf_set_int(const char *group, const char *key, int v);
+static char    *conf_get_str(const char *group, const char *key);
+static void     conf_set_str(const char *group, const char *key, const char *v);
 static void     on_message_changed(GtkTreeSelection *sel, MainWin *mw);
 static guint32  selected_uid(MainWin *mw);
 static void     load_imap_list(MainWin *mw, guint32 keep_uid, gboolean keep_scroll);
@@ -168,12 +180,49 @@ add_subfolders(MainWin *mw, GtkTreeIter *parent, const char *dir, int depth)
         char       *esc = g_markup_escape_text(shown, -1);
         gtk_tree_store_append(mw->folders, &it, parent);
         gtk_tree_store_set(mw->folders, &it, F_NAME, esc, F_PATH, full,
-                           F_ICON, GTK_STOCK_DIRECTORY, -1);
+                           F_ICON, folder_icon(shown, NULL, depth == 0), -1);
         g_free(esc);
         add_subfolders(mw, &it, full, depth + 1);
         g_free(full);
     }
     g_ptr_array_free(names, TRUE);
+}
+
+/* Ícono de una carpeta: por la marca que da el servidor (SPECIAL-USE) o,
+ * en el primer nivel, por el nombre, como Sylpheed. Las del usuario (y las
+ * que se llaman igual pero están dentro de otra) llevan la carpeta azul. */
+static GdkPixbuf *
+folder_icon(const char *name, const char *special, gboolean top)
+{
+    static const struct { const char *n; IconKind k; } names[] = {
+        { "inbox", ICON_INBOX }, { "entrada", ICON_INBOX },
+        { "sent", ICON_SENT }, { "sent items", ICON_SENT }, { "sent messages", ICON_SENT },
+        { "sent mail", ICON_SENT }, { "enviados", ICON_SENT },
+        { "elementos enviados", ICON_SENT },
+        { "drafts", ICON_DRAFTS }, { "draft", ICON_DRAFTS }, { "borradores", ICON_DRAFTS },
+        { "queue", ICON_QUEUE }, { "outbox", ICON_QUEUE }, { "cola", ICON_QUEUE },
+        { "bandeja de salida", ICON_QUEUE },
+        { "trash", ICON_TRASH }, { "deleted items", ICON_TRASH },
+        { "deleted messages", ICON_TRASH }, { "papelera", ICON_TRASH },
+        { "junk", ICON_JUNK }, { "junk e-mail", ICON_JUNK }, { "junk email", ICON_JUNK },
+        { "spam", ICON_JUNK }, { "correo no deseado", ICON_JUNK }, { "bulk mail", ICON_JUNK },
+    };
+    guint i;
+
+    if (special) {
+        if (!strcmp(special, "\\Sent"))
+            return icon_get(ICON_SENT);
+        if (!strcmp(special, "\\Drafts"))
+            return icon_get(ICON_DRAFTS);
+        if (!strcmp(special, "\\Trash"))
+            return icon_get(ICON_TRASH);
+        if (!strcmp(special, "\\Junk"))
+            return icon_get(ICON_JUNK);
+    }
+    for (i = 0; top && name && i < G_N_ELEMENTS(names); i++)
+        if (!g_ascii_strcasecmp(name, names[i].n))
+            return icon_get(names[i].k);
+    return icon_get(ICON_FOLDER);
 }
 
 /* Las cuentas van arriba del árbol; sus carpetas llegan con IMAP/POP3 */
@@ -198,7 +247,7 @@ add_account_rows(MainWin *mw)
 
         gtk_tree_store_append(mw->folders, &it, NULL);
         gtk_tree_store_set(mw->folders, &it, F_NAME, label, F_PATH, key,
-                           F_ICON, GTK_STOCK_NETWORK, -1);
+                           F_ICON, icon_get(ICON_ACCOUNT), -1);
         g_free(label);
         g_free(esc);
         g_free(key);
@@ -212,11 +261,8 @@ add_account_rows(MainWin *mw)
             char        *lbl = f->unread ? g_strdup_printf("<b>%s (%u)</b>", n, f->unread)
                                          : g_strdup(n);
             char        *fkey = g_strconcat(IMAP_PREFIX, a->id, "\n", f->raw, NULL);
-            const char  *icon = !g_ascii_strcasecmp(f->raw, "INBOX") ? GTK_STOCK_HOME
-                              : (f->special && !strcmp(f->special, "\\Trash")) ? GTK_STOCK_DELETE
-                              : (f->special && !strcmp(f->special, "\\Sent")) ? GTK_STOCK_GO_FORWARD
-                              : (f->special && !strcmp(f->special, "\\Drafts")) ? GTK_STOCK_EDIT
-                              : GTK_STOCK_DIRECTORY;
+            GdkPixbuf   *icon = !g_ascii_strcasecmp(f->raw, "INBOX") ? icon_get(ICON_INBOX)
+                              : folder_icon(f->name, f->special, f->parent == NULL);
 
             gtk_tree_store_append(mw->folders, &child, parent ? parent : &it);
             gtk_tree_store_set(mw->folders, &child, F_NAME, lbl, F_PATH, fkey,
@@ -265,7 +311,7 @@ mainwin_refresh_accounts(MainWin *mw)
     } else {
         gtk_tree_store_clear(mw->folders);
         add_account_rows(mw);
-        gtk_tree_view_expand_all(GTK_TREE_VIEW(mw->folder_view));
+        restore_folds(mw);
         reselect_current(mw);
     }
 }
@@ -288,14 +334,17 @@ mainwin_set_root(MainWin *mw, const char *dir)
     {
         char *esc = g_markup_escape_text(base, -1);
         gtk_tree_store_append(mw->folders, &it, NULL);
-        gtk_tree_store_set(mw->folders, &it, F_NAME, esc, F_PATH, dir,
-                           F_ICON, GTK_STOCK_HARDDISK, -1);
+        GdkPixbuf *disk = gtk_widget_render_icon(mw->folder_view, GTK_STOCK_HARDDISK,
+                                                 GTK_ICON_SIZE_MENU, NULL);
+        gtk_tree_store_set(mw->folders, &it, F_NAME, esc, F_PATH, dir, F_ICON, disk, -1);
+        if (disk)
+            g_object_unref(disk);
         g_free(esc);
     }
     g_free(base);
     add_subfolders(mw, &it, dir, 0);
 
-    gtk_tree_view_expand_all(GTK_TREE_VIEW(mw->folder_view));
+    restore_folds(mw);
     if (mw->current_key) {          /* se estaba mirando algo: mantenerlo */
         reselect_current(mw);
     } else {
@@ -1336,6 +1385,196 @@ on_folder_changed(GtkTreeSelection *sel, MainWin *mw)
         load_folder(mw, path);
     }
     g_free(path);
+}
+
+/* ---------- árbol: densidad, ramas plegadas, menú de las cuentas ---------- */
+
+/* 0 normal, 1 compacta, 2 muy compacta (Ver → Densidad del árbol) */
+static void
+apply_folder_density(MainWin *mw)
+{
+    static gboolean rc_done;
+    int d = CLAMP(conf_get_int("arbol", "densidad", 1), 0, 2);
+    /* normal: como antes; compacta: sin relleno; muy compacta: además
+     * letra un poco más chica */
+    int ypad = d == 0 ? 1 : 0;
+    int i;
+
+    if (!rc_done) {   /* triángulos chicos y sin separación extra entre filas */
+        gtk_rc_parse_string("style \"pm-carpetas\" {\n"
+                            "  GtkTreeView::expander-size = 10\n"
+                            "  GtkTreeView::vertical-separator = 0\n"
+                            "}\n"
+                            "widget \"*pelicanmail-carpetas\" style \"pm-carpetas\"\n");
+        rc_done = TRUE;
+    }
+    for (i = 0; i < 2; i++)
+        if (mw->folder_cells[i])
+            g_object_set(mw->folder_cells[i], "ypad", ypad, NULL);
+    if (mw->folder_cells[1])
+        g_object_set(mw->folder_cells[1], "scale", d == 2 ? 0.9 : 1.0,
+                     "scale-set", d == 2, NULL);
+    gtk_tree_view_columns_autosize(GTK_TREE_VIEW(mw->folder_view));
+}
+
+static void
+on_density(GtkCheckMenuItem *mi, MainWin *mw)
+{
+    if (!gtk_check_menu_item_get_active(mi))
+        return;
+    conf_set_int("arbol", "densidad", GPOINTER_TO_INT(g_object_get_data(G_OBJECT(mi), "d")));
+    apply_folder_density(mw);
+}
+
+/* Las ramas plegadas se recuerdan (por clave: cuenta o carpeta) */
+static GHashTable *
+folded_set(MainWin *mw)
+{
+    if (!mw->folded) {
+        char  *v = conf_get_str("arbol", "plegadas");
+        char **parts;
+        int    i;
+        mw->folded = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+        if (v) {
+            parts = g_strsplit(v, "\t", -1);
+            for (i = 0; parts[i]; i++)
+                if (*parts[i])
+                    g_hash_table_add(mw->folded, g_strdup(parts[i]));
+            g_strfreev(parts);
+            g_free(v);
+        }
+    }
+    return mw->folded;
+}
+
+static void
+save_folded(MainWin *mw)
+{
+    GHashTableIter hi;
+    gpointer       k;
+    GString       *g = g_string_new(NULL);
+    g_hash_table_iter_init(&hi, folded_set(mw));
+    while (g_hash_table_iter_next(&hi, &k, NULL))
+        g_string_append_printf(g, "%s%s", g->len ? "\t" : "", (char *) k);
+    conf_set_str("arbol", "plegadas", g->str);
+    g_string_free(g, TRUE);
+}
+
+/* Abre los hijos de 'parent' que el usuario no había plegado (GTK los deja
+ * cerrados al volver a abrir el padre) */
+static void
+expand_unfolded_children(MainWin *mw, GtkTreeIter *parent, GtkTreePath *pp)
+{
+    GtkTreeModel *m = GTK_TREE_MODEL(mw->folders);
+    GtkTreeIter   c;
+    gboolean      ok = gtk_tree_model_iter_children(m, &c, parent);
+    while (ok) {
+        if (gtk_tree_model_iter_has_child(m, &c)) {
+            char        *k;
+            GtkTreePath *p = gtk_tree_model_get_path(m, &c);
+            gtk_tree_model_get(m, &c, F_PATH, &k, -1);
+            if (!k || !g_hash_table_contains(folded_set(mw), k)) {
+                gtk_tree_view_expand_row(GTK_TREE_VIEW(mw->folder_view), p, FALSE);
+                expand_unfolded_children(mw, &c, p);
+            }
+            g_free(k);
+            gtk_tree_path_free(p);
+        }
+        ok = gtk_tree_model_iter_next(m, &c);
+    }
+}
+
+static void
+on_folder_fold(GtkTreeView *tv, GtkTreeIter *it, GtkTreePath *p, MainWin *mw)
+{
+    char    *k;
+    gboolean open = gtk_tree_view_row_expanded(tv, p);
+
+    if (mw->folds_restoring)
+        return;
+    gtk_tree_model_get(GTK_TREE_MODEL(mw->folders), it, F_PATH, &k, -1);
+    if (!k)
+        return;
+    if (open)
+        g_hash_table_remove(folded_set(mw), k);
+    else
+        g_hash_table_add(folded_set(mw), g_strdup(k));
+    g_free(k);
+    save_folded(mw);
+    if (open) {
+        mw->folds_restoring = TRUE;
+        expand_unfolded_children(mw, it, p);
+        mw->folds_restoring = FALSE;
+    }
+}
+
+/* Después de rearmar el árbol: todo abierto menos lo que el usuario plegó */
+static void
+restore_folds(MainWin *mw)
+{
+    mw->folds_restoring = TRUE;
+    expand_unfolded_children(mw, NULL, NULL);
+    mw->folds_restoring = FALSE;
+}
+
+static void on_accounts(GtkWidget *w, MainWin *mw);
+
+static void
+on_account_move(GtkWidget *item, MainWin *mw)
+{
+    Account *a = find_account(g_object_get_data(G_OBJECT(item), "cuenta"));
+    if (a && accounts_move(a, GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item), "d")))) {
+        accounts_save(NULL);
+        mainwin_refresh_accounts(mw);
+    }
+}
+
+/* Clic derecho en una cuenta: subirla, bajarla o editar las cuentas */
+static gboolean
+on_folder_press(GtkWidget *tv, GdkEventButton *ev, MainWin *mw)
+{
+    GtkTreePath *p;
+    GtkTreeIter  it;
+    char        *key = NULL;
+    GtkWidget   *menu, *mi;
+    GPtrArray   *arr = accounts_get();
+    Account     *a;
+    int          d;
+
+    if (ev->type != GDK_BUTTON_PRESS || ev->button != 3 ||
+        !gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(tv), ev->x, ev->y, &p, NULL, NULL, NULL))
+        return FALSE;
+    if (gtk_tree_model_get_iter(GTK_TREE_MODEL(mw->folders), &it, p))
+        gtk_tree_model_get(GTK_TREE_MODEL(mw->folders), &it, F_PATH, &key, -1);
+    gtk_tree_path_free(p);
+    if (!key || !g_str_has_prefix(key, ACCOUNT_PREFIX) ||
+        !(a = find_account(key + strlen(ACCOUNT_PREFIX)))) {
+        g_free(key);
+        return FALSE;
+    }
+    menu = gtk_menu_new();
+    for (d = -1; d <= 1; d += 2) {
+        mi = gtk_image_menu_item_new_with_mnemonic(d < 0 ? _("Move Account _Up")
+                                                         : _("Move Account _Down"));
+        gtk_image_menu_item_set_image(GTK_IMAGE_MENU_ITEM(mi),
+            gtk_image_new_from_stock(d < 0 ? GTK_STOCK_GO_UP : GTK_STOCK_GO_DOWN,
+                                     GTK_ICON_SIZE_MENU));
+        g_object_set_data_full(G_OBJECT(mi), "cuenta", g_strdup(a->id), g_free);
+        g_object_set_data(G_OBJECT(mi), "d", GINT_TO_POINTER(d));
+        gtk_widget_set_sensitive(mi, d < 0 ? arr->pdata[0] != a
+                                           : arr->pdata[arr->len - 1] != a);
+        g_signal_connect(mi, "activate", G_CALLBACK(on_account_move), mw);
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), mi);
+    }
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+    mi = gtk_image_menu_item_new_from_stock(GTK_STOCK_PREFERENCES, NULL);
+    gtk_menu_item_set_label(GTK_MENU_ITEM(mi), _("Accounts…"));
+    g_signal_connect(mi, "activate", G_CALLBACK(on_accounts), mw);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), mi);
+    gtk_widget_show_all(menu);
+    gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL, ev->button, ev->time);
+    g_free(key);
+    return TRUE;
 }
 
 static void
@@ -3142,6 +3381,24 @@ build_menubar(MainWin *mw, GtkAccelGroup *accel)
             gtk_menu_shell_append(GTK_MENU_SHELL(m), mw->mi_layout[i]);
         }
     }
+    {   /* alto de las filas del árbol de carpetas */
+        GtkWidget  *sub = gtk_menu_new(), *item;
+        GSList     *grp = NULL;
+        const char *names[3] = { _("_Normal"), _("_Compact"), _("_Very Compact") };
+        int         i, cur = CLAMP(conf_get_int("arbol", "densidad", 1), 0, 2);
+        for (i = 0; i < 3; i++) {
+            item = gtk_radio_menu_item_new_with_mnemonic(grp, names[i]);
+            grp = gtk_radio_menu_item_get_group(GTK_RADIO_MENU_ITEM(item));
+            g_object_set_data(G_OBJECT(item), "d", GINT_TO_POINTER(i));
+            gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(item), i == cur);
+            g_signal_connect(item, "toggled", G_CALLBACK(on_density), mw);
+            gtk_menu_shell_append(GTK_MENU_SHELL(sub), item);
+        }
+        item = gtk_menu_item_new_with_mnemonic(_("Folder Tree _Density"));
+        gtk_menu_item_set_submenu(GTK_MENU_ITEM(item), sub);
+        gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
+        gtk_menu_shell_append(GTK_MENU_SHELL(m), item);
+    }
     gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
     add_menu_item(m, GTK_STOCK_REFRESH, _("_Reload Folder"), accel, GDK_KEY_F5,
                   0, G_CALLBACK(on_reload), mw);
@@ -3221,21 +3478,28 @@ build_folder_view(MainWin *mw)
     GtkCellRenderer   *r;
     GtkWidget         *sw;
 
-    mw->folders = gtk_tree_store_new(F_N, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
+    mw->folders = gtk_tree_store_new(F_N, G_TYPE_STRING, G_TYPE_STRING, GDK_TYPE_PIXBUF);
     mw->folder_view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(mw->folders));
     col = gtk_tree_view_column_new();
     gtk_tree_view_column_set_title(col, _("Folders"));
     r = gtk_cell_renderer_pixbuf_new();
     gtk_tree_view_column_pack_start(col, r, FALSE);
-    gtk_tree_view_column_add_attribute(col, r, "stock-id", F_ICON);
+    gtk_tree_view_column_add_attribute(col, r, "pixbuf", F_ICON);
+    mw->folder_cells[0] = r;
     r = gtk_cell_renderer_text_new();
     gtk_tree_view_column_pack_start(col, r, TRUE);
     gtk_tree_view_column_add_attribute(col, r, "markup", F_NAME);
+    mw->folder_cells[1] = r;
     gtk_tree_view_append_column(GTK_TREE_VIEW(mw->folder_view), col);
-    /* sin flechitas: cada nivel se corre 12 px, así el árbol queda angosto
-     * (con flechas GTK deja ~20 px por nivel). Doble clic abre o cierra. */
-    gtk_tree_view_set_show_expanders(GTK_TREE_VIEW(mw->folder_view), FALSE);
-    gtk_tree_view_set_level_indentation(GTK_TREE_VIEW(mw->folder_view), 12);
+    /* triángulos para plegar, como Sylpheed; chicos para que el árbol no
+     * se vaya muy a la derecha (cada nivel se corre lo que mide uno) */
+    gtk_widget_set_name(mw->folder_view, "pelicanmail-carpetas");
+    gtk_tree_view_set_show_expanders(GTK_TREE_VIEW(mw->folder_view), TRUE);
+    gtk_tree_view_set_level_indentation(GTK_TREE_VIEW(mw->folder_view), 0);
+    apply_folder_density(mw);
+    g_signal_connect(mw->folder_view, "row-collapsed", G_CALLBACK(on_folder_fold), mw);
+    g_signal_connect(mw->folder_view, "row-expanded", G_CALLBACK(on_folder_fold), mw);
+    g_signal_connect(mw->folder_view, "button-press-event", G_CALLBACK(on_folder_press), mw);
     g_signal_connect(mw->folder_view, "row-activated", G_CALLBACK(on_folder_activated), mw);
     gtk_drag_dest_set(mw->folder_view, 0, msg_targets, G_N_ELEMENTS(msg_targets),
                       GDK_ACTION_MOVE | GDK_ACTION_COPY);
