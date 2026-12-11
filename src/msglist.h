@@ -16,7 +16,7 @@
 
 enum { L_ATTACH, L_CRYPTO, L_FROM, L_SUBJECT, L_DATESTR, L_DATE, L_PATH,
        L_SIZESTR, L_SIZE, L_NATT, L_CRYPTOK, L_UID, L_UNREAD, L_WEIGHT,
-       L_FLAGGED, L_BG, L_ANSWERED, L_N };
+       L_FLAGGED, L_BG, L_ANSWERED, L_ACCOUNT, L_N };
 
 #define FLAG_BG "#FFF0D2"   /* fondo de los mensajes importantes */
 
@@ -40,5 +40,7 @@ void      msg_list_changed(MsgList *l, GtkTreeIter *it);
 void      msg_list_set_path(MsgList *l, GtkTreeIter *it, const char *path);
 void      msg_list_remove(MsgList *l, GtkTreeIter *it);
 gboolean  msg_list_find_uid(MsgList *l, guint32 uid, GtkTreeIter *it);
+/* Igual, pero en la Entrada combinada (acc no NULL: también la cuenta) */
+gboolean  msg_list_find(MsgList *l, const char *acc, guint32 uid, GtkTreeIter *it);
 
 #endif

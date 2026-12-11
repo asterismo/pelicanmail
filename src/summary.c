@@ -411,3 +411,32 @@ summary_load(const char *dir, GPtrArray *files, const char *index, gboolean chec
         g_ptr_array_free(own, TRUE);
     return s;
 }
+
+Summary *
+summary_merge(GPtrArray *parts, char **accs, char **folders, char **names)
+{
+    Summary *s = summary_new(G_DIR_SEPARATOR_S);
+    guint    i, j;
+
+    for (i = 0; i < parts->len; i++) {
+        Summary    *p = parts->pdata[i];
+        const char *acc = g_string_chunk_insert_const(s->chunk, accs[i]);
+        const char *fol = g_string_chunk_insert_const(s->chunk, folders[i]);
+        const char *nam = g_string_chunk_insert_const(s->chunk, names[i]);
+        for (j = 0; j < p->rows->len; j++) {
+            MsgRow r = g_array_index(p->rows, MsgRow, j);
+            char  *full = summary_row_path(p, &r);
+            r.rel = g_string_chunk_insert(s->chunk, full);
+            g_free(full);
+#define CP(f) r.f = r.f ? g_string_chunk_insert_const(s->chunk, r.f) : NULL
+            CP(from); CP(from_name); CP(from_email); CP(to);
+#undef CP
+            r.subject = r.subject ? g_string_chunk_insert(s->chunk, r.subject) : NULL;
+            r.acc = acc;
+            r.folder = fol;
+            r.accname = nam;
+            g_array_append_val(s->rows, r);
+        }
+    }
+    return s;
+}

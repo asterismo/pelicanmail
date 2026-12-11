@@ -63,6 +63,7 @@ msg_list_class_init(MsgListClass *k)
     col_types[L_FLAGGED] = G_TYPE_BOOLEAN;
     col_types[L_BG] = G_TYPE_STRING;
     col_types[L_ANSWERED] = G_TYPE_BOOLEAN;
+    col_types[L_ACCOUNT] = G_TYPE_STRING;
 }
 
 static void
@@ -201,6 +202,9 @@ m_get_value(GtkTreeModel *m, GtkTreeIter *it, gint c, GValue *v)
     case L_ANSWERED:
         g_value_set_boolean(v, r->answered);
         break;
+    case L_ACCOUNT:
+        g_value_set_static_string(v, r->accname);
+        break;
     }
 }
 
@@ -310,6 +314,9 @@ cmp_rows(gconstpointer pa, gconstpointer pb, gpointer data)
         break;
     case L_ANSWERED:
         r = (gint) a->answered - (gint) b->answered;
+        break;
+    case L_ACCOUNT:
+        r = g_strcmp0(a->accname, b->accname);
         break;
     }
     if (!r)   /* desempate: por fecha */
@@ -511,6 +518,21 @@ msg_list_remove(MsgList *l, GtkTreeIter *it)
     p = gtk_tree_path_new_from_indices(pos, -1);
     gtk_tree_model_row_deleted(GTK_TREE_MODEL(l), p);
     gtk_tree_path_free(p);
+}
+
+gboolean
+msg_list_find(MsgList *l, const char *acc, guint32 uid, GtkTreeIter *it)
+{
+    guint i;
+    for (i = 0; uid && i < l->idx->len; i++) {
+        MsgRow *r = row_at(l, i);
+        if (r->uid == uid && (!acc || !g_strcmp0(r->acc, acc))) {
+            it->stamp = l->stamp;
+            it->user_data = GUINT_TO_POINTER(i);
+            return TRUE;
+        }
+    }
+    return FALSE;
 }
 
 gboolean
