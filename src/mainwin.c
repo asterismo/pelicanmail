@@ -55,6 +55,7 @@ struct _MainWin {
     guint         load_gen;       /* descarta resultados de cargas viejas */
     gboolean      loading;
     gboolean      reload_pending; /* la cuenta cambió la carpeta mientras se cargaba */
+    gboolean      status_progress; /* la barra de estado muestra el avance de una carga */
     GCancellable *load_cancel, *body_cancel;
     GHashTable   *body_hits;      /* filas cuyo contenido coincide (local) */
     /* diseño */
@@ -162,7 +163,14 @@ is_maildir(const char *dir)
 static gint
 cmp_names(gconstpointer a, gconstpointer b)
 {
-    return g_utf8_collate(*(char * const *) a, *(char * const *) b);
+    /* Maildir++: «.Nombre»; sin los signos del principio, como en IMAP */
+    const char *x = *(char * const *) a, *y = *(char * const *) b;
+    char       *kx = mailsync_folder_sort_key(x[0] == '.' ? x + 1 : x);
+    char       *ky = mailsync_folder_sort_key(y[0] == '.' ? y + 1 : y);
+    int         r = strcmp(kx, ky);
+    g_free(kx);
+    g_free(ky);
+    return r ? r : strcmp(x, y);
 }
 
 static void
@@ -552,6 +560,7 @@ progress_idle(gpointer data)
             set_status(p->mw, _("Filtering… %u of %u (%u match)"), p->done, p->total, p->hits);
         else
             set_status(p->mw, _("Reading messages… %u of %u"), p->done, p->total);
+        p->mw->status_progress = TRUE;
     }
     g_free(p);
     return FALSE;
@@ -753,6 +762,10 @@ load_done(gpointer data)
     if (j->gen == mw->load_gen && !g_cancellable_is_cancelled(j->cancel)) {
         guint i;
         mw->loading = FALSE;
+        if (mw->status_progress) {   /* que no quede «Leyendo mensajes… 3500 de 3504» */
+            set_status(mw, "%s", "");
+            mw->status_progress = FALSE;
+        }
         summary_unref(mw->sum);
         mw->sum = j->result;
         j->result = NULL;
@@ -1465,8 +1478,12 @@ mainwin_start_sync(MainWin *mw)
             mailsync_sync_folder(a->id, "INBOX");
         }
     }
-    if (!mw->poll_id)
-        mw->poll_id = g_timeout_add_seconds(POLL_SECONDS, on_poll, mw);
+    if (!mw->poll_id) {
+        /* PELICANMAIL_POLL=segundos: revisar más seguido (para pruebas) */
+        const char *poll = g_getenv("PELICANMAIL_POLL");
+        mw->poll_id = g_timeout_add_seconds(poll && atoi(poll) > 0 ? atoi(poll) : POLL_SECONDS,
+                                            on_poll, mw);
+    }
 }
 
 /* ---------- señales ---------- */

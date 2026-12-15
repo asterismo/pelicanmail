@@ -1386,14 +1386,86 @@ folder_rank(const SyncFolder *f)
     return 10;
 }
 
+/* Clave para ordenar un nombre de carpeta: sin los signos del principio
+ * («[todos-fisica]», «{MPML}», «(viejo)» se ordenan por la letra), sin
+ * distinguir mayúsculas y según el idioma */
+char *
+mailsync_folder_sort_key(const char *name)
+{
+    const char *p = name ? name : "";
+    char       *f, *k;
+
+    while (*p && !g_unichar_isalnum(g_utf8_get_char(p)))
+        p = g_utf8_next_char(p);
+    if (!*p)   /* todo signos: se usa tal cual */
+        p = name ? name : "";
+    f = g_utf8_casefold(p, -1);
+    k = g_utf8_collate_key(f, -1);
+    g_free(f);
+    return k;
+}
+
+/* Cada carpeta se compara por la cadena de nombres desde la raíz, para que
+ * las hijas queden debajo de su madre y entre hermanas por nombre */
+typedef struct {
+    SyncFolder *top;     /* ancestro de primer nivel (para el rango) */
+    GPtrArray  *keys;    /* claves de cada tramo, de la raíz a la carpeta */
+} FolderSort;
+
+static GHashTable *fsort;   /* SyncFolder* -> FolderSort* (mientras se ordena) */
+
 static gint
 cmp_folders(gconstpointer a, gconstpointer b)
 {
     const SyncFolder *x = *(SyncFolder * const *) a, *y = *(SyncFolder * const *) b;
-    int rx = folder_rank(x), ry = folder_rank(y);
+    FolderSort       *fx = g_hash_table_lookup(fsort, x), *fy = g_hash_table_lookup(fsort, y);
+    int               rx = folder_rank(fx->top), ry = folder_rank(fy->top);
+    guint             i;
+
     if (rx != ry)
         return rx - ry;
-    return g_utf8_collate(x->raw, y->raw);
+    for (i = 0; i < fx->keys->len && i < fy->keys->len; i++) {
+        int c = strcmp(fx->keys->pdata[i], fy->keys->pdata[i]);
+        if (c)
+            return c;
+    }
+    if (fx->keys->len != fy->keys->len)
+        return (int) fx->keys->len - (int) fy->keys->len;   /* la madre primero */
+    return strcmp(x->raw, y->raw);
+}
+
+static void
+folder_sort_free(FolderSort *s)
+{
+    g_ptr_array_free(s->keys, TRUE);
+    g_free(s);
+}
+
+static void
+sort_folders(GPtrArray *out)
+{
+    GHashTable *by_raw = g_hash_table_new(g_str_hash, g_str_equal);
+    guint       i;
+
+    fsort = g_hash_table_new_full(NULL, NULL, NULL, (GDestroyNotify) folder_sort_free);
+    for (i = 0; i < out->len; i++)
+        g_hash_table_insert(by_raw, ((SyncFolder *) out->pdata[i])->raw, out->pdata[i]);
+    for (i = 0; i < out->len; i++) {
+        SyncFolder *f = out->pdata[i], *c = f;
+        FolderSort *s = g_new0(FolderSort, 1);
+        int         guard = 0;
+        s->keys = g_ptr_array_new_with_free_func(g_free);
+        while (c && guard++ < 64) {   /* de la carpeta hacia arriba */
+            g_ptr_array_insert(s->keys, 0, mailsync_folder_sort_key(c->name));
+            s->top = c;
+            c = c->parent ? g_hash_table_lookup(by_raw, c->parent) : NULL;
+        }
+        g_hash_table_insert(fsort, f, s);
+    }
+    g_ptr_array_sort(out, cmp_folders);
+    g_hash_table_destroy(fsort);
+    fsort = NULL;
+    g_hash_table_destroy(by_raw);
 }
 
 GPtrArray *
@@ -1439,7 +1511,7 @@ mailsync_cached_folders(const char *acc)
         g_free(sep);
         g_ptr_array_add(out, sf);
     }
-    g_ptr_array_sort(out, cmp_folders);
+    sort_folders(out);
     g_strfreev(groups);
     g_key_file_free(kf);
     g_free(f);

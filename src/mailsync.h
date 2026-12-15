@@ -115,6 +115,7 @@ typedef struct {
 } SyncEntry;
 
 GPtrArray *mailsync_cached_folders(const char *account_id);       /* SyncFolder* */
+char      *mailsync_folder_sort_key(const char *name);
 /* Busca en 'sent' la respuesta a 'msgid' (In-Reply-To o References), la
  * baja y avisa con SYNC_EV_REPLY */
 void       mailsync_find_reply(const char *account_id, const char *sent, const char *msgid);
