@@ -570,6 +570,7 @@ progress_idle(gpointer data)
 }
 
 static void refresh_view(MainWin *mw, gboolean keep_scroll);
+static void filter_paint(MainWin *mw);
 
 static gboolean
 body_done(gpointer data)
@@ -762,10 +763,12 @@ refresh_view(MainWin *mw, gboolean keep_scroll)
 
     if (cand && cand->len) {
         start_body_search(mw, cand);
+        filter_paint(mw);
         return;
     }
     if (cand)
         g_array_free(cand, TRUE);
+    filter_paint(mw);
     if (!mw->sum || mw->loading)
         return;
     if (mw->filter_text) {
@@ -3803,14 +3806,24 @@ on_filter_key(GtkWidget *w, GdkEventKey *ev, MainWin *mw)
     return FALSE;
 }
 
-/* Mientras hay un filtro el cuadro se pinta de rojo pastel: lo que se ve
- * no es toda la carpeta */
+/* Mientras hay un filtro el cuadro se pinta de verde pastel: lo que se ve
+ * no es toda la carpeta. Rojo pastel solo cuando ya terminó de buscar y no
+ * hay ninguna coincidencia (mientras busca el servidor o el contenido local
+ * sigue verde, todavía puede aparecer algo). */
 static void
 filter_paint(MainWin *mw)
 {
-    static const GdkColor pastel = { 0, 0xFAFA, 0xD7D7, 0xD7D7 };
-    gtk_widget_modify_base(mw->filter_entry, GTK_STATE_NORMAL,
-                           mw->filter_text ? &pastel : NULL);
+    static const GdkColor verde = { 0, 0xD8D8, 0xF2F2, 0xD8D8 };
+    static const GdkColor rojo  = { 0, 0xFAFA, 0xD4D4, 0xD4D4 };
+    const GdkColor *c = NULL;
+
+    if (!mw->filter_entry)
+        return;
+    if (mw->filter_text) {
+        gboolean pending = mw->filter_waiting || mw->body_cancel || mw->loading;
+        c = (!pending && mw->list && msg_list_length(mw->list) == 0) ? &rojo : &verde;
+    }
+    gtk_widget_modify_base(mw->filter_entry, GTK_STATE_NORMAL, c);
 }
 
 /* Al cambiar de carpeta el filtro se limpia (sin recargar dos veces) */

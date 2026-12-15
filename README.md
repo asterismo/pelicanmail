@@ -109,8 +109,9 @@ igual.
   su derecha eligen dónde buscar: asunto, remitente, destinatarios (Para y
   Cc) y contenido. En cuentas IMAP el contenido lo busca el servidor; en carpetas
   locales se lee cada mensaje (más lento en carpetas muy grandes). Mientras
-  hay un filtro el cuadro se pinta de **rojo pastel**: lo que se ve no es
-  toda la carpeta. Esc borra el filtro; al cambiar de carpeta se limpia solo.
+  hay un filtro el cuadro se pinta de **verde pastel**: lo que se ve no es
+  toda la carpeta. Si terminó de buscar y no hay ninguna coincidencia, se
+  pinta de **rojo pastel**. Esc borra el filtro; al cambiar de carpeta se limpia solo.
 - **Respondidos**: una flechita en la lista marca los mensajes que
   respondiste. **Clic en la flecha** abre tu respuesta en una ventana: se
   busca en Enviados (en IMAP lo busca el servidor, por *In-Reply-To* o
