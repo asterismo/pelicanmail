@@ -1373,6 +1373,19 @@ cert_dialog(MainWin *mw, Account *a, const SyncEvent *ev)
 
 /* ---------- Recibir: todas las cuentas, con barra de avance ---------- */
 
+/* La barra no debe agrandar la barra de estado al aparecer: se le da el
+ * alto del texto de estado (con el tema por defecto pedía 7 px más) */
+static void
+on_prog_size(GtkWidget *w, GtkRequisition *req, MainWin *mw)
+{
+    GtkWidget     *area = gtk_statusbar_get_message_area(GTK_STATUSBAR(mw->status));
+    GtkRequisition r;
+
+    gtk_widget_size_request(area, &r);
+    if (r.height > 0 && req->height > r.height)
+        req->height = r.height;
+}
+
 static gboolean
 check_hide_cb(gpointer data)
 {
@@ -4757,6 +4770,14 @@ mainwin_new(void)
     gtk_widget_set_size_request(mw->prog, 340, -1);
     gtk_progress_bar_set_ellipsize(GTK_PROGRESS_BAR(mw->prog), PANGO_ELLIPSIZE_END);
     gtk_widget_set_no_show_all(mw->prog, TRUE);
+    gtk_widget_set_name(mw->prog, "pelicanmail-progreso");
+    gtk_rc_parse_string("style \"pm-progreso\" {\n"
+                        "  ythickness = 1\n"
+                        "  GtkProgressBar::yspacing = 0\n"
+                        "  GtkProgressBar::min-horizontal-bar-height = 1\n"
+                        "}\n"
+                        "widget \"*.pelicanmail-progreso\" style \"pm-progreso\"\n");
+    g_signal_connect_after(mw->prog, "size-request", G_CALLBACK(on_prog_size), mw);
     gtk_box_pack_end(GTK_BOX(mw->status), mw->prog, FALSE, FALSE, 2);
     mw->offline = conf_get_int("general", "sin_conexion", 0) != 0;
     update_net_icon(mw);
