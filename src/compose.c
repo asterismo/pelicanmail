@@ -15,6 +15,7 @@
 #include <gdk/gdkkeysyms.h>
 #include <gmime/gmime.h>
 #include "compose.h"
+#include "prefs.h"
 #include "tbstyle.h"
 #include "message.h"
 #include "crypto.h"
@@ -38,6 +39,7 @@ typedef struct {
     GtkWidget    *window;
     GtkWidget    *from, *to, *cc, *bcc, *subject, *text, *status, *spinner;
     GtkWidget    *sign, *encrypt, *spell_btn, *lang_btn;
+    guint         prefs_listener;   /* fuente del texto plano */
     GtkWidget    *attach_box, *attach_view;
     GtkListStore *attach;
     GPtrArray    *account_ids;          /* índice del combo -> id */
@@ -1176,8 +1178,15 @@ on_delete_event(GtkWidget *w, GdkEvent *ev, Compose *c)
 }
 
 static void
+on_compose_prefs(gpointer data)
+{
+    prefs_apply_font(((Compose *) data)->text);
+}
+
+static void
 on_destroy(GtkWidget *w, Compose *c)
 {
+    prefs_disconnect(c->prefs_listener);
     g_ptr_array_free(c->account_ids, TRUE);
     g_object_unref(c->attach);
     g_free(c->src_account); g_free(c->src_folder);
@@ -1386,6 +1395,9 @@ build_window(Compose *c, GtkWindow *parent)
     gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(c->text), GTK_WRAP_WORD_CHAR);
     gtk_text_view_set_left_margin(GTK_TEXT_VIEW(c->text), 4);
     gtk_text_view_set_right_margin(GTK_TEXT_VIEW(c->text), 4);
+    /* texto plano con la fuente elegida (Ver → Fuente del texto plano) */
+    prefs_apply_font(c->text);
+    c->prefs_listener = prefs_connect(on_compose_prefs, c);
     sw = gtk_scrolled_window_new(NULL, NULL);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_AUTOMATIC,
                                    GTK_POLICY_AUTOMATIC);

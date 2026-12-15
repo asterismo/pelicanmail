@@ -5,6 +5,7 @@
  */
 #include "msglist.h"
 #include "message.h"
+#include <gmime/gmime.h>
 
 #include <pango/pango.h>
 #include <string.h>
@@ -17,6 +18,7 @@ struct _MsgList {
     GArray      *idx;            /* guint: fila del índice de cada posición */
     gint         sort_col;
     GtkSortType  order;
+    gboolean     show_to;        /* Enviados, Borradores, Cola: el destinatario */
 };
 
 typedef struct {
@@ -136,6 +138,31 @@ date_str(gint64 t)
     return g_strdup(buf);
 }
 
+/* «Ana Pérez <ana@x>, bruno@y» -> «Ana Pérez, bruno@y» */
+static char *
+short_names(const char *to)
+{
+    InternetAddressList *l = internet_address_list_parse(NULL, to);
+    GString             *g = g_string_new(NULL);
+    int                  i, n = l ? internet_address_list_length(l) : 0;
+
+    for (i = 0; i < n; i++) {
+        InternetAddress *a = internet_address_list_get_address(l, i);
+        const char      *name = internet_address_get_name(a);
+        if (g->len)
+            g_string_append(g, ", ");
+        if (name && *name)
+            g_string_append(g, name);
+        else if (INTERNET_ADDRESS_IS_MAILBOX(a))
+            g_string_append(g, internet_address_mailbox_get_addr(INTERNET_ADDRESS_MAILBOX(a)));
+    }
+    if (l)
+        g_object_unref(l);
+    if (!g->len)
+        g_string_append(g, to);
+    return g_string_free(g, FALSE);
+}
+
 static void
 m_get_value(GtkTreeModel *m, GtkTreeIter *it, gint c, GValue *v)
 {
@@ -158,7 +185,10 @@ m_get_value(GtkTreeModel *m, GtkTreeIter *it, gint c, GValue *v)
             g_value_set_static_string(v, GTK_STOCK_EDIT);
         break;
     case L_FROM:
-        g_value_set_static_string(v, r->from);
+        if (l->show_to && r->to)
+            g_value_take_string(v, short_names(r->to));
+        else
+            g_value_set_static_string(v, r->from);
         break;
     case L_SUBJECT:
         g_value_set_static_string(v, r->subject);
@@ -339,7 +369,8 @@ sort_idx(MsgList *l, GArray *idx)
         for (i = 0; i < idx->len; i++) {
             guint       k = g_array_index(idx, guint, i);
             MsgRow     *r = &g_array_index(l->sum->rows, MsgRow, k);
-            const char *s = l->sort_col == L_FROM ? r->from : r->subject;
+            const char *s = l->sort_col == L_FROM ? (l->show_to && r->to ? r->to : r->from)
+                                                  : r->subject;
             char       *f;
             if (!s)
                 s = "";
@@ -469,6 +500,12 @@ void
 msg_list_clear(MsgList *l)
 {
     msg_list_set(l, NULL, NULL);
+}
+
+void
+msg_list_set_show_to(MsgList *l, gboolean on)
+{
+    l->show_to = on;
 }
 
 Summary *

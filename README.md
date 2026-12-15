@@ -56,6 +56,27 @@ igual.
   fila arriba del árbol con las Entradas de todas las cuentas habilitadas en
   una sola lista, con una columna que dice de qué cuenta es cada mensaje.
   Leer, marcar, responder, mover y borrar van a la cuenta de cada mensaje.
+- **Enlaces subrayados y clicables** en el cuerpo del mensaje (`http://`,
+  `https://`, `ftp://`, `www.` y direcciones de correo): el cursor se vuelve
+  una mano, el globo muestra la dirección, el clic la abre en el navegador
+  y una dirección de correo abre la ventana de redacción. Las citas (`>`)
+  se colorean por nivel.
+- **Texto plano en fuente monoespaciada** (*Ver*, activado de fábrica): los
+  mensajes se leen y se escriben en la fuente elegida en *Ver → Fuente del
+  texto plano…* (familia, estilo y tamaño; por defecto *Monospace 10*).
+- **Correos en HTML**: cuando un mensaje trae HTML aparece una barra arriba
+  del texto con los botones **Texto** y **HTML**. La versión HTML se dibuja
+  en la propia ventana (negritas, títulos, listas, tablas, citas, enlaces e
+  **imágenes incrustadas** `cid:`), sin motor web. Las **imágenes de
+  internet no se cargan** (privacidad: el remitente podría saber que abriste
+  el mensaje); la barra dice cuántas hay y se ve su texto alternativo. Los
+  píxeles espía de 1×1 no se cuentan. **Abrir en el navegador** muestra el
+  mensaje tal como fue diseñado. Si el mensaje trae solo HTML y el modo
+  texto plano está activo, se muestra convertido a texto con las
+  direcciones de los enlaces entre `< >`. *Ver → Mostrar HTML cuando el
+  mensaje lo tenga* lo elige de entrada.
+- **Enviados, Borradores y Cola** muestran la columna **Para** (los
+  destinatarios) en lugar de *De*, que siempre sería uno mismo.
 - **Una sola ventana**: si se abre PelicanMail otra vez (desde el menú o
   con un `.eml`), se trae al frente la que ya estaba abierta.
 - Lee carpetas **Maildir** (`cur/`, `new/`), carpetas **MH** como las de
@@ -404,6 +425,8 @@ src/summary.c   índice por carpeta (resúmenes de los mensajes, como la
                 caché de Sylpheed)
 src/msglist.c   modelo propio de la lista de mensajes sobre el índice
 src/single.c    una sola ventana por sesión (socket Unix)
+src/bodyview.c  cuerpo del mensaje: enlaces, citas y la vista HTML
+src/prefs.c     preferencias de lectura (texto plano, fuente, HTML)
 src/compose.c   ventana de redacción: responder, reenviar, adjuntos,
                 firmar y cifrar, borradores, corrector, direcciones
 src/icons.c     íconos chicos en pixel art (clip, candado, sello, cable,

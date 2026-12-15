@@ -23,6 +23,8 @@
 #include "localstore.h"
 #include "summary.h"
 #include "msglist.h"
+#include "prefs.h"
+#include "bodyview.h"
 #ifdef __GLIBC__
 #include <malloc.h>
 #endif
@@ -74,6 +76,7 @@ struct _MainWin {
     gboolean           combined;      /* se muestra la Entrada combinada */
     gboolean           combined_ui;   /* sincronizando menú y botón */
     GtkWidget         *mi_combined;
+    GtkWidget         *mi_plain;
     GtkToolItem       *tb_combined;
     gboolean           restoring_cols;
     guint              n_list_cols;
@@ -666,6 +669,46 @@ select_uid_or_path(MainWin *mw, guint32 uid, const char *path)
     }
 }
 
+/* ¿La carpeta mostrada es de lo que uno manda (Enviados, Borradores,
+ * Cola)? Ahí el remitente es siempre uno: interesa el destinatario. */
+static gboolean
+folder_is_outgoing(MainWin *mw)
+{
+    static const char *specials[] = { "\\Sent", "\\Drafts", NULL };
+    static const char *names[] = { "sent", "sent items", "sent messages", "sent mail",
+                                   "enviados", "elementos enviados", "drafts", "draft",
+                                   "borradores", "queue", "outbox", "cola",
+                                   "bandeja de salida", NULL };
+    const char *name = NULL;
+    char       *tmp = NULL;
+    gboolean    r = FALSE;
+    int         i;
+
+    if (mw->combined)
+        return FALSE;
+    if (mw->imap_acc && mw->imap_folder) {
+        for (i = 0; specials[i] && !r; i++) {
+            char *f = mailsync_special_folder(mw->imap_acc, specials[i]);
+            r = f && !strcmp(f, mw->imap_folder);
+            g_free(f);
+        }
+        name = mw->imap_folder;
+    } else if (mw->current_key && !g_str_has_prefix(mw->current_key, ACCOUNT_PREFIX)) {
+        name = tmp = g_path_get_basename(mw->current_key);
+        if (name[0] == '.')
+            name++;
+    }
+    if (!r && name) {   /* último tramo del nombre: «INBOX.Sent», «INBOX/Enviados» */
+        const char *last = MAX(strrchr(name, '.'), strrchr(name, '/'));
+        if (last && last > name && strcmp(name, ".") != 0)
+            name = last + 1;
+        for (i = 0; names[i] && !r; i++)
+            r = !g_ascii_strcasecmp(name, names[i]);
+    }
+    g_free(tmp);
+    return r;
+}
+
 /* Arma la lista con las filas del índice que pasan el filtro. Si hay que
  * buscar en el contenido de una carpeta local, lo hace en un hilo y
  * después vuelve a llamarse. */
@@ -700,6 +743,11 @@ refresh_view(MainWin *mw, gboolean keep_scroll)
                                     on_message_changed, mw);
     g_object_ref(mw->list);
     gtk_tree_view_set_model(GTK_TREE_VIEW(mw->list_view), NULL);
+    {
+        gboolean out = folder_is_outgoing(mw);
+        msg_list_set_show_to(mw->list, out);
+        gtk_tree_view_column_set_title(mw->col_wide[0], out ? _("To") : _("From"));
+    }
     msg_list_set(mw->list, mw->sum, idx);
     gtk_tree_view_set_model(GTK_TREE_VIEW(mw->list_view), GTK_TREE_MODEL(mw->list));
     g_object_unref(mw->list);
@@ -1538,6 +1586,47 @@ on_folder_changed(GtkTreeSelection *sel, MainWin *mw)
     }
     update_account_col(mw);
     g_free(path);
+}
+
+/* ---------- lectura: texto plano, fuente, HTML ---------- */
+
+static void
+on_plain_mono(GtkCheckMenuItem *mi, MainWin *mw)
+{
+    prefs_set_plain_mono(gtk_check_menu_item_get_active(mi));
+}
+
+static void
+on_prefer_html(GtkCheckMenuItem *mi, MainWin *mw)
+{
+    prefs_set_prefer_html(gtk_check_menu_item_get_active(mi));
+}
+
+static void
+on_body_font(GtkWidget *w, MainWin *mw)
+{
+    GtkWidget *d = gtk_font_selection_dialog_new(_("Plain Text Font"));
+    gtk_window_set_transient_for(GTK_WINDOW(d), GTK_WINDOW(mw->window));
+    gtk_font_selection_dialog_set_font_name(GTK_FONT_SELECTION_DIALOG(d), prefs_body_font());
+    gtk_font_selection_dialog_set_preview_text(GTK_FONT_SELECTION_DIALOG(d),
+        "> Re: Observación de Júpiter — seeing 3/5, f/15\n"
+        "  0123456789 ¿Cómo andás? ñ á é í ó ú");
+    if (gtk_dialog_run(GTK_DIALOG(d)) == GTK_RESPONSE_OK) {
+        char *f = gtk_font_selection_dialog_get_font_name(GTK_FONT_SELECTION_DIALOG(d));
+        prefs_set_body_font(f);
+        if (!prefs_plain_mono())   /* elegir la fuente es querer verla */
+            gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(mw->mi_plain), TRUE);
+        g_free(f);
+    }
+    gtk_widget_destroy(d);
+}
+
+/* «mailto:» en un mensaje: redactar a esa dirección */
+static void
+on_mailto(const char *addr, gpointer data)
+{
+    MainWin *mw = data;
+    compose_open_to(GTK_WINDOW(mw->window), mw->imap_acc, addr);
 }
 
 /* ---------- Entrada combinada: mostrarla u ocultarla ---------- */
@@ -3918,6 +4007,29 @@ build_menubar(MainWin *mw, GtkAccelGroup *accel)
             gtk_menu_shell_append(GTK_MENU_SHELL(m), mw->mi_layout[i]);
         }
     }
+    {   /* lectura y redacción: texto plano, fuente, HTML */
+        GtkWidget *it;
+        gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
+        it = gtk_check_menu_item_new_with_mnemonic(_("_Plain Text in Monospace Font"));
+        gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(it), prefs_plain_mono());
+        gtk_widget_set_tooltip_text(it, _("Read and write messages as plain text, with the "
+                                          "font chosen below"));
+        g_signal_connect(it, "toggled", G_CALLBACK(on_plain_mono), mw);
+        gtk_menu_shell_append(GTK_MENU_SHELL(m), it);
+        mw->mi_plain = it;
+        it = gtk_image_menu_item_new_from_stock(GTK_STOCK_SELECT_FONT, NULL);
+        gtk_menu_item_set_label(GTK_MENU_ITEM(it), _("Plain Text _Font…"));
+        gtk_menu_item_set_use_underline(GTK_MENU_ITEM(it), TRUE);
+        g_signal_connect(it, "activate", G_CALLBACK(on_body_font), mw);
+        gtk_menu_shell_append(GTK_MENU_SHELL(m), it);
+        it = gtk_check_menu_item_new_with_mnemonic(_("Show _HTML When the Message Has It"));
+        gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(it), prefs_prefer_html());
+        gtk_widget_set_tooltip_text(it, _("Otherwise the plain text is shown, and the HTML "
+                                          "button over the message switches"));
+        g_signal_connect(it, "toggled", G_CALLBACK(on_prefer_html), mw);
+        gtk_menu_shell_append(GTK_MENU_SHELL(m), it);
+        gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
+    }
     mw->mi_combined = gtk_check_menu_item_new_with_mnemonic(_("All _Inboxes Together"));
     gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(mw->mi_combined),
                                    conf_get_int("vista", "entrada_combinada", 0));
@@ -4401,6 +4513,7 @@ mainwin_new(void)
     GtkAccelGroup *accel = gtk_accel_group_new();
     GtkWidget     *vbox, *hpaned, *frame;
 
+    body_set_mailto_func(on_mailto, mw);   /* «mailto:» en un mensaje */
     mw->session_pw = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
     mailsync_init(on_sync_event, mw);
     mw->window = gtk_window_new(GTK_WINDOW_TOPLEVEL);

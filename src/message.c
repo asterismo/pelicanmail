@@ -162,8 +162,8 @@ msg_find_body(GMimeObject *top, gboolean *is_html)
 
 /* ---------- HTML a texto (simple, sin motor web) ---------- */
 
-static void
-append_entity(GString *out, const char *ent, gsize len)
+void
+msg_append_entity(GString *out, const char *ent, gsize len)
 {
     static const struct { const char *name; const char *val; } tab[] = {
         { "amp", "&" }, { "lt", "<" }, { "gt", ">" }, { "quot", "\"" },
@@ -211,14 +211,16 @@ ci_strstr(const char *hay, const char *needle)
     return NULL;
 }
 
-static char *
-html_to_text(const char *html)
+char *
+msg_html_to_text(const char *html)
 {
     GString    *out = g_string_new(NULL);
     const char *p = html;
     char       *res, **lines;
     GString    *clean;
     int         blank = 0, i;
+    char       *href = NULL;     /* enlace abierto y dónde empezó su texto */
+    gsize       href_at = 0;
 
     while (*p) {
         if (*p == '<') {
@@ -251,11 +253,48 @@ html_to_text(const char *html)
                 g_string_append(out, "\n  • ");
             else if (tag_is(tag, tlen, "td") && closing)
                 g_string_append_c(out, '\t');
+            else if (tag_is(tag, tlen, "a") && !closing) {
+                /* «Ver producto <https://…>»: en texto plano el enlace
+                 * sigue a mano (y se puede abrir con un clic) */
+                const char *h = ci_strstr(tag, "href=");
+                g_free(href);
+                href = NULL;
+                if (h && h < end) {
+                    char        q = h[5];
+                    const char *v = (q == '"' || q == '\'') ? h + 6 : h + 5;
+                    const char *e = v;
+                    while (e < end && *e != (q == '"' || q == '\'' ? q : ' '))
+                        e++;
+                    href = g_strndup(v, e - v);
+                    href_at = out->len;
+                }
+            } else if (tag_is(tag, tlen, "a") && closing && href) {
+                char *shown = g_strndup(out->str + href_at, out->len - href_at);
+                char *link = !g_ascii_strncasecmp(href, "mailto:", 7) ? href + 7 : href;
+                if ((!g_ascii_strncasecmp(href, "http", 4) ||
+                     !g_ascii_strncasecmp(href, "mailto:", 7)) && !strstr(shown, link)) {
+                    GString *dec = g_string_new(NULL);   /* «&amp;» en la dirección */
+                    const char *q;
+                    for (q = link; *q; q++) {
+                        const char *semi = *q == '&' ? strchr(q, ';') : NULL;
+                        if (semi && semi - q < 10) {
+                            msg_append_entity(dec, q + 1, semi - q - 1);
+                            q = semi;
+                        } else {
+                            g_string_append_c(dec, *q);
+                        }
+                    }
+                    g_string_append_printf(out, " <%s>", dec->str);
+                    g_string_free(dec, TRUE);
+                }
+                g_free(shown);
+                g_clear_pointer(&href, g_free);
+            }
             p = end + 1;
         } else if (*p == '&') {
             const char *semi = strchr(p, ';');
             if (semi && semi - p < 10) {
-                append_entity(out, p + 1, semi - p - 1);
+                msg_append_entity(out, p + 1, semi - p - 1);
                 p = semi + 1;
             } else {
                 g_string_append_c(out, *p++);
@@ -285,6 +324,7 @@ html_to_text(const char *html)
     }
     g_strfreev(lines);
     g_string_free(out, TRUE);
+    g_free(href);
     res = g_string_free(clean, FALSE);
     return g_strstrip(res);
 }
@@ -316,9 +356,82 @@ msg_body_text_obj(GMimeObject *root)
     g_free(raw);
     if (!is_html)
         return valid;
-    txt = html_to_text(valid);
+    txt = msg_html_to_text(valid);
     g_free(valid);
     return txt;
+}
+
+/* Texto plano y HTML del cuerpo (cualquiera puede faltar: NULL) */
+void
+msg_body_parts(GMimeObject *root, char **plain, char **html)
+{
+    BodySearch bs = { NULL, NULL };
+
+    *plain = *html = NULL;
+    walk(root, find_body_cb, &bs);
+    if (bs.plain) {
+        char *raw = g_mime_text_part_get_text(GMIME_TEXT_PART(bs.plain));
+        *plain = make_valid(raw ? raw : "");
+        g_free(raw);
+    }
+    if (bs.html) {
+        char *raw = g_mime_text_part_get_text(GMIME_TEXT_PART(bs.html));
+        *html = make_valid(raw ? raw : "");
+        g_free(raw);
+    }
+}
+
+/* Contenido decodificado de una parte */
+GBytes *
+msg_part_bytes(GMimePart *part)
+{
+    GMimeDataWrapper *dw = g_mime_part_get_content(part);
+    GMimeStream      *mem;
+    GByteArray       *ba;
+    GBytes           *b;
+
+    if (!dw)
+        return NULL;
+    mem = g_mime_stream_mem_new();
+    g_mime_data_wrapper_write_to_stream(dw, mem);
+    ba = g_mime_stream_mem_get_byte_array(GMIME_STREAM_MEM(mem));
+    b = g_bytes_new(ba->data, ba->len);
+    g_object_unref(mem);
+    return b;
+}
+
+typedef struct {
+    const char *cid;
+    GMimePart  *found;
+} CidSearch;
+
+static void
+find_cid_cb(GMimeObject *parent, GMimeObject *part, gpointer data)
+{
+    CidSearch  *cs = data;
+    const char *id;
+    if (cs->found || !GMIME_IS_PART(part))
+        return;
+    id = g_mime_object_get_content_id(part);
+    if (id && !g_ascii_strcasecmp(id, cs->cid))
+        cs->found = GMIME_PART(part);
+}
+
+/* La parte con ese Content-ID («cid:» de una imagen dentro del HTML) */
+GMimePart *
+msg_find_cid(GMimeObject *root, const char *cid)
+{
+    CidSearch cs = { cid, NULL };
+    char     *clean = NULL;
+    if (!cid)
+        return NULL;
+    if (cid[0] == '<') {   /* sin los <> */
+        clean = g_strndup(cid + 1, strlen(cid) > 2 ? strlen(cid) - 2 : 0);
+        cs.cid = clean;
+    }
+    walk(root, find_cid_cb, &cs);
+    g_free(clean);
+    return cs.found;
 }
 
 /* ---------- adjuntos ---------- */
