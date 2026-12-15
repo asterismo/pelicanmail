@@ -49,6 +49,12 @@ CryptoKind    msg_crypto_kind(GMimeMessage *msg);
  * ya descifrado de un mensaje cifrado) */
 GMimeObject  *msg_find_body(GMimeObject *root, gboolean *is_html);
 char         *msg_body_text_obj(GMimeObject *root);
+/* Texto plano y HTML del cuerpo, decodificados (NULL si no hay) */
+void          msg_body_parts(GMimeObject *root, char **plain, char **html);
+char         *msg_html_to_text(const char *html);
+void          msg_append_entity(GString *out, const char *ent, gsize len);
+GMimePart    *msg_find_cid(GMimeObject *root, const char *cid);
+GBytes       *msg_part_bytes(GMimePart *part);
 GPtrArray    *msg_attachments_obj(GMimeObject *root);
 
 /* Utilidades de cabeceras (cadenas nuevas, UTF-8 válido) */

@@ -12,6 +12,8 @@
 #include "i18n.h"
 #include "addrbook.h"
 #include "icons.h"
+#include "bodyview.h"
+#include "prefs.h"
 
 /* cabeceras del panel desplegable */
 enum { H_FROM, H_TO, H_CC, H_DATE, H_N };
@@ -46,7 +48,15 @@ struct _MsgView {
     GPtrArray     *atts;
     gboolean       thumbs;   /* miniaturas de imágenes adjuntas */
     CryptoInfo    *ci;       /* resultado de descifrar/verificar */
+    /* cuerpo: texto plano y/o HTML; barra para pasar de uno al otro */
+    char          *plain, *html;
+    gboolean       show_html;
+    GtkWidget     *html_bar, *html_label, *btn_text, *btn_html, *btn_browser;
+    gboolean       html_bar_busy;
+    guint          prefs_listener;
 };
+
+static void render_body(MsgView *mv);
 
 /* ---------- diálogos de error ---------- */
 
@@ -793,6 +803,9 @@ msgview_clear(MsgView *mv)
     gtk_widget_set_sensitive(mv->expand_btn, FALSE);
     gtk_text_buffer_set_text(mv->buf, "", -1);
     gtk_widget_hide(mv->crypto_bar);
+    g_clear_pointer(&mv->plain, g_free);
+    g_clear_pointer(&mv->html, g_free);
+    gtk_widget_hide(mv->html_bar);
     rebuild_attach_list(mv);
 }
 
@@ -959,6 +972,126 @@ set_hdr(MsgView *mv, int h, const char *val)
     gtk_widget_set_visible(mv->hdr_val[h], show);
 }
 
+/* ---------- cuerpo: texto o HTML ---------- */
+
+static GMimeObject *
+body_root(MsgView *mv)
+{
+    if (mv->ci && mv->ci->content)
+        return mv->ci->content;
+    return mv->msg ? g_mime_message_get_mime_part(mv->msg) : NULL;
+}
+
+static void
+render_body(MsgView *mv)
+{
+    guint remote = 0;
+
+    if (mv->show_html && mv->html) {
+        gtk_widget_modify_font(mv->text, NULL);   /* el HTML trae su formato */
+        remote = body_show_html(mv->text, mv->html, body_root(mv));
+    } else {
+        char *t = mv->plain ? g_strdup(mv->plain)
+                : mv->html ? msg_html_to_text(mv->html) : g_strdup("");
+        prefs_apply_font(mv->text);
+        body_show_text(mv->text, t);
+        g_free(t);
+    }
+
+    /* la barra solo si el mensaje tiene HTML */
+    if (!mv->html) {
+        gtk_widget_hide(mv->html_bar);
+        return;
+    }
+    mv->html_bar_busy = TRUE;
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(mv->btn_html), mv->show_html);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(mv->btn_text), !mv->show_html);
+    mv->html_bar_busy = FALSE;
+    if (mv->show_html && remote) {
+        char *m = g_strdup_printf(ngettext("%u image from the internet is not shown "
+                                           "(privacy)",
+                                           "%u images from the internet are not shown "
+                                           "(privacy)", remote), remote);
+        gtk_label_set_text(GTK_LABEL(mv->html_label), m);
+        g_free(m);
+    } else {
+        gtk_label_set_text(GTK_LABEL(mv->html_label),
+                           mv->plain ? _("This message also comes in HTML")
+                                     : _("This message comes in HTML"));
+    }
+    gtk_widget_show(mv->html_bar);
+}
+
+static void
+on_body_mode(GtkToggleButton *b, MsgView *mv)
+{
+    if (mv->html_bar_busy || !gtk_toggle_button_get_active(b))
+        return;
+    mv->show_html = GTK_WIDGET(b) == mv->btn_html;
+    render_body(mv);
+}
+
+static void
+on_open_browser(GtkButton *b, MsgView *mv)
+{
+    GError *err = NULL;
+    if (mv->html && !body_open_in_browser(mv->html, body_root(mv), &err)) {
+        show_error(GTK_WIDGET(b), _("Could not open the message in the browser"), err);
+        g_clear_error(&err);
+    }
+}
+
+static void
+on_prefs_changed(gpointer data)
+{
+    MsgView *mv = data;
+    if (mv->msg)
+        render_body(mv);
+    else
+        prefs_apply_font(mv->text);
+}
+
+static GtkWidget *
+build_html_bar(MsgView *mv)
+{
+    GtkWidget *ev = gtk_event_box_new(), *hb = gtk_hbox_new(FALSE, 4), *img;
+    GdkColor   c;
+
+    gdk_color_parse("#EEF3FA", &c);
+    gtk_widget_modify_bg(ev, GTK_STATE_NORMAL, &c);
+    gtk_container_set_border_width(GTK_CONTAINER(hb), 2);
+    img = gtk_image_new_from_stock(GTK_STOCK_INFO, GTK_ICON_SIZE_MENU);
+    gtk_box_pack_start(GTK_BOX(hb), img, FALSE, FALSE, 2);
+    mv->html_label = gtk_label_new(NULL);
+    gtk_misc_set_alignment(GTK_MISC(mv->html_label), 0, 0.5);
+    gtk_label_set_ellipsize(GTK_LABEL(mv->html_label), PANGO_ELLIPSIZE_END);
+    gtk_box_pack_start(GTK_BOX(hb), mv->html_label, TRUE, TRUE, 0);
+
+    mv->btn_text = gtk_toggle_button_new_with_label(_("Text"));
+    gtk_widget_set_tooltip_text(mv->btn_text, _("Show the message as plain text"));
+    mv->btn_html = gtk_toggle_button_new_with_label("HTML");
+    gtk_widget_set_tooltip_text(mv->btn_html,
+        _("Show the formatted version (bold, links, embedded images)"));
+    mv->btn_browser = gtk_button_new_with_label(_("Open in Browser"));
+    gtk_widget_set_tooltip_text(mv->btn_browser,
+        _("See the message exactly as it was designed. The browser may load images "
+          "from the internet, and the sender can then know that you opened it."));
+    gtk_button_set_image(GTK_BUTTON(mv->btn_browser),
+                         gtk_image_new_from_stock(GTK_STOCK_NETWORK, GTK_ICON_SIZE_MENU));
+    gtk_button_set_relief(GTK_BUTTON(mv->btn_browser), GTK_RELIEF_NONE);
+    g_signal_connect(mv->btn_text, "toggled", G_CALLBACK(on_body_mode), mv);
+    g_signal_connect(mv->btn_html, "toggled", G_CALLBACK(on_body_mode), mv);
+    g_signal_connect(mv->btn_browser, "clicked", G_CALLBACK(on_open_browser), mv);
+    gtk_box_pack_start(GTK_BOX(hb), mv->btn_text, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(hb), mv->btn_html, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(hb), mv->btn_browser, FALSE, FALSE, 4);
+    gtk_container_add(GTK_CONTAINER(ev), hb);
+    gtk_widget_show_all(hb);
+    gtk_widget_set_no_show_all(ev, TRUE);
+    mv->html_bar = ev;
+    return ev;
+}
+
 gboolean
 msgview_show_file(MsgView *mv, const char *path, GError **err)
 {
@@ -1011,11 +1144,13 @@ msgview_show_file(MsgView *mv, const char *path, GError **err)
     {
         GMimeObject *root = mv->ci->content ? mv->ci->content
                                             : g_mime_message_get_mime_part(msg);
-        s = msg_body_text_obj(root);
+        msg_body_parts(root, &mv->plain, &mv->html);
         mv->atts = msg_attachments_obj(root);
     }
-    gtk_text_buffer_set_text(mv->buf, s, -1);
-    g_free(s);
+    /* HTML de entrada: si se pidió en Ver, o si el mensaje no trae texto
+     * plano y no se eligió leer todo en texto plano */
+    mv->show_html = mv->html && (prefs_prefer_html() || (!mv->plain && !prefs_plain_mono()));
+    render_body(mv);
     gtk_text_buffer_get_start_iter(mv->buf, &start);
     gtk_text_buffer_place_cursor(mv->buf, &start);
     gtk_text_view_scroll_to_iter(GTK_TEXT_VIEW(mv->text), &start, 0, FALSE, 0, 0);
@@ -1029,6 +1164,9 @@ void
 msgview_free(MsgView *mv)
 {
     addrbook_disconnect_changed(mv->ab_listener);
+    prefs_disconnect(mv->prefs_listener);
+    g_free(mv->plain);
+    g_free(mv->html);
     if (mv->atts) g_ptr_array_free(mv->atts, TRUE);
     if (mv->msg) g_object_unref(mv->msg);
     crypto_info_free(mv->ci);
@@ -1284,6 +1422,7 @@ msgview_new(void)
     gtk_box_pack_start(GTK_BOX(mv->box), build_header(mv), FALSE, FALSE, 0);
     mv->ab_listener = addrbook_connect_changed(on_addrbook_changed, mv);
     gtk_box_pack_start(GTK_BOX(mv->box), gtk_hseparator_new(), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(mv->box), build_html_bar(mv), FALSE, FALSE, 0);
 
     /* cuerpo a la izquierda, barra lateral de adjuntos a la derecha
      * (el divisor permite ensancharla) */
@@ -1294,6 +1433,9 @@ msgview_new(void)
     gtk_text_view_set_left_margin(GTK_TEXT_VIEW(mv->text), 8);
     gtk_text_view_set_right_margin(GTK_TEXT_VIEW(mv->text), 8);
     mv->buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(mv->text));
+    body_view_setup(mv->text);   /* enlaces que se abren con un clic */
+    prefs_apply_font(mv->text);
+    mv->prefs_listener = prefs_connect(on_prefs_changed, mv);
     sw = gtk_scrolled_window_new(NULL, NULL);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw),
                                    GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);

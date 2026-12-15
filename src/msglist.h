@@ -33,6 +33,9 @@ MsgList  *msg_list_new(void);
 void      msg_list_set(MsgList *l, Summary *s, GArray *idx);
 void      msg_list_clear(MsgList *l);
 Summary  *msg_list_summary(MsgList *l);
+/* Carpetas de lo que uno manda: la columna Remitente muestra a quién va
+ * (se llama antes de msg_list_set) */
+void      msg_list_set_show_to(MsgList *l, gboolean on);
 guint     msg_list_length(MsgList *l);
 
 MsgRow   *msg_list_row(MsgList *l, GtkTreeIter *it);
