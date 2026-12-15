@@ -162,7 +162,14 @@ is_maildir(const char *dir)
 static gint
 cmp_names(gconstpointer a, gconstpointer b)
 {
-    return g_utf8_collate(*(char * const *) a, *(char * const *) b);
+    /* Maildir++: «.Nombre»; sin los signos del principio, como en IMAP */
+    const char *x = *(char * const *) a, *y = *(char * const *) b;
+    char       *kx = mailsync_folder_sort_key(x[0] == '.' ? x + 1 : x);
+    char       *ky = mailsync_folder_sort_key(y[0] == '.' ? y + 1 : y);
+    int         r = strcmp(kx, ky);
+    g_free(kx);
+    g_free(ky);
+    return r ? r : strcmp(x, y);
 }
 
 static void
