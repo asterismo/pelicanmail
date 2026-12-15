@@ -55,6 +55,7 @@ struct _MainWin {
     guint         load_gen;       /* descarta resultados de cargas viejas */
     gboolean      loading;
     gboolean      reload_pending; /* la cuenta cambió la carpeta mientras se cargaba */
+    gboolean      status_progress; /* la barra de estado muestra el avance de una carga */
     GCancellable *load_cancel, *body_cancel;
     GHashTable   *body_hits;      /* filas cuyo contenido coincide (local) */
     /* diseño */
@@ -559,6 +560,7 @@ progress_idle(gpointer data)
             set_status(p->mw, _("Filtering… %u of %u (%u match)"), p->done, p->total, p->hits);
         else
             set_status(p->mw, _("Reading messages… %u of %u"), p->done, p->total);
+        p->mw->status_progress = TRUE;
     }
     g_free(p);
     return FALSE;
@@ -760,6 +762,10 @@ load_done(gpointer data)
     if (j->gen == mw->load_gen && !g_cancellable_is_cancelled(j->cancel)) {
         guint i;
         mw->loading = FALSE;
+        if (mw->status_progress) {   /* que no quede «Leyendo mensajes… 3500 de 3504» */
+            set_status(mw, "%s", "");
+            mw->status_progress = FALSE;
+        }
         summary_unref(mw->sum);
         mw->sum = j->result;
         j->result = NULL;
@@ -1472,8 +1478,12 @@ mainwin_start_sync(MainWin *mw)
             mailsync_sync_folder(a->id, "INBOX");
         }
     }
-    if (!mw->poll_id)
-        mw->poll_id = g_timeout_add_seconds(POLL_SECONDS, on_poll, mw);
+    if (!mw->poll_id) {
+        /* PELICANMAIL_POLL=segundos: revisar más seguido (para pruebas) */
+        const char *poll = g_getenv("PELICANMAIL_POLL");
+        mw->poll_id = g_timeout_add_seconds(poll && atoi(poll) > 0 ? atoi(poll) : POLL_SECONDS,
+                                            on_poll, mw);
+    }
 }
 
 /* ---------- señales ---------- */
