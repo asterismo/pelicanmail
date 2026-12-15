@@ -77,6 +77,20 @@ igual.
   mensaje lo tenga* lo elige de entrada.
 - **Enviados, Borradores y Cola** muestran la columna **Para** (los
   destinatarios) en lugar de *De*, que siempre sería uno mismo.
+- **Recibir** (botón o *Ver → Recibir de todas las cuentas*, Ctrl+Mayús+L)
+  revisa la Entrada de todas las cuentas habilitadas (y la carpeta abierta).
+  Una **barra de avance** abajo a la derecha muestra cuántas cuentas van
+  (1/3, 2/3…), qué cuenta se está revisando y en qué paso está (conectando,
+  bajando encabezados o mensajes). Al terminar dice si hubo errores. F5
+  (*Recargar carpeta*) sigue revisando solo la carpeta abierta.
+- **Registro de conexiones** (*Ver → Registro de conexiones*): una ventana
+  con los comandos IMAP y SMTP que se mandan (→), las respuestas de los
+  servidores (←), la negociación TLS (versión y cifrado) y los errores, con
+  la hora y la cuenta. Sirve para averiguar por qué un servidor no conecta.
+  Se puede ver solo los errores, limpiar y guardar en un archivo de texto.
+  **Nunca registra contraseñas** (`AUTHENTICATE PLAIN ********`) ni el
+  contenido de los mensajes (de un APPEND o un DATA queda solo el tamaño).
+  Guarda las últimas 5000 líneas, solo en memoria.
 - **Una sola ventana**: si se abre PelicanMail otra vez (desde el menú o
   con un `.eml`), se trae al frente la que ya estaba abierta.
 - Lee carpetas **Maildir** (`cur/`, `new/`), carpetas **MH** como las de
@@ -428,6 +442,8 @@ src/msglist.c   modelo propio de la lista de mensajes sobre el índice
 src/single.c    una sola ventana por sesión (socket Unix)
 src/bodyview.c  cuerpo del mensaje: enlaces, citas y la vista HTML
 src/prefs.c     preferencias de lectura (texto plano, fuente, HTML)
+src/netlog.c    registro de conexiones en memoria (sin contraseñas)
+src/logwin.c    ventana del registro de conexiones
 src/compose.c   ventana de redacción: responder, reenviar, adjuntos,
                 firmar y cifrar, borradores, corrector, direcciones
 src/icons.c     íconos chicos en pixel art (clip, candado, sello, cable,

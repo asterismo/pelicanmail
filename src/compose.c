@@ -16,6 +16,7 @@
 #include <gmime/gmime.h>
 #include "compose.h"
 #include "prefs.h"
+#include "netlog.h"
 #include "tbstyle.h"
 #include "message.h"
 #include "crypto.h"
@@ -807,8 +808,10 @@ send_thread(GTask *task, gpointer src, gpointer data, GCancellable *cancel)
 {
     Job          *j = data;
     GPtrArray    *rcpts = job_recipients(j);
-    GMimeMessage *m = build_message(j, rcpts, &j->error);
+    GMimeMessage *m;
 
+    netlog_set_who(j->acc->name && *j->acc->name ? j->acc->name : j->acc->email);
+    m = build_message(j, rcpts, &j->error);
     if (m) {
         j->sent = serialize(GMIME_OBJECT(m), TRUE);
         j->copy = serialize(GMIME_OBJECT(m), FALSE);
@@ -821,8 +824,11 @@ send_thread(GTask *task, gpointer src, gpointer data, GCancellable *cancel)
                 j->password
             };
             j->used_sec = srv.sec;
-            smtp_send(&srv, j->acc->email, rcpts, j->sent, cancel, &j->cert_fpr,
-                      &j->cert_info, &j->used_sec, &j->error);
+            if (smtp_send(&srv, j->acc->email, rcpts, j->sent, cancel, &j->cert_fpr,
+                          &j->cert_info, &j->used_sec, &j->error))
+                netlog(NETLOG_INFO, "SMTP", _("Message sent"));
+            else
+                netlog(NETLOG_ERROR, "SMTP", "%s", j->error ? j->error->message : "?");
         }
         g_object_unref(m);
     }

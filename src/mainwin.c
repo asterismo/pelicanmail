@@ -25,6 +25,8 @@
 #include "msglist.h"
 #include "prefs.h"
 #include "bodyview.h"
+#include "netlog.h"
+#include "logwin.h"
 #ifdef __GLIBC__
 #include <malloc.h>
 #endif
@@ -101,6 +103,11 @@ struct _MainWin {
     gboolean      dialog_open;    /* hay un diálogo de error de cuenta abierto */
     gboolean      offline;        /* trabajar sin conexión */
     GtkWidget    *net_btn, *net_img;
+    /* «Recibir»: barra de avance cuenta por cuenta */
+    GtkWidget    *prog;
+    GHashTable   *check_left;     /* cuenta -> avance en milésimos (las que faltan) */
+    guint         check_total, check_done, check_errors;
+    guint         check_watchdog, check_hide;
 };
 
 enum { LAYOUT_CLASSIC = 0, LAYOUT_COLUMNS = 1 };
@@ -1364,6 +1371,148 @@ cert_dialog(MainWin *mw, Account *a, const SyncEvent *ev)
     }
 }
 
+/* ---------- Recibir: todas las cuentas, con barra de avance ---------- */
+
+static gboolean
+check_hide_cb(gpointer data)
+{
+    MainWin *mw = data;
+    mw->check_hide = 0;
+    if (!mw->check_left)
+        gtk_widget_hide(mw->prog);
+    return G_SOURCE_REMOVE;
+}
+
+static void
+check_finish(MainWin *mw)
+{
+    guint ok = mw->check_total - mw->check_errors;
+
+    if (mw->check_watchdog) {
+        g_source_remove(mw->check_watchdog);
+        mw->check_watchdog = 0;
+    }
+    g_clear_pointer(&mw->check_left, g_hash_table_destroy);
+    gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(mw->prog), 1.0);
+    if (mw->check_errors) {
+        char *t = g_strdup_printf(ngettext("%u account with errors", "%u accounts with errors",
+                                           mw->check_errors), mw->check_errors);
+        gtk_progress_bar_set_text(GTK_PROGRESS_BAR(mw->prog), t);
+        set_status(mw, ngettext("Mail checked: %u of %u account. See View → Connection Log.",
+                                "Mail checked: %u of %u accounts. See View → Connection Log.",
+                                mw->check_total), ok, mw->check_total);
+        g_free(t);
+    } else {
+        gtk_progress_bar_set_text(GTK_PROGRESS_BAR(mw->prog), _("Done"));
+        set_status(mw, ngettext("Mail checked in %u account", "Mail checked in %u accounts",
+                                mw->check_total), mw->check_total);
+    }
+    netlog_set_who(NULL);
+    netlog(mw->check_errors ? NETLOG_ERROR : NETLOG_INFO, "",
+           _("Get Mail finished: %u of %u accounts without errors"), ok, mw->check_total);
+    if (mw->check_hide)
+        g_source_remove(mw->check_hide);
+    mw->check_hide = g_timeout_add_seconds(mw->check_errors ? 8 : 2, check_hide_cb, mw);
+}
+
+/* Avance: cuentas terminadas más lo que lleva cada una de las que faltan */
+static void
+check_update(MainWin *mw, const char *acc_name, const char *step)
+{
+    GHashTableIter it;
+    gpointer       k, v;
+    double         f = mw->check_done;
+    char          *t;
+
+    g_hash_table_iter_init(&it, mw->check_left);
+    while (g_hash_table_iter_next(&it, &k, &v))
+        f += GPOINTER_TO_UINT(v) / 1000.0;
+    gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(mw->prog),
+                                  mw->check_total ? MIN(f / mw->check_total, 1.0) : 0);
+    t = acc_name ? g_strdup_printf("%u/%u · %s: %s", MIN(mw->check_done + 1, mw->check_total),
+                                   mw->check_total, acc_name, step)
+                 : g_strdup_printf("%u/%u", mw->check_done, mw->check_total);
+    gtk_progress_bar_set_text(GTK_PROGRESS_BAR(mw->prog), t);
+    g_free(t);
+}
+
+static gboolean
+check_watchdog_cb(gpointer data)
+{
+    MainWin *mw = data;
+    /* una cuenta que no contestó en mucho rato (se detuvo, se borró…) */
+    mw->check_watchdog = 0;
+    if (mw->check_left) {
+        mw->check_errors += g_hash_table_size(mw->check_left);
+        mw->check_done = mw->check_total;
+        check_finish(mw);
+    }
+    return G_SOURCE_REMOVE;
+}
+
+static void
+check_kick_watchdog(MainWin *mw)
+{
+    if (mw->check_watchdog)
+        g_source_remove(mw->check_watchdog);
+    mw->check_watchdog = g_timeout_add_seconds(120, check_watchdog_cb, mw);
+}
+
+static void
+on_get_mail(GtkWidget *w, MainWin *mw)
+{
+    GPtrArray *arr = accounts_get();
+    guint      i;
+
+    if (mw->check_left)   /* ya se está recibiendo */
+        return;
+    if (mw->offline) {
+        set_status(mw, _("Working offline: click the cable icon to connect"));
+        return;
+    }
+    mw->check_left = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+    mw->check_total = mw->check_done = mw->check_errors = 0;
+    for (i = 0; i < arr->len; i++) {
+        Account *a = arr->pdata[i];
+        if (!a->enabled || a->in_proto != PROTO_IMAP)
+            continue;
+        if (!ensure_started(mw, a, TRUE))
+            continue;
+        g_hash_table_insert(mw->check_left, g_strdup(a->id), GUINT_TO_POINTER(0));
+        mw->check_total++;
+        mailsync_sync_folders(a->id);
+        mailsync_check(a->id, "INBOX");
+        /* la carpeta abierta también, si no es la Entrada */
+        if (mw->imap_acc && !strcmp(mw->imap_acc, a->id) &&
+            g_ascii_strcasecmp(mw->imap_folder, "INBOX"))
+            mailsync_sync_folder(a->id, mw->imap_folder);
+    }
+    if (!mw->imap_acc && !mw->combined && mw->current_key &&
+        !g_str_has_prefix(mw->current_key, ACCOUNT_PREFIX))
+        load_folder(mw, mw->current_key);   /* carpeta local: releerla */
+    if (!mw->check_total) {
+        g_clear_pointer(&mw->check_left, g_hash_table_destroy);
+        set_status(mw, _("There are no enabled IMAP accounts to check"));
+        return;
+    }
+    if (mw->check_hide) {
+        g_source_remove(mw->check_hide);
+        mw->check_hide = 0;
+    }
+    netlog_set_who(NULL);
+    netlog(NETLOG_INFO, "", ngettext("Get Mail: %u account", "Get Mail: %u accounts",
+                                     mw->check_total), mw->check_total);
+    check_update(mw, NULL, NULL);
+    gtk_widget_show(mw->prog);
+    check_kick_watchdog(mw);
+}
+
+static void
+on_connection_log(GtkWidget *w, MainWin *mw)
+{
+    logwin_show(GTK_WINDOW(mw->window));
+}
+
 static void
 on_sync_event(const SyncEvent *ev, gpointer data)
 {
@@ -1432,7 +1581,29 @@ on_sync_event(const SyncEvent *ev, gpointer data)
     case SYNC_EV_STATUS:
     case SYNC_EV_CONNECTED:
         set_status(mw, "%s: %s", a->name,
-                   ev->type == SYNC_EV_CONNECTED ? "conectado" : ev->text);
+                   ev->type == SYNC_EV_CONNECTED ? _("connected") : ev->text);
+        if (mw->check_left && g_hash_table_contains(mw->check_left, ev->account)) {
+            if (ev->type == SYNC_EV_STATUS && ev->uid &&
+                !g_ascii_strcasecmp(ev->folder ? ev->folder : "", "INBOX"))
+                g_hash_table_insert(mw->check_left, g_strdup(ev->account),
+                                    GUINT_TO_POINTER(MIN(ev->uid, 999)));
+            check_update(mw, a->name,
+                         ev->type == SYNC_EV_CONNECTED ? _("connected") : ev->text);
+            check_kick_watchdog(mw);
+        }
+        break;
+    case SYNC_EV_DONE:
+        if (mw->check_left && g_hash_table_remove(mw->check_left, ev->account)) {
+            mw->check_done++;
+            if (!ev->uid)
+                mw->check_errors++;
+            if (!g_hash_table_size(mw->check_left))
+                check_finish(mw);
+            else {
+                check_update(mw, NULL, NULL);
+                check_kick_watchdog(mw);
+            }
+        }
         break;
     case SYNC_EV_ERROR:
         set_status(mw, "%s: %s", a->name, ev->text);
@@ -2091,6 +2262,11 @@ on_quit(GtkWidget *w, MainWin *mw)
     stop_loading(mw);
     if (mw->poll_id)
         g_source_remove(mw->poll_id);
+    if (mw->check_watchdog)
+        g_source_remove(mw->check_watchdog);
+    if (mw->check_hide)
+        g_source_remove(mw->check_hide);
+    g_clear_pointer(&mw->check_left, g_hash_table_destroy);
     mw->poll_id = 0;
     mailsync_shutdown();
     addrbook_flush();
@@ -4071,6 +4247,11 @@ build_menubar(MainWin *mw, GtkAccelGroup *accel)
     gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
     add_menu_item(m, GTK_STOCK_REFRESH, _("_Reload Folder"), accel, GDK_KEY_F5,
                   0, G_CALLBACK(on_reload), mw);
+    add_menu_item(m, GTK_STOCK_REFRESH, _("_Get Mail from All Accounts"), accel, GDK_KEY_l,
+                  GDK_CONTROL_MASK | GDK_SHIFT_MASK, G_CALLBACK(on_get_mail), mw);
+    gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
+    add_menu_item(m, GTK_STOCK_DIALOG_INFO, _("Connection _Log"), accel, 0, 0,
+                  G_CALLBACK(on_connection_log), mw);
     top = gtk_menu_item_new_with_mnemonic(_("_View"));
     gtk_menu_item_set_submenu(GTK_MENU_ITEM(top), m);
     gtk_menu_shell_append(GTK_MENU_SHELL(bar), top);
@@ -4111,7 +4292,8 @@ build_toolbar(MainWin *mw)
     GtkWidget *tb = gtk_toolbar_new();
 
     tool_button(tb, "mail-send-receive", GTK_STOCK_REFRESH, _("Get Mail"),
-                _("Check for new mail (F5)"), G_CALLBACK(on_reload), mw);
+                _("Check for new mail in all accounts (Ctrl+Shift+L)"),
+                G_CALLBACK(on_get_mail), mw);
     tool_button(tb, "mail-message-new", GTK_STOCK_EDIT, _("Write"),
                 _("Write a new message (Ctrl+N)"), G_CALLBACK(on_compose), mw);
     gtk_toolbar_insert(GTK_TOOLBAR(tb), gtk_separator_tool_item_new(), -1);
@@ -4570,6 +4752,12 @@ mainwin_new(void)
     gtk_container_add(GTK_CONTAINER(mw->net_btn), mw->net_img);
     g_signal_connect(mw->net_btn, "button-press-event", G_CALLBACK(on_net_clicked), mw);
     gtk_box_pack_end(GTK_BOX(mw->status), mw->net_btn, FALSE, FALSE, 0);
+    /* avance de «Recibir»: oculta mientras no se recibe */
+    mw->prog = gtk_progress_bar_new();
+    gtk_widget_set_size_request(mw->prog, 340, -1);
+    gtk_progress_bar_set_ellipsize(GTK_PROGRESS_BAR(mw->prog), PANGO_ELLIPSIZE_END);
+    gtk_widget_set_no_show_all(mw->prog, TRUE);
+    gtk_box_pack_end(GTK_BOX(mw->status), mw->prog, FALSE, FALSE, 2);
     mw->offline = conf_get_int("general", "sin_conexion", 0) != 0;
     update_net_icon(mw);
     compose_set_password_func(compose_password, mw);
