@@ -10,6 +10,7 @@
 #include "imap.h"
 #include "localstore.h"
 #include "i18n.h"
+#include "netlog.h"
 
 #define RECENT_DAYS  30     /* mensajes completos de los últimos N días */
 #define IDLE_LOGOUT  300    /* segundos sin trabajo antes de desconectar */
@@ -262,6 +263,7 @@ typedef struct {
      * (dest_acc NULL, dest = ruta); seen = TRUE para mover */
     char    *dest_acc;
     GBytes  *data;       /* APPEND: mensaje */
+    gboolean report;     /* FOLDER: avisar con SYNC_EV_DONE al terminar */
 } Job;
 
 typedef struct {
@@ -270,6 +272,7 @@ typedef struct {
     GAsyncQueue    *queue;
     GMutex          lock;          /* protege los datos de conexión */
     char           *host, *user, *pass, *tls_fpr;
+    char           *label;         /* nombre de la cuenta para el registro */
     int             port;
     AccountSecurity sec;
     /* solo los usa el hilo */
@@ -370,6 +373,7 @@ ensure_conn(Worker *w)
     }
     if (!w->conn) {
         SyncEvent *ev = g_new0(SyncEvent, 1);
+        netlog(NETLOG_ERROR, "IMAP", "%s", err ? err->message : _("Unknown error"));
         ev->account = g_strdup(w->id);
         ev->text = g_strdup(err ? err->message : _("Unknown error"));
         if (err && err->domain == IMAP_ERROR && err->code == IMAP_ERROR_CERT) {
@@ -481,8 +485,12 @@ save_full(guint32 uid, GBytes *data, gpointer user)
     }
     g_free(path);
     g_free(name);
-    if (++fc->done % 20 == 0)
-        emit_status(fc->w->id, _("Downloading %u of %u…"), fc->done, fc->total);
+    if (++fc->done % 20 == 0) {
+        char *t = g_strdup_printf(_("Downloading %u of %u…"), fc->done, fc->total);
+        /* uid: avance en milésimos, para la barra de «Recibir» */
+        emit(SYNC_EV_STATUS, fc->w->id, fc->folder, 500 + fc->done * 500 / fc->total, NULL, t);
+        g_free(t);
+    }
 }
 
 static void
@@ -492,8 +500,11 @@ save_hdr(guint32 uid, GBytes *data, gpointer user)
     char     *name = g_strdup_printf("%u", uid);
     g_free(write_atomic(fc->dir, ".encabezados", name, data));
     g_free(name);
-    if (++fc->done % 50 == 0)
-        emit_status(fc->w->id, _("Downloading headers: %u of %u…"), fc->done, fc->total);
+    if (++fc->done % 50 == 0) {
+        char *t = g_strdup_printf(_("Downloading headers: %u of %u…"), fc->done, fc->total);
+        emit(SYNC_EV_STATUS, fc->w->id, fc->folder, fc->done * 500 / fc->total, NULL, t);
+        g_free(t);
+    }
 }
 
 static gboolean
@@ -1101,6 +1112,9 @@ worker_main(gpointer data)
             job_free(j);
             break;
         }
+        g_mutex_lock(&w->lock);
+        netlog_set_who(w->label);
+        g_mutex_unlock(&w->lock);
         /* un reintento si se cayó la conexión en el medio */
         for (attempt = 0; attempt < 2; attempt++) {
             if (!ensure_conn(w)) {
@@ -1135,8 +1149,13 @@ worker_main(gpointer data)
             if (attempt == 0)
                 g_clear_error(&err);
         }
-        if (!ok && err)
+        if (!ok && err) {
+            netlog(NETLOG_ERROR, "IMAP", "%s", err->message);
             emit(SYNC_EV_ERROR, w->id, j->folder, j->uid, NULL, err->message);
+        }
+        if (j->report)
+            emit(SYNC_EV_DONE, w->id, j->folder, ok, NULL,
+                 ok ? NULL : err ? err->message : _("Could not connect"));
         g_clear_error(&err);
         job_free(j);
     }
@@ -1158,6 +1177,7 @@ worker_free(Worker *w)
     g_async_queue_unref(w->queue);
     g_mutex_clear(&w->lock);
     if (w->pass) memset(w->pass, 0, strlen(w->pass));
+    g_free(w->label);
     g_free(w->id); g_free(w->host); g_free(w->user); g_free(w->pass); g_free(w->tls_fpr);
     g_free(w->selected);
     g_free(w);
@@ -1205,6 +1225,8 @@ mailsync_start(const Account *a, const char *password)
     w->user = g_strdup(a->in_user);
     w->pass = g_strdup(password);
     w->tls_fpr = g_strdup(a->tls_fpr);
+    g_free(w->label);
+    w->label = g_strdup(a->name && *a->name ? a->name : a->email);
     w->failed = FALSE;   /* datos nuevos: se puede volver a intentar */
     g_mutex_unlock(&w->lock);
 }
@@ -1224,6 +1246,16 @@ mailsync_running(const char *id)
 
 void mailsync_sync_folders(const char *acc) { push(acc, JOB_FOLDERS, NULL, 0, FALSE); }
 void mailsync_sync_folder(const char *acc, const char *f) { push(acc, JOB_FOLDER, f, 0, FALSE); }
+
+void
+mailsync_check(const char *acc, const char *folder)
+{
+    Job *j = g_new0(Job, 1);
+    j->type = JOB_FOLDER;
+    j->folder = g_strdup(folder);
+    j->report = TRUE;
+    push_job(acc, j);
+}
 void mailsync_fetch_body(const char *acc, const char *f, guint32 uid) { push(acc, JOB_BODY, f, uid, FALSE); }
 void mailsync_set_seen(const char *acc, const char *f, guint32 uid, gboolean seen) { push(acc, JOB_SEEN, f, uid, seen); }
 

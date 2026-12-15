@@ -13,6 +13,7 @@
 #include <string.h>
 #include "imap.h"
 #include "i18n.h"
+#include "netlog.h"
 
 #define IO_TIMEOUT 30   /* segundos */
 
@@ -31,6 +32,8 @@ struct _ImapConn {
     char              *host;
     guint              tag;
     char             **caps;
+    gboolean           hide;    /* autenticando: no registrar lo enviado */
+    gboolean           literal; /* mensaje o texto buscado: solo el tamaño */
 };
 
 /* ====================================================================
@@ -200,6 +203,27 @@ item_str(GPtrArray *items, guint i)
 static gboolean
 send_raw(ImapConn *c, const char *data, gsize len, GError **err)
 {
+    if (c->hide) {
+        /* «p2 LOGIN …», «p2 AUTHENTICATE PLAIN …» o la respuesta base64
+         * suelta: solo el comando, nunca los datos */
+        char  *first = g_strndup(data, strcspn(data, "\r\n") < len ? strcspn(data, "\r\n") : len);
+        char **w = g_strsplit(first, " ", 4);
+        guint  n = g_strv_length(w);
+        if (n >= 2 && !g_ascii_strcasecmp(w[1], "LOGIN"))
+            netlog(NETLOG_SEND, "IMAP", "%s LOGIN ********", w[0]);
+        else if (n >= 3 && !g_ascii_strcasecmp(w[1], "AUTHENTICATE"))
+            netlog(NETLOG_SEND, "IMAP", "%s AUTHENTICATE %s%s", w[0], w[2],
+                   n > 3 ? " ********" : "");
+        else
+            netlog(NETLOG_SEND, "IMAP", "********");
+        g_strfreev(w);
+        memset(first, 0, strlen(first));
+        g_free(first);
+    } else if (c->literal) {
+        netlog(NETLOG_SEND, "IMAP", _("[%lu bytes of data]"), (gulong) len);
+    } else if (!(len == 2 && data[0] == '\r')) {
+        netlog_data(NETLOG_SEND, "IMAP", data, len);
+    }
     return g_output_stream_write_all(c->out, data, len, NULL, c->cancel, err) &&
            g_output_stream_flush(c->out, c->cancel, err);
 }
@@ -227,6 +251,7 @@ read_response(ImapConn *c, GError **err)
         /* el modo CR_LF deja el \r si la línea termina solo en \n */
         if (len && line[len - 1] == '\r')
             line[--len] = '\0';
+        netlog_data(NETLOG_RECV, "IMAP", line, len);
         g_byte_array_append(buf, (guint8 *) line, len);
         brace = (len && line[len - 1] == '}') ? strrchr(line, '{') : NULL;
         if (brace) {
@@ -484,6 +509,22 @@ tls_wrap(GIOStream *base, const char *host, int port, const char *trusted,
     g_signal_connect(tls, "accept-certificate", G_CALLBACK(on_accept_cert), &cc);
     ok = g_tls_connection_handshake(G_TLS_CONNECTION(tls), cancel, &e);
     g_signal_handlers_disconnect_by_data(tls, &cc);
+    if (ok) {
+#if GLIB_CHECK_VERSION(2, 70, 0)
+        static const char *ver[] = { "?", "SSL 3.0", "TLS 1.0", "TLS 1.1", "TLS 1.2",
+                                     "TLS 1.3", "DTLS 1.0", "DTLS 1.2" };
+        GTlsProtocolVersion v = g_tls_connection_get_protocol_version(G_TLS_CONNECTION(tls));
+        char *cs = g_tls_connection_get_ciphersuite_name(G_TLS_CONNECTION(tls));
+        netlog(NETLOG_INFO, "TLS", _("Encrypted connection with %s: %s, %s"), host,
+               (guint) v < G_N_ELEMENTS(ver) ? ver[v] : "?", cs ? cs : "?");
+        g_free(cs);
+#else
+        netlog(NETLOG_INFO, "TLS", _("Encrypted connection with %s"), host);
+#endif
+    } else {
+        netlog(NETLOG_ERROR, "TLS", "%s", cc.fpr ? _("Certificate not trusted") :
+               (e ? e->message : "?"));
+    }
     if (!ok) {
         if (cc.fpr) {
             g_set_error(err, IMAP_ERROR, IMAP_ERROR_CERT,
@@ -546,9 +587,12 @@ open_socket(const char *host, int port, GCancellable *cancel, GError **err)
     c->host = g_strdup(host);
     c->cancel = cancel ? g_object_ref(cancel) : NULL;
     g_socket_client_set_timeout(client, IO_TIMEOUT);
+    netlog(NETLOG_INFO, "IMAP", _("Connecting to %s, port %d…"), host, port);
     c->sock = g_socket_client_connect_to_host(client, host, port, cancel, err);
     g_object_unref(client);
     if (!c->sock) {
+        netlog(NETLOG_ERROR, "IMAP", _("Could not connect: %s"),
+               err && *err ? (*err)->message : "?");
         conn_free(c);
         return NULL;
     }
@@ -709,6 +753,7 @@ imap_login(ImapConn *c, const char *user, const char *pass, GError **err)
     GError  *e = NULL;
     gboolean ok;
 
+    c->hide = TRUE;
     if (has_cap(c, "AUTH=PLAIN")) {
         /* SASL PLAIN: \0usuario\0contraseña en base64; no hay que escapar nada */
         gsize  ul = strlen(user), pl = strlen(pass);
@@ -759,10 +804,12 @@ imap_login(ImapConn *c, const char *user, const char *pass, GError **err)
         memset(b64, 0, strlen(b64));
         g_free(b64);
     } else if (has_cap(c, "LOGINDISABLED")) {
+        c->hide = FALSE;
         g_set_error(err, IMAP_ERROR, IMAP_ERROR_AUTH,
                     _("The server does not allow logging in without encryption"));
         return FALSE;
     } else if (needs_literal(user) || needs_literal(pass)) {
+        c->hide = FALSE;
         g_set_error(err, IMAP_ERROR, IMAP_ERROR_AUTH,
                     _("The server does not offer AUTH=PLAIN and the user "
                       "name or password has characters LOGIN does not allow"));
@@ -774,6 +821,7 @@ imap_login(ImapConn *c, const char *user, const char *pass, GError **err)
         g_free(qu);
         g_free(qp);
     }
+    c->hide = FALSE;
 
     if (!ok) {
         if (e && e->domain == IMAP_ERROR &&
@@ -1252,8 +1300,14 @@ imap_append(ImapConn *c, const char *mailbox, const char *flags, GBytes *data,
         goto out;
     }
     response_free(r);
-    if (!send_raw(c, buf, len, err) || !send_raw(c, "\r\n", 2, err))
+    c->literal = TRUE;
+    ok = send_raw(c, buf, len, err);
+    c->literal = FALSE;
+    if (!ok || !send_raw(c, "\r\n", 2, err)) {
+        ok = FALSE;
         goto out;
+    }
+    ok = FALSE;   /* lo decide la respuesta etiquetada */
     for (;;) {
         const char *st;
         if (!(r = read_response(c, err)))
@@ -1337,7 +1391,11 @@ imap_search_body(ImapConn *c, const char *text, GError **err)
                 g_free(t);
             }
             response_free(r);
-            if (cont && send_raw(c, text, strlen(text), err) && send_raw(c, "\r\n", 2, err)) {
+            gboolean sent;
+            c->literal = TRUE;
+            sent = cont && send_raw(c, text, strlen(text), err);
+            c->literal = FALSE;
+            if (sent && send_raw(c, "\r\n", 2, err)) {
                 while ((r = read_response(c, err))) {
                     if (g_strcmp0(item_str(r->items, 0), tag) == 0) {
                         const char *st = item_str(r->items, 1);

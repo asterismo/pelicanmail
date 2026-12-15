@@ -8,6 +8,7 @@
 #include "probe.h"
 #include "imap.h"
 #include "i18n.h"
+#include "netlog.h"
 
 /* ====================================================================
  * Formulario de cuenta (compartido por el asistente y el editor)
@@ -322,6 +323,7 @@ imap_test_thread(GTask *task, gpointer src, gpointer data, GCancellable *cancel)
     GError   *e = NULL;
     char     *fpr = NULL, *info = NULL;
 
+    netlog_set_who(_("Connection test"));
     t->used = t->sec;
     t->ok = imap_test(t->host, t->port, t->sec, NULL, cancel, &fpr, &info, &t->used, &e);
     if (!t->ok && g_error_matches(e, IMAP_ERROR, IMAP_ERROR_CERT)) {

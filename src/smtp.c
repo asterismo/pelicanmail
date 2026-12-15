@@ -7,6 +7,7 @@
 #include "smtp.h"
 #include "imap.h"
 #include "i18n.h"
+#include "netlog.h"
 
 #define IO_TIMEOUT 60   /* segundos */
 
@@ -23,6 +24,7 @@ typedef struct {
     GOutputStream     *out;
     GCancellable      *cancel;
     char              *ehlo;      /* respuesta al EHLO (extensiones) */
+    gboolean           hide;      /* autenticando: no registrar lo enviado */
 } Smtp;
 
 static void
@@ -64,9 +66,12 @@ open_socket(const char *host, int port, GCancellable *cancel, GError **err)
 
     s->cancel = cancel;
     g_socket_client_set_timeout(client, IO_TIMEOUT);
+    netlog(NETLOG_INFO, "SMTP", _("Connecting to %s, port %d…"), host, port);
     s->sock = g_socket_client_connect_to_host(client, host, port, cancel, err);
     g_object_unref(client);
     if (!s->sock) {
+        netlog(NETLOG_ERROR, "SMTP", _("Could not connect: %s"),
+               err && *err ? (*err)->message : "?");
         smtp_free(s);
         return NULL;
     }
@@ -100,6 +105,7 @@ reply(Smtp *s, char **text, GError **err)
         }
         if (len && line[len - 1] == '\r')
             line[--len] = '\0';
+        netlog_data(NETLOG_RECV, "SMTP", line, len);
         if (len < 3 || !g_ascii_isdigit(line[0])) {
             g_set_error(err, SMTP_ERROR, SMTP_ERROR_PROTOCOL,
                         _("Unexpected response from the server: %s"), line);
@@ -135,6 +141,13 @@ send_line(Smtp *s, GError **err, const char *fmt, ...)
     l = g_strdup_vprintf(fmt, ap);
     va_end(ap);
     full = g_strconcat(l, "\r\n", NULL);
+    if (!s->hide)
+        netlog_data(NETLOG_SEND, "SMTP", l, strlen(l));
+    else if (g_str_has_prefix(l, "AUTH "))
+        netlog(NETLOG_SEND, "SMTP", "AUTH %s%s", l[5] == 'P' ? "PLAIN" : "LOGIN",
+               l[5] == 'P' ? " ********" : "");
+    else
+        netlog(NETLOG_SEND, "SMTP", "********");
     ok = g_output_stream_write_all(s->out, full, strlen(full), NULL, s->cancel, err) &&
          g_output_stream_flush(s->out, s->cancel, err);
     memset(full, 0, strlen(full));   /* puede llevar la contraseña */
@@ -346,6 +359,7 @@ authenticate(Smtp *s, const SmtpServer *srv, GError **err)
 
     if (!srv->user || !*srv->user)
         return TRUE;
+    s->hide = TRUE;
     if (has_auth(s, "PLAIN") || !has_auth(s, "LOGIN")) {
         gsize  ul = strlen(srv->user), pl = strlen(srv->pass ? srv->pass : "");
         guchar *raw = g_malloc(ul + pl + 2);
@@ -371,6 +385,7 @@ authenticate(Smtp *s, const SmtpServer *srv, GError **err)
         g_free(u);
         g_free(p);
     }
+    s->hide = FALSE;
     if (!ok) {
         if (e && e->domain == SMTP_ERROR && e->code == SMTP_ERROR_AUTH)
             g_set_error(err, SMTP_ERROR, SMTP_ERROR_AUTH,
@@ -404,6 +419,7 @@ send_data(Smtp *s, GBytes *msg, GError **err)
         p = nl ? nl + 1 : end;
     }
     g_string_append(out, ".\r\n");
+    netlog(NETLOG_SEND, "SMTP", _("[message: %lu bytes]"), (gulong) len);
     {
         gboolean ok = g_output_stream_write_all(s->out, out->str, out->len, NULL, s->cancel,
                                                 err) &&

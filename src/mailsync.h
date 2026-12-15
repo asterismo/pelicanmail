@@ -25,7 +25,8 @@ typedef enum {
     SYNC_EV_FOLDERS,        /* cambió la lista de carpetas */
     SYNC_EV_FOLDER,         /* cambiaron los mensajes de 'folder' */
     SYNC_EV_BODY,           /* llegó el mensaje 'uid' completo: 'path' */
-    SYNC_EV_STATUS,         /* texto de progreso */
+    SYNC_EV_STATUS,         /* texto de progreso; uid: avance en milésimos
+                               (0 si no se sabe) */
     SYNC_EV_CONNECTED,      /* conectado y autenticado */
     SYNC_EV_ERROR,          /* error general: 'text' */
     SYNC_EV_AUTH_ERROR,     /* usuario/contraseña rechazados */
@@ -34,8 +35,10 @@ typedef enum {
                                AccountSecurity que funcionó */
     SYNC_EV_SEARCH,         /* resultado de buscar en el contenido: path =
                                UIDs "3,5,9", text = lo buscado */
-    SYNC_EV_REPLY           /* respuesta encontrada en Enviados: path = el
+    SYNC_EV_REPLY,          /* respuesta encontrada en Enviados: path = el
                                archivo (NULL si no está), text = Message-ID */
+    SYNC_EV_DONE            /* terminó un mailsync_check: uid = 1 si salió
+                               bien, text = el error si no */
 } SyncEventType;
 
 typedef struct {
@@ -62,6 +65,8 @@ gboolean  mailsync_running(const char *account_id);
 
 void      mailsync_sync_folders(const char *account_id);
 void      mailsync_sync_folder(const char *account_id, const char *folder);
+/* Igual, pero al terminar (bien o mal) avisa con SYNC_EV_DONE */
+void      mailsync_check(const char *account_id, const char *folder);
 void      mailsync_fetch_body(const char *account_id, const char *folder, guint32 uid);
 void      mailsync_set_seen(const char *account_id, const char *folder, guint32 uid,
                             gboolean seen);
