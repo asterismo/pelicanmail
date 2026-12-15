@@ -108,7 +108,9 @@ igual.
   **emojis incluidos**.
 - Cuerpo en texto plano; los mensajes que solo traen HTML se convierten a
   texto, sin motor web.
-- **Encabezado compacto**: asunto, remitente y fecha en dos líneas. El
+- **Encabezado compacto**: asunto, remitente y fecha en dos líneas; al lado
+  del remitente, en gris y en el mismo renglón, los nombres de **Para** y
+  **Cc** (recortados si no entran; el globo muestra las direcciones). El
   botón **(+)** despliega De/Para/Cc/Fecha completos; el estado se mantiene
   al cambiar de mensaje.
 - **Lista de mensajes ordenable** por importante, respondido, adjuntos,

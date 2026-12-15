@@ -32,6 +32,7 @@ struct _MsgView {
     /* encabezado compacto: asunto + remitente + fecha + botón (+) */
     GtkWidget     *c_subject, *c_from, *c_date, *expand_btn, *expand_img;
     GtkWidget     *c_from_box, *c_from_btn;   /* remitente + botón de la libreta */
+    GtkWidget     *c_rcpt;                    /* «Para: … · Cc: …» en un renglón */
     char          *c_from_name, *c_from_email;
     guint          ab_listener;
     GtkWidget     *hdr_table;
@@ -685,6 +686,76 @@ rebuild_attach_list(MsgView *mv)
 
 /* ---------- encabezado compacto / desplegado ---------- */
 
+/* Nombres de una lista de direcciones (la dirección si no hay nombre);
+ * los grupos se abren */
+static void
+append_names(GString *g, InternetAddressList *l)
+{
+    int i, n = l ? internet_address_list_length(l) : 0;
+
+    for (i = 0; i < n; i++) {
+        InternetAddress *a = internet_address_list_get_address(l, i);
+        const char      *name = internet_address_get_name(a);
+        if (INTERNET_ADDRESS_IS_GROUP(a)) {
+            append_names(g, internet_address_group_get_members(INTERNET_ADDRESS_GROUP(a)));
+            continue;
+        }
+        if (g->len)
+            g_string_append(g, ", ");
+        if (name && *name)
+            g_string_append(g, name);
+        else if (INTERNET_ADDRESS_IS_MAILBOX(a))
+            g_string_append(g, internet_address_mailbox_get_addr(INTERNET_ADDRESS_MAILBOX(a)));
+    }
+}
+
+/* Al lado del remitente: «Para: Ana · Cc: Bruno, Carla», en gris y
+ * recortado; el globo tiene las direcciones completas */
+static void
+compact_recipients(MsgView *mv, GMimeMessage *msg)
+{
+    InternetAddressList *to = g_mime_message_get_to(msg);
+    InternetAddressList *cc = g_mime_message_get_cc(msg);
+    GString             *t = g_string_new(NULL), *c = g_string_new(NULL);
+    GString             *m = g_string_new("<small><span foreground=\"#606060\">");
+    char                *e, *tip_to, *tip_cc, *tip;
+
+    append_names(t, to);
+    append_names(c, cc);
+    if (t->len) {
+        e = g_markup_printf_escaped("<b>%s</b> %s", _("To:"), t->str);
+        g_string_append(m, e);
+        g_free(e);
+    }
+    if (c->len) {
+        e = g_markup_printf_escaped("%s<b>%s</b> %s", t->len ? "   ·   " : "", _("Cc:"), c->str);
+        g_string_append(m, e);
+        g_free(e);
+    }
+    g_string_append(m, "</span></small>");
+    gtk_label_set_markup(GTK_LABEL(mv->c_rcpt), (t->len || c->len) ? m->str : "");
+
+    tip_to = to && internet_address_list_length(to)
+             ? internet_address_list_to_string(to, NULL, FALSE) : NULL;
+    tip_cc = cc && internet_address_list_length(cc)
+             ? internet_address_list_to_string(cc, NULL, FALSE) : NULL;
+    tip = (tip_to || tip_cc)
+          ? g_strdup_printf("%s%s%s%s%s", tip_to ? _("To:") : "", tip_to ? " " : "",
+                            tip_to ? tip_to : "", tip_to && tip_cc ? "\n" : "",
+                            tip_cc ? "" : "")
+          : NULL;
+    if (tip && tip_cc) {
+        char *x = g_strdup_printf("%s%s %s", tip, _("Cc:"), tip_cc);
+        g_free(tip);
+        tip = x;
+    }
+    gtk_widget_set_tooltip_text(mv->c_rcpt, tip);
+    g_free(tip); g_free(tip_to); g_free(tip_cc);
+    g_string_free(t, TRUE);
+    g_string_free(c, TRUE);
+    g_string_free(m, TRUE);
+}
+
 static void
 apply_expanded(MsgView *mv)
 {
@@ -796,6 +867,8 @@ msgview_clear(MsgView *mv)
                                      "", -1);
     gtk_label_set_text(GTK_LABEL(mv->c_subject), "");
     gtk_label_set_text(GTK_LABEL(mv->c_from), "");
+    gtk_label_set_text(GTK_LABEL(mv->c_rcpt), "");
+    gtk_widget_set_tooltip_text(mv->c_rcpt, NULL);
     gtk_widget_hide(mv->c_from_btn);
     g_clear_pointer(&mv->c_from_name, g_free);
     g_clear_pointer(&mv->c_from_email, g_free);
@@ -1136,6 +1209,7 @@ msgview_show_file(MsgView *mv, const char *path, GError **err)
     m = g_markup_printf_escaped("<small>%s</small>", s);
     gtk_label_set_markup(GTK_LABEL(mv->c_from), m);
     g_free(m); g_free(s);
+    compact_recipients(mv, msg);
     gtk_widget_set_sensitive(mv->expand_btn, TRUE);
     apply_expanded(mv);
 
@@ -1233,6 +1307,11 @@ build_header(MsgView *mv)
     gtk_box_pack_start(GTK_BOX(mv->c_from_box), mv->c_from, FALSE, FALSE, 0);
     mv->c_from_btn = new_addr_btn();
     gtk_box_pack_start(GTK_BOX(mv->c_from_box), mv->c_from_btn, FALSE, FALSE, 0);
+    mv->c_rcpt = gtk_label_new(NULL);
+    gtk_misc_set_alignment(GTK_MISC(mv->c_rcpt), 0, 0.5);
+    gtk_label_set_ellipsize(GTK_LABEL(mv->c_rcpt), PANGO_ELLIPSIZE_END);
+    gtk_misc_set_padding(GTK_MISC(mv->c_rcpt), 10, 0);
+    gtk_box_pack_start(GTK_BOX(mv->c_from_box), mv->c_rcpt, TRUE, TRUE, 0);
     gtk_box_pack_start(GTK_BOX(left), mv->c_from_box, FALSE, FALSE, 0);
     gtk_widget_show_all(mv->c_from_box);
     gtk_widget_set_no_show_all(mv->c_from_box, TRUE);
