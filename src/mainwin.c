@@ -62,6 +62,10 @@ struct _MainWin {
     gboolean      status_progress; /* la barra de estado muestra el avance de una carga */
     GCancellable *load_cancel, *body_cancel;
     GHashTable   *body_hits;      /* filas cuyo contenido coincide (local) */
+    /* Mensajes movidos o borrados que el índice todavía tiene (el servidor
+     * aún no lo confirmó): no se muestran aunque se rearme la lista, por
+     * ejemplo al limpiar el filtro. Clave de row_key -> vencimiento. */
+    GHashTable   *gone;
     /* diseño */
     GtkWidget    *hpaned, *inner;     /* inner: vpaned o hpaned */
     GtkWidget    *list_box, *preview; /* lista y vista previa (se reubican) */
@@ -577,6 +581,9 @@ progress_idle(gpointer data)
 }
 
 static void refresh_view(MainWin *mw, gboolean keep_scroll);
+static GHashTable *gone_begin(MainWin *mw);
+static gboolean gone_row(MainWin *mw, GHashTable *seen, const MsgRow *r);
+static void gone_end(MainWin *mw, GHashTable *seen);
 static void filter_paint(MainWin *mw);
 
 static gboolean
@@ -729,6 +736,7 @@ refresh_view(MainWin *mw, gboolean keep_scroll)
     char          *path = (!uid && mw->current_path) ? g_strdup(mw->current_path) : NULL;
     GArray        *idx = g_array_new(FALSE, FALSE, sizeof(guint));
     GArray        *cand = NULL;
+    GHashTable    *seen;
     gboolean       body_local = mw->filter_text && (mw->filter_fields & FILTER_BODY) &&
                                 !mw->imap_acc;
     guint          i, n = mw->sum ? mw->sum->rows->len : 0;
@@ -736,8 +744,11 @@ refresh_view(MainWin *mw, gboolean keep_scroll)
     mw->reselect_uid = 0;
     if (body_local && !mw->body_hits)
         cand = g_array_new(FALSE, FALSE, sizeof(guint));
+    seen = gone_begin(mw);
     for (i = 0; i < n; i++) {
         MsgRow *r = &g_array_index(mw->sum->rows, MsgRow, i);
+        if (gone_row(mw, seen, r))
+            continue;
         if (filter_matches_hdr(mw, r) ||
             (body_local && mw->body_hits &&
              g_hash_table_contains(mw->body_hits, GUINT_TO_POINTER(i))))
@@ -745,6 +756,10 @@ refresh_view(MainWin *mw, gboolean keep_scroll)
         else if (cand)
             g_array_append_val(cand, i);
     }
+    if (mw->sum && !mw->loading)
+        gone_end(mw, seen);
+    else if (seen)
+        g_hash_table_destroy(seen);
 
     /* sin la vista enganchada: no hay una señal por fila */
     g_signal_handlers_block_by_func(gtk_tree_view_get_selection(GTK_TREE_VIEW(mw->list_view)),
@@ -2280,6 +2295,7 @@ on_quit(GtkWidget *w, MainWin *mw)
     if (mw->check_hide)
         g_source_remove(mw->check_hide);
     g_clear_pointer(&mw->check_left, g_hash_table_destroy);
+    g_clear_pointer(&mw->gone, g_hash_table_destroy);
     mw->poll_id = 0;
     mailsync_shutdown();
     addrbook_flush();
@@ -2813,10 +2829,110 @@ refs_uidset(MainWin *mw, GList *refs)
     return g_string_free(s, FALSE);
 }
 
+/* ---------- mensajes que ya no están (movidos o borrados) ---------- */
+
+/* Si el servidor no lo confirma en este tiempo (falló el traslado, sin
+ * conexión…), el mensaje vuelve a mostrarse */
+#define GONE_TTL 180   /* segundos */
+
+/* Identidad de una fila: cuenta, carpeta y UID en IMAP; ruta del archivo
+ * en las carpetas locales */
+static char *
+row_key(MainWin *mw, const MsgRow *r)
+{
+    const char *acc, *folder;
+
+    if (!r)
+        return NULL;
+    if (!r->uid)
+        return mw->sum ? summary_row_path(mw->sum, r) : NULL;
+    acc = r->acc ? r->acc : mw->imap_acc;
+    folder = r->folder ? r->folder : mw->imap_folder;
+    if (!acc || !folder)
+        return NULL;
+    return g_strdup_printf("%s\n%s\n%u", acc, folder, r->uid);
+}
+
+/* Al rearmar la lista: TRUE si la fila es de un mensaje movido o borrado.
+ * Las claves que el índice ya no tiene (el servidor lo confirmó) o que
+ * vencieron se descartan. */
+static GHashTable *
+gone_begin(MainWin *mw)
+{
+    GHashTableIter it;
+    gpointer       k, v;
+    guint          now = (guint) (g_get_monotonic_time() / G_USEC_PER_SEC);
+    GHashTable    *seen;
+
+    if (!mw->gone)
+        return NULL;
+    g_hash_table_iter_init(&it, mw->gone);
+    while (g_hash_table_iter_next(&it, &k, &v))
+        if (GPOINTER_TO_UINT(v) <= now)
+            g_hash_table_iter_remove(&it);
+    if (!g_hash_table_size(mw->gone)) {
+        g_clear_pointer(&mw->gone, g_hash_table_destroy);
+        return NULL;
+    }
+    seen = g_hash_table_new(g_str_hash, g_str_equal);
+    return seen;
+}
+
+static gboolean
+gone_row(MainWin *mw, GHashTable *seen, const MsgRow *r)
+{
+    char    *k;
+    gpointer orig;
+    gboolean hit;
+
+    if (!seen)
+        return FALSE;
+    k = row_key(mw, r);
+    hit = k && g_hash_table_lookup_extended(mw->gone, k, &orig, NULL);
+    if (hit)
+        g_hash_table_add(seen, orig);
+    g_free(k);
+    return hit;
+}
+
+/* Las claves de la carpeta que se está mirando que no aparecieron ya no
+ * están en el índice: el traslado se confirmó */
+static void
+gone_end(MainWin *mw, GHashTable *seen)
+{
+    GHashTableIter it;
+    gpointer       k;
+
+    if (!seen)
+        return;
+    g_hash_table_iter_init(&it, mw->gone);
+    while (g_hash_table_iter_next(&it, &k, NULL)) {
+        const char *key = k;
+        gboolean    here;
+        if (g_hash_table_contains(seen, key))
+            continue;
+        if (mw->combined) {
+            here = strstr(key, "\nINBOX\n") != NULL;
+        } else if (mw->imap_acc) {
+            char *pre = g_strdup_printf("%s\n%s\n", mw->imap_acc, mw->imap_folder);
+            here = g_str_has_prefix(key, pre);
+            g_free(pre);
+        } else {
+            here = mw->sum && g_str_has_prefix(key, mw->sum->dir);
+        }
+        if (here)
+            g_hash_table_iter_remove(&it);
+    }
+    g_hash_table_destroy(seen);
+    if (!g_hash_table_size(mw->gone))
+        g_clear_pointer(&mw->gone, g_hash_table_destroy);
+}
+
 /* Quita las filas de la lista y deja seleccionada la que sigue */
 static void
 remove_rows(MainWin *mw, GList *refs)
 {
+    guint        until = (guint) (g_get_monotonic_time() / G_USEC_PER_SEC) + GONE_TTL;
     GtkTreePath *next = NULL;
     GList       *l;
 
@@ -2834,6 +2950,14 @@ remove_rows(MainWin *mw, GList *refs)
             g_clear_pointer(&mw->current_path, g_free);
         }
         g_free(path);
+        {
+            char *k = row_key(mw, msg_list_row(mw->list, &it));
+            if (k) {
+                if (!mw->gone)
+                    mw->gone = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+                g_hash_table_insert(mw->gone, k, GUINT_TO_POINTER(until));
+            }
+        }
         msg_list_remove(mw->list, &it);
     }
     if (next) {
