@@ -111,5 +111,9 @@ GIOStream *tls_wrap(GIOStream *base, const char *host, int port, const char *tru
 
 /* Utilidad: UTF-7 modificado de IMAP (RFC 3501 §5.1.3) a UTF-8 */
 char      *imap_mutf7_to_utf8(const char *s);
+char      *imap_utf8_to_mutf7(const char *s);
+gboolean   imap_create(ImapConn *c, const char *raw, GError **err);
+gboolean   imap_delete_mailbox(ImapConn *c, const char *raw, GError **err);
+gboolean   imap_rename(ImapConn *c, const char *from, const char *to, GError **err);
 
 #endif

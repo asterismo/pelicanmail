@@ -245,7 +245,8 @@ set_folder_unread(const char *acc, const char *folder, guint unread)
 
 typedef enum { JOB_FOLDERS, JOB_FOLDER, JOB_BODY, JOB_SEEN, JOB_FLAG, JOB_MOVE,
                JOB_DELETE, JOB_APPEND, JOB_DELETE_HDR, JOB_COPY, JOB_TRANSFER,
-               JOB_SEARCH, JOB_FIND_REPLY, JOB_QUIT } JobType;
+               JOB_SEARCH, JOB_FIND_REPLY, JOB_MKDIR, JOB_RMDIR, JOB_RENAME,
+               JOB_EMPTY, JOB_QUIT } JobType;
 
 typedef struct {
     JobType  type;
@@ -840,6 +841,188 @@ out:
     return ok;
 }
 
+/* ---------- trabajo: crear, borrar, renombrar y vaciar carpetas ---------- */
+
+static gint
+sort_longest_first(gconstpointer a, gconstpointer b)
+{
+    return (int) strlen(*(char *const *) b) - (int) strlen(*(char *const *) a);
+}
+
+/* Borra una carpeta de la caché con todo lo que tiene */
+static void
+remove_tree(const char *path)
+{
+    GDir       *d = g_dir_open(path, 0, NULL);
+    const char *n;
+
+    if (d) {
+        while ((n = g_dir_read_name(d))) {
+            char *p = g_build_filename(path, n, NULL);
+            if (g_file_test(p, G_FILE_TEST_IS_DIR) && !g_file_test(p, G_FILE_TEST_IS_SYMLINK))
+                remove_tree(p);
+            else
+                g_remove(p);
+            g_free(p);
+        }
+        g_dir_close(d);
+    }
+    g_rmdir(path);
+}
+
+/* Carpetas conocidas (de la última lista) que son 'raw' o están adentro,
+ * de la más profunda a la menos */
+static GPtrArray *
+folder_and_children(Worker *w, const char *raw)
+{
+    char      *f = folders_file(w->id);
+    GKeyFile  *kf = load_kf(f);
+    char     **groups = g_key_file_get_groups(kf, NULL);
+    GPtrArray *out = g_ptr_array_new_with_free_func(g_free);
+    char      *sep = NULL;
+    char      *prefix;
+    int        i;
+
+    {
+        char *g = group_of(raw);
+        sep = g_key_file_get_string(kf, g, "separador", NULL);
+        g_free(g);
+    }
+    prefix = g_strconcat(raw, sep && *sep ? sep : "/", NULL);
+    for (i = 0; groups[i]; i++) {
+        char *r = raw_of(groups[i]);
+        if (!strcmp(r, raw) || g_str_has_prefix(r, prefix))
+            g_ptr_array_add(out, r);
+        else
+            g_free(r);
+    }
+    /* más largo primero: los hijos antes que el padre */
+    g_ptr_array_sort(out, (GCompareFunc) sort_longest_first);
+    if (!out->len)
+        g_ptr_array_add(out, g_strdup(raw));
+    g_free(prefix);
+    g_free(sep);
+    g_strfreev(groups);
+    g_key_file_free(kf);
+    g_free(f);
+    return out;
+}
+
+static gboolean
+leave_folder(Worker *w, const char *raw, GError **err)
+{
+    /* no se borra ni se renombra la carpeta abierta: se pasa a la Entrada */
+    if (w->selected && (!strcmp(w->selected, raw) || g_str_has_prefix(w->selected, raw)) &&
+        g_ascii_strcasecmp(raw, "INBOX"))
+        return select_folder(w, "INBOX", NULL, err);
+    return TRUE;
+}
+
+static gboolean
+do_mkdir(Worker *w, const char *raw, GError **err)
+{
+    GError *e2 = NULL;
+    if (!imap_create(w->conn, raw, err))
+        return FALSE;
+    netlog(NETLOG_INFO, "IMAP", _("Folder created: %s"), raw);
+    {
+        char *n = imap_mutf7_to_utf8(raw);
+        emit_status(w->id, _("Folder «%s» created"), n);
+        g_free(n);
+    }
+    do_folders(w, &e2);
+    g_clear_error(&e2);
+    return TRUE;
+}
+
+static gboolean
+do_rmdir(Worker *w, const char *raw, GError **err)
+{
+    GPtrArray *all = folder_and_children(w, raw);
+    gboolean   ok = TRUE;
+    GError    *e2 = NULL;
+    guint      i;
+
+    if (!leave_folder(w, raw, err)) {
+        g_ptr_array_free(all, TRUE);
+        return FALSE;
+    }
+    for (i = 0; i < all->len && ok; i++) {
+        const char *r = all->pdata[i];
+        ok = imap_delete_mailbox(w->conn, r, err);
+        if (ok) {
+            char *dir = mailsync_cache_dir(w->id, r);
+            remove_tree(dir);
+            g_free(dir);
+        }
+    }
+    g_ptr_array_free(all, TRUE);
+    do_folders(w, &e2);
+    g_clear_error(&e2);
+    if (ok) {
+        char *n = imap_mutf7_to_utf8(raw);
+        emit_status(w->id, _("Folder «%s» deleted"), n);
+        g_free(n);
+    }
+    return ok;
+}
+
+static gboolean
+do_rename(Worker *w, const char *from, const char *to, GError **err)
+{
+    GPtrArray *all = folder_and_children(w, from);
+    GError    *e2 = NULL;
+    guint      i;
+
+    if (!leave_folder(w, from, err) || !imap_rename(w->conn, from, to, err)) {
+        g_ptr_array_free(all, TRUE);
+        return FALSE;
+    }
+    /* la caché se renombra también (las subcarpetas son carpetas aparte
+     * en la caché): así no se baja todo de nuevo */
+    for (i = 0; i < all->len; i++) {
+        const char *r = all->pdata[i];
+        char *nr = g_strconcat(to, r + strlen(from), NULL);
+        char *a = mailsync_cache_dir(w->id, r), *b = mailsync_cache_dir(w->id, nr);
+        if (g_file_test(a, G_FILE_TEST_IS_DIR) && !g_file_test(b, G_FILE_TEST_EXISTS))
+            g_rename(a, b);
+        g_free(a); g_free(b); g_free(nr);
+    }
+    g_ptr_array_free(all, TRUE);
+    do_folders(w, &e2);
+    g_clear_error(&e2);
+    {
+        char *n = imap_mutf7_to_utf8(to);
+        emit_status(w->id, _("Folder renamed to «%s»"), n);
+        g_free(n);
+    }
+    return TRUE;
+}
+
+static gboolean
+do_empty(Worker *w, const char *raw, GError **err)
+{
+    ImapSelect sel;
+    char      *dir;
+
+    if (!select_folder(w, raw, &sel, err))
+        return FALSE;
+    if (sel.exists && !imap_delete(w->conn, "1:*", err))
+        return FALSE;
+    dir = mailsync_cache_dir(w->id, raw);
+    remove_tree(dir);
+    g_free(dir);
+    refresh_unread(w, raw);
+    emit(SYNC_EV_FOLDERS, w->id, NULL, 0, NULL, NULL);
+    emit(SYNC_EV_FOLDER, w->id, raw, 0, NULL, NULL);
+    {
+        char *n = imap_mutf7_to_utf8(raw);
+        emit_status(w->id, _("«%s» emptied"), n);
+        g_free(n);
+    }
+    return TRUE;
+}
+
 /* Borra los mensajes de 'folder' que tengan ese encabezado (borradores
  * viejos de la misma redacción). 'flags' lleva «encabezado\nvalor». */
 static gboolean
@@ -1159,6 +1342,10 @@ worker_main(gpointer data)
             case JOB_TRANSFER: ok = do_transfer(w, j, &err); break;
             case JOB_DELETE_HDR: ok = do_delete_hdr(w, j->folder, j->flags, &err); break;
             case JOB_APPEND:  ok = do_append(w, j->folder, j->flags, j->data, j->delete_after, j, &err); break;
+            case JOB_MKDIR:   ok = do_mkdir(w, j->folder, &err); break;
+            case JOB_RMDIR:   ok = do_rmdir(w, j->folder, &err); break;
+            case JOB_RENAME:  ok = do_rename(w, j->folder, j->dest, &err); break;
+            case JOB_EMPTY:   ok = do_empty(w, j->folder, &err); break;
             default: break;
             }
             if (ok || (err && err->domain == IMAP_ERROR &&
@@ -1170,7 +1357,15 @@ worker_main(gpointer data)
         }
         if (!ok && err) {
             netlog(NETLOG_ERROR, "IMAP", "%s", err->message);
-            emit(SYNC_EV_ERROR, w->id, j->folder, j->uid, NULL, err->message);
+            if (j->type == JOB_MKDIR || j->type == JOB_RMDIR || j->type == JOB_RENAME ||
+                j->type == JOB_EMPTY) {
+                /* la ventana lo muestra en un aviso: lo pidió el usuario */
+                static const char *op[] = { [JOB_MKDIR] = "crear", [JOB_RMDIR] = "borrar",
+                                            [JOB_RENAME] = "renombrar", [JOB_EMPTY] = "vaciar" };
+                emit(SYNC_EV_FOLDER_FAILED, w->id, j->folder, 0, op[j->type], err->message);
+            } else {
+                emit(SYNC_EV_ERROR, w->id, j->folder, j->uid, NULL, err->message);
+            }
         }
         if (j->report)
             emit(SYNC_EV_DONE, w->id, j->folder, ok, NULL,
@@ -1265,6 +1460,19 @@ mailsync_running(const char *id)
 
 void mailsync_sync_folders(const char *acc) { push(acc, JOB_FOLDERS, NULL, 0, FALSE); }
 void mailsync_sync_folder(const char *acc, const char *f) { push(acc, JOB_FOLDER, f, 0, FALSE); }
+void mailsync_create_folder(const char *acc, const char *raw) { push(acc, JOB_MKDIR, raw, 0, FALSE); }
+void mailsync_delete_folder(const char *acc, const char *raw) { push(acc, JOB_RMDIR, raw, 0, FALSE); }
+void mailsync_empty_folder(const char *acc, const char *raw) { push(acc, JOB_EMPTY, raw, 0, FALSE); }
+
+void
+mailsync_rename_folder(const char *acc, const char *from, const char *to)
+{
+    Job *j = g_new0(Job, 1);
+    j->type = JOB_RENAME;
+    j->folder = g_strdup(from);
+    j->dest = g_strdup(to);
+    push_job(acc, j);
+}
 
 void
 mailsync_check(const char *acc, const char *folder)
@@ -1536,6 +1744,7 @@ mailsync_cached_folders(const char *acc)
         const char *last;
 
         sf->raw = raw_of(groups[i]);
+        sf->delim = d;
         sf->special = g_key_file_get_string(kf, groups[i], "especial", NULL);
         sf->noselect = g_key_file_get_boolean(kf, groups[i], "noselect", NULL);
         sf->unread = g_key_file_get_integer(kf, groups[i], "no_leidos", NULL);

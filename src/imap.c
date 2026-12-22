@@ -1292,6 +1292,102 @@ out:
     return found;
 }
 
+/* UTF-8 -> UTF-7 modificado de IMAP (RFC 3501 5.1.3): lo imprimible
+ * va tal cual («&» como «&-»); lo demás, UTF-16 en base64 con «,» en
+ * lugar de «/», entre «&» y «-». */
+char *
+imap_utf8_to_mutf7(const char *s)
+{
+    static const char b64[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+,";
+    GString    *g = g_string_new(NULL);
+    const char *p = s;
+
+    while (*p) {
+        gunichar ch = g_utf8_get_char_validated(p, -1);
+        if (ch == (gunichar) -1 || ch == (gunichar) -2)
+            break;
+        if (ch >= 0x20 && ch < 0x7f) {
+            if (ch == '&')
+                g_string_append(g, "&-");
+            else
+                g_string_append_c(g, (char) ch);
+            p = g_utf8_next_char(p);
+            continue;
+        }
+        /* tramo de caracteres no imprimibles en ASCII */
+        {
+            guint32 acc = 0;
+            int     bits = 0;
+            g_string_append_c(g, '&');
+            while (*p) {
+                gunichar  u = g_utf8_get_char_validated(p, -1);
+                gunichar2 units[2];
+                int       n, k;
+                if (u == (gunichar) -1 || u == (gunichar) -2 || (u >= 0x20 && u < 0x7f))
+                    break;
+                if (u >= 0x10000) {
+                    units[0] = 0xD800 + ((u - 0x10000) >> 10);
+                    units[1] = 0xDC00 + ((u - 0x10000) & 0x3FF);
+                    n = 2;
+                } else {
+                    units[0] = (gunichar2) u;
+                    n = 1;
+                }
+                for (k = 0; k < n; k++) {
+                    acc = (acc << 16) | units[k];
+                    bits += 16;
+                    while (bits >= 6) {
+                        bits -= 6;
+                        g_string_append_c(g, b64[(acc >> bits) & 0x3F]);
+                    }
+                }
+                p = g_utf8_next_char(p);
+            }
+            if (bits > 0)
+                g_string_append_c(g, b64[(acc << (6 - bits)) & 0x3F]);
+            g_string_append_c(g, '-');
+        }
+    }
+    return g_string_free(g, FALSE);
+}
+
+gboolean
+imap_create(ImapConn *c, const char *raw, GError **err)
+{
+    char    *q = quote_mailbox(raw);
+    gboolean ok = command(c, NULL, err, "CREATE %s", q);
+    if (ok)   /* sin suscribirla, algunos clientes no la ven; no es grave si falla */
+        command(c, NULL, NULL, "SUBSCRIBE %s", q);
+    g_free(q);
+    return ok;
+}
+
+gboolean
+imap_delete_mailbox(ImapConn *c, const char *raw, GError **err)
+{
+    char    *q = quote_mailbox(raw);
+    gboolean ok;
+    command(c, NULL, NULL, "UNSUBSCRIBE %s", q);
+    ok = command(c, NULL, err, "DELETE %s", q);
+    g_free(q);
+    return ok;
+}
+
+gboolean
+imap_rename(ImapConn *c, const char *from, const char *to, GError **err)
+{
+    char    *a = quote_mailbox(from), *b = quote_mailbox(to);
+    gboolean ok = command(c, NULL, err, "RENAME %s %s", a, b);
+    if (ok) {
+        command(c, NULL, NULL, "UNSUBSCRIBE %s", a);
+        command(c, NULL, NULL, "SUBSCRIBE %s", b);
+    }
+    g_free(a);
+    g_free(b);
+    return ok;
+}
+
 gboolean
 imap_copy(ImapConn *c, const char *uidset, const char *dest, GError **err)
 {
