@@ -139,7 +139,9 @@ igual.
 - **Varios mensajes a la vez**: Shift y Ctrl para seleccionar.
   - **Mover o copiar**: arrastrar a una carpeta del árbol abre un menú
     con *Mover aquí* y *Copiar aquí* (con Ctrl apretado al soltar copia
-    directo; con Mayús, mueve). También clic derecho → *Mover a ▸* o
+    directo; con Mayús, mueve). Al arrastrar cerca del borde de arriba o
+    de abajo del árbol, se desplaza solo (más rápido cuanto más cerca), y
+    quedarse un momento sobre una carpeta cerrada la abre. También clic derecho → *Mover a ▸* o
     *Copiar a ▸*. Funciona dentro de una cuenta IMAP (lo hace el servidor),
     **entre cuentas distintas**, entre carpetas locales, de local al
     servidor (sirve para subir el correo viejo de Sylpheed) y del servidor
