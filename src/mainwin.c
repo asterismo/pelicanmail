@@ -66,6 +66,10 @@ struct _MainWin {
      * aún no lo confirmó): no se muestran aunque se rearme la lista, por
      * ejemplo al limpiar el filtro. Clave de row_key -> vencimiento. */
     GHashTable   *gone;
+    /* arrastrar al árbol: desplazamiento en los bordes y abrir al esperar */
+    guint         drag_scroll_id, drag_expand_id;
+    int           drag_scroll_speed;   /* píxeles por paso; <0 sube */
+    GtkTreePath  *drag_expand_path;
     /* diseño */
     GtkWidget    *hpaned, *inner;     /* inner: vpaned o hpaned */
     GtkWidget    *list_box, *preview; /* lista y vista previa (se reubican) */
@@ -581,6 +585,7 @@ progress_idle(gpointer data)
 }
 
 static void refresh_view(MainWin *mw, gboolean keep_scroll);
+static void drag_stop_timers(MainWin *mw);
 static char *folder_label_imap(const char *folder);
 static gboolean split_imap_key(const char *key, char **acc, char **folder);
 static void on_menu_new_folder(GtkWidget *w, MainWin *mw);
@@ -2758,6 +2763,7 @@ on_quit(GtkWidget *w, MainWin *mw)
         g_source_remove(mw->check_hide);
     g_clear_pointer(&mw->check_left, g_hash_table_destroy);
     g_clear_pointer(&mw->gone, g_hash_table_destroy);
+    drag_stop_timers(mw);
     mw->poll_id = 0;
     mailsync_shutdown();
     addrbook_flush();
@@ -4361,12 +4367,110 @@ folder_key_at(MainWin *mw, int x, int y)
     return key;
 }
 
+/* ---------- arrastrar sobre el árbol: bordes y carpetas cerradas ---------- */
+
+#define EDGE 28   /* píxeles del borde donde empieza a desplazarse */
+
+static gboolean
+drag_scroll_cb(gpointer data)
+{
+    MainWin       *mw = data;
+    GtkAdjustment *adj = gtk_tree_view_get_vadjustment(GTK_TREE_VIEW(mw->folder_view));
+    double         v = gtk_adjustment_get_value(adj) + mw->drag_scroll_speed;
+    double         max = gtk_adjustment_get_upper(adj) - gtk_adjustment_get_page_size(adj);
+
+    gtk_adjustment_set_value(adj, CLAMP(v, 0, MAX(max, 0)));
+    return G_SOURCE_CONTINUE;
+}
+
+static void
+drag_stop_timers(MainWin *mw)
+{
+    if (mw->drag_scroll_id) {
+        g_source_remove(mw->drag_scroll_id);
+        mw->drag_scroll_id = 0;
+    }
+    if (mw->drag_expand_id) {
+        g_source_remove(mw->drag_expand_id);
+        mw->drag_expand_id = 0;
+    }
+    if (mw->drag_expand_path) {
+        gtk_tree_path_free(mw->drag_expand_path);
+        mw->drag_expand_path = NULL;
+    }
+}
+
+/* Cerca del borde de arriba o de abajo: desplazar, más rápido cuanto más
+ * cerca */
+static void
+drag_edge_scroll(MainWin *mw, int x, int y)
+{
+    GtkTreeView *tv = GTK_TREE_VIEW(mw->folder_view);
+    GdkRectangle vis;
+    int          tx, ty, top, bottom, speed = 0;
+
+    gtk_tree_view_get_visible_rect(tv, &vis);
+    gtk_tree_view_convert_widget_to_tree_coords(tv, x, y, &tx, &ty);
+    top = ty - vis.y;
+    bottom = vis.y + vis.height - ty;
+    if (top < EDGE)
+        speed = -(2 + (EDGE - MAX(top, 0)) / 2);
+    else if (bottom < EDGE)
+        speed = 2 + (EDGE - MAX(bottom, 0)) / 2;
+    mw->drag_scroll_speed = speed;
+    if (speed && !mw->drag_scroll_id)
+        mw->drag_scroll_id = g_timeout_add(30, drag_scroll_cb, mw);
+    else if (!speed && mw->drag_scroll_id) {
+        g_source_remove(mw->drag_scroll_id);
+        mw->drag_scroll_id = 0;
+    }
+}
+
+static gboolean
+drag_expand_cb(gpointer data)
+{
+    MainWin *mw = data;
+    mw->drag_expand_id = 0;
+    if (mw->drag_expand_path)
+        gtk_tree_view_expand_row(GTK_TREE_VIEW(mw->folder_view), mw->drag_expand_path, FALSE);
+    return G_SOURCE_REMOVE;
+}
+
+/* Quedarse un momento sobre una carpeta cerrada la abre */
+static void
+drag_hover_expand(MainWin *mw, GtkTreePath *p)
+{
+    if (p && mw->drag_expand_path && !gtk_tree_path_compare(p, mw->drag_expand_path))
+        return;   /* la misma: sigue esperando */
+    if (mw->drag_expand_id) {
+        g_source_remove(mw->drag_expand_id);
+        mw->drag_expand_id = 0;
+    }
+    if (mw->drag_expand_path) {
+        gtk_tree_path_free(mw->drag_expand_path);
+        mw->drag_expand_path = NULL;
+    }
+    if (p && !gtk_tree_view_row_expanded(GTK_TREE_VIEW(mw->folder_view), p)) {
+        mw->drag_expand_path = gtk_tree_path_copy(p);
+        mw->drag_expand_id = g_timeout_add(700, drag_expand_cb, mw);
+    }
+}
+
 static gboolean
 on_folder_drag_motion(GtkWidget *w, GdkDragContext *ctx, int x, int y, guint time,
                       MainWin *mw)
 {
     char        *key = folder_key_at(mw, x, y);
     GtkTreePath *p = NULL;
+
+    drag_edge_scroll(mw, x, y);
+    {
+        GtkTreePath *hp = NULL;
+        gtk_tree_view_get_dest_row_at_pos(GTK_TREE_VIEW(w), x, y, &hp, NULL);
+        drag_hover_expand(mw, hp);
+        if (hp)
+            gtk_tree_path_free(hp);
+    }
 
     if (key && gtk_tree_view_get_dest_row_at_pos(GTK_TREE_VIEW(w), x, y, &p, NULL)) {
         GdkModifierType mods = 0;
@@ -4386,6 +4490,8 @@ on_folder_drag_motion(GtkWidget *w, GdkDragContext *ctx, int x, int y, guint tim
 static void
 on_folder_drag_leave(GtkWidget *w, GdkDragContext *ctx, guint time, MainWin *mw)
 {
+    /* también llega justo antes de soltar */
+    drag_stop_timers(mw);
     gtk_tree_view_set_drag_dest_row(GTK_TREE_VIEW(w), NULL, 0);
 }
 
