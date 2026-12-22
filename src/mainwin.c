@@ -581,6 +581,7 @@ progress_idle(gpointer data)
 }
 
 static void refresh_view(MainWin *mw, gboolean keep_scroll);
+static char *folder_label_imap(const char *folder);
 static GHashTable *gone_begin(MainWin *mw);
 static gboolean gone_row(MainWin *mw, GHashTable *seen, const MsgRow *r);
 static void gone_end(MainWin *mw, GHashTable *seen);
@@ -1541,6 +1542,104 @@ on_connection_log(GtkWidget *w, MainWin *mw)
     logwin_show(GTK_WINDOW(mw->window));
 }
 
+/* ---------- el servidor no movió o no borró ---------- */
+
+static gboolean
+uid_in_set(const char *set, guint32 uid)
+{
+    char **parts = g_strsplit(set, ",", -1), **p;
+    gboolean in = FALSE;
+
+    for (p = parts; *p && !in; p++) {
+        char   *colon = strchr(*p, ':');
+        guint64 a = g_ascii_strtoull(*p, NULL, 10);
+        guint64 b = colon ? g_ascii_strtoull(colon + 1, NULL, 10) : a;
+        if (b < a) { guint64 t = a; a = b; b = t; }
+        in = uid >= a && uid <= b;
+    }
+    g_strfreev(parts);
+    return in;
+}
+
+static guint
+uidset_count(const char *set)
+{
+    char **parts = g_strsplit(set, ",", -1), **p;
+    guint  n = 0;
+
+    for (p = parts; *p; p++) {
+        char   *colon = strchr(*p, ':');
+        guint64 a = g_ascii_strtoull(*p, NULL, 10);
+        guint64 b = colon ? g_ascii_strtoull(colon + 1, NULL, 10) : a;
+        n += (guint) (b >= a ? b - a + 1 : a - b + 1);
+    }
+    g_strfreev(parts);
+    return n;
+}
+
+static void
+move_failed(MainWin *mw, const SyncEvent *ev, Account *a)
+{
+    char      *pre = g_strdup_printf("%s\n%s\n", ev->account, ev->folder);
+    guint      n = uidset_count(ev->uidset);
+    char      *src = folder_label_imap(ev->folder), *dst = ev->path ? folder_label_imap(ev->path) : NULL;
+    GString   *why = g_string_new(NULL);
+    GtkWidget *dlg;
+
+    /* que vuelvan a verse ya, sin esperar el vencimiento */
+    if (mw->gone) {
+        GHashTableIter it;
+        gpointer       k;
+        g_hash_table_iter_init(&it, mw->gone);
+        while (g_hash_table_iter_next(&it, &k, NULL))
+            if (g_str_has_prefix(k, pre) &&
+                uid_in_set(ev->uidset, (guint32) g_ascii_strtoull((char *) k + strlen(pre), NULL, 10)))
+                g_hash_table_iter_remove(&it);
+    }
+    g_free(pre);
+    if (mw->sum && !mw->loading)
+        refresh_view(mw, TRUE);
+
+    g_string_append_printf(why, _("The server answered: %s"), ev->text);
+    g_string_append(why, "\n\n");
+    g_string_append_printf(why, ngettext("The message is still in «%s».",
+                                         "The messages are still in «%s».", n), src);
+    g_string_append(why, "\n\n");
+    if (ev->uid >= 950)
+        g_string_append_printf(why, _("The mailbox is almost full: it uses %.1f%% of its quota. "
+                                      "With the quota full the server does not accept copies; "
+                                      "empty the Trash or delete large messages and try again."),
+                               ev->uid / 10.0);
+    else if (ev->uid)
+        g_string_append_printf(why, _("The mailbox uses %.1f%% of its quota. "
+                                      "See View → Connection Log for details."), ev->uid / 10.0);
+    else
+        g_string_append(why, _("A common cause is a full mailbox (quota): the server then "
+                               "refuses copies. See View → Connection Log for details."));
+
+    netlog_set_who(a->name);
+    netlog(NETLOG_ERROR, "IMAP", "%s", ev->text);
+    set_status(mw, "%s: %s", a->name, ev->text);
+    dlg = gtk_message_dialog_new(GTK_WINDOW(mw->window), GTK_DIALOG_DESTROY_WITH_PARENT,
+                                 GTK_MESSAGE_WARNING, GTK_BUTTONS_CLOSE, "%s", "");
+    {
+        char *title = dst ? g_strdup_printf(ngettext("Could not move %u message to «%s»",
+                                                     "Could not move %u messages to «%s»", n),
+                                            n, dst)
+                          : g_strdup_printf(ngettext("Could not delete %u message",
+                                                     "Could not delete %u messages", n), n);
+        g_object_set(dlg, "text", title, NULL);
+        gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dlg), "%s", why->str);
+        g_free(title);
+    }
+    gtk_window_set_title(GTK_WINDOW(dlg), a->name);
+    g_signal_connect(dlg, "response", G_CALLBACK(gtk_widget_destroy), NULL);
+    gtk_widget_show(dlg);
+    g_string_free(why, TRUE);
+    g_free(src);
+    g_free(dst);
+}
+
 static void
 on_sync_event(const SyncEvent *ev, gpointer data)
 {
@@ -1635,6 +1734,9 @@ on_sync_event(const SyncEvent *ev, gpointer data)
         break;
     case SYNC_EV_ERROR:
         set_status(mw, "%s: %s", a->name, ev->text);
+        break;
+    case SYNC_EV_MOVE_FAILED:
+        move_failed(mw, ev, a);
         break;
     case SYNC_EV_AUTH_ERROR:
         if (!mw->dialog_open) {
@@ -3192,6 +3294,13 @@ split_imap_key(const char *key, char **acc, char **folder)
     *acc = g_strndup(key + strlen(IMAP_PREFIX), nl - key - strlen(IMAP_PREFIX));
     *folder = g_strdup(nl + 1);
     return TRUE;
+}
+
+static char *
+folder_label_imap(const char *folder)
+{
+    return g_ascii_strcasecmp(folder, "INBOX") ? imap_mutf7_to_utf8(folder)
+                                               : g_strdup(_("Inbox"));
 }
 
 static char *

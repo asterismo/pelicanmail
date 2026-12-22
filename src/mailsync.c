@@ -31,6 +31,7 @@ event_free(SyncEvent *ev)
     g_free(ev->text);
     g_free(ev->cert_fpr);
     g_free(ev->cert_info);
+    g_free(ev->uidset);
     g_free(ev);
 }
 
@@ -803,6 +804,24 @@ do_move(Worker *w, const char *folder, const char *uidset, const char *dest, GEr
     if (g_strcmp0(w->selected, folder) != 0 && !select_folder(w, folder, NULL, err))
         goto out;
     ok = dest ? imap_move(w->conn, uidset, dest, err) : imap_delete(w->conn, uidset, err);
+    if (!ok && w->conn) {
+        /* que la ventana lo diga y vuelva a mostrar los mensajes; si el
+         * servidor informa la cuota, va también (suele ser la causa) */
+        SyncEvent *ev = g_new0(SyncEvent, 1);
+        guint64    used = 0, limit = 0;
+        ev->type = SYNC_EV_MOVE_FAILED;
+        ev->account = g_strdup(w->id);
+        ev->folder = g_strdup(folder);
+        ev->path = g_strdup(dest);
+        ev->uidset = g_strdup(uidset);
+        ev->text = g_strdup(err && *err ? (*err)->message : _("Unknown error"));
+        if (imap_quota(w->conn, &used, &limit)) {
+            ev->uid = (guint32) MIN(used * 1000 / limit, 1000);
+            netlog(NETLOG_INFO, "IMAP", _("Quota: %llu of %llu KiB used"),
+                   (unsigned long long) used, (unsigned long long) limit);
+        }
+        g_idle_add(dispatch, ev);
+    }
     if (ok) {
         local_forget(dir, uidset);
         refresh_unread(w, folder);
