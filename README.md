@@ -146,6 +146,10 @@ igual.
     a una carpeta local. Los mensajes que todavía no se bajaron se bajan
     completos para pasarlos; al mover, el original se borra recién cuando
     el destino confirmó que lo guardó.
+  - Si el servidor **se niega a mover o borrar** (por ejemplo, con la
+    casilla llena), los mensajes vuelven a verse enseguida y aparece un
+    aviso con la respuesta del servidor y, si la informa (`QUOTA`), cuánto
+    de la cuota está usado.
   - **Borrar** (Supr): a la Papelera de la cuenta; en la Papelera, o si la
     cuenta no tiene, pregunta antes de borrar para siempre. En carpetas
     locales usa `trash` (la de Sylpheed) si existe.

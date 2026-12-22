@@ -88,6 +88,7 @@ gboolean   imap_move(ImapConn *c, const char *uidset, const char *dest, GError *
 gboolean   imap_copy(ImapConn *c, const char *uidset, const char *dest, GError **err);
 /* Borra para siempre (\Deleted + EXPUNGE) */
 gboolean   imap_delete(ImapConn *c, const char *uidset, GError **err);
+gboolean   imap_quota(ImapConn *c, guint64 *used_kib, guint64 *limit_kib);
 /* Agrega un mensaje a una carpeta (Enviados, Borradores) */
 gboolean   imap_append(ImapConn *c, const char *mailbox, const char *flags,
                        GBytes *data, GError **err);

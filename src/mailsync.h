@@ -37,8 +37,12 @@ typedef enum {
                                UIDs "3,5,9", text = lo buscado */
     SYNC_EV_REPLY,          /* respuesta encontrada en Enviados: path = el
                                archivo (NULL si no está), text = Message-ID */
-    SYNC_EV_DONE            /* terminó un mailsync_check: uid = 1 si salió
+    SYNC_EV_DONE,           /* terminó un mailsync_check: uid = 1 si salió
                                bien, text = el error si no */
+    SYNC_EV_MOVE_FAILED     /* el servidor no movió/borró: folder = origen,
+                               path = destino (NULL al borrar), uidset,
+                               text = la respuesta; uid = cuota usada en
+                               milésimos (0 si no se sabe) */
 } SyncEventType;
 
 typedef struct {
@@ -50,6 +54,7 @@ typedef struct {
     char         *text;
     char         *cert_fpr;
     char         *cert_info;
+    char         *uidset;    /* SYNC_EV_MOVE_FAILED */
 } SyncEvent;
 
 typedef void (*SyncEventFunc)(const SyncEvent *ev, gpointer data);

@@ -1256,6 +1256,42 @@ imap_move(ImapConn *c, const char *uidset, const char *dest, GError **err)
     return ok;
 }
 
+/* Cuota de la casilla (RFC 2087), en KiB. FALSE si el servidor no la
+ * informa. */
+gboolean
+imap_quota(ImapConn *c, guint64 *used, guint64 *limit)
+{
+    GPtrArray *u = NULL;
+    gboolean   found = FALSE;
+    guint      i, j;
+
+    if (!has_cap(c, "QUOTA") || !command(c, &u, NULL, "GETQUOTAROOT INBOX"))
+        goto out;
+    /* * QUOTA "raíz" (STORAGE usado límite [MESSAGE n m]) */
+    for (i = 0; u && i < u->len && !found; i++) {
+        Response *r = u->pdata[i];
+        Item     *l;
+        if (r->items->len < 4 || g_ascii_strcasecmp(item_str(r->items, 1) ? item_str(r->items, 1) : "", "QUOTA"))
+            continue;
+        l = r->items->pdata[3];
+        if (l->type != IT_LIST)
+            continue;
+        for (j = 0; j + 2 < l->list->len; j += 3) {
+            const char *name = item_str(l->list, j);
+            if (name && !g_ascii_strcasecmp(name, "STORAGE")) {
+                *used = g_ascii_strtoull(item_str(l->list, j + 1) ? item_str(l->list, j + 1) : "0", NULL, 10);
+                *limit = g_ascii_strtoull(item_str(l->list, j + 2) ? item_str(l->list, j + 2) : "0", NULL, 10);
+                found = *limit > 0;
+                break;
+            }
+        }
+    }
+out:
+    if (u)
+        g_ptr_array_free(u, TRUE);
+    return found;
+}
+
 gboolean
 imap_copy(ImapConn *c, const char *uidset, const char *dest, GError **err)
 {
