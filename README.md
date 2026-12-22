@@ -154,6 +154,16 @@ igual.
     cuenta no tiene, pregunta antes de borrar para siempre. En carpetas
     locales usa `trash` (la de Sylpheed) si existe.
   - Marcar como leído o no leído (Ctrl+U).
+- **Carpetas del servidor**: clic derecho en una carpeta IMAP → *Carpeta
+  nueva…*, *Renombrar…* y *Borrar carpeta…* (con sus subcarpetas, pide
+  confirmación); en la Papelera y en Spam, *Vaciar…*. En la cuenta, *Carpeta
+  nueva…* crea una de primer nivel (o dentro de la Entrada, en servidores
+  donde todo cuelga de ella). También *Archivo → Nueva carpeta…*. Los
+  nombres con tildes o «&» se guardan en el formato de IMAP (UTF-7
+  modificado); al renombrar, la caché local se renombra también para no
+  bajar todo de nuevo. La Entrada, Enviados, Borradores y la Papelera no se
+  pueden renombrar ni borrar. Si el servidor se niega, aparece un aviso con
+  su respuesta.
 - **Escribir, responder y reenviar** (Ctrl+N, Ctrl+R, Ctrl+Shift+R, Ctrl+L,
   o los botones de la barra; también en la ventana de un mensaje abierto
   con doble clic):

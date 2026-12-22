@@ -39,6 +39,10 @@ typedef enum {
                                archivo (NULL si no está), text = Message-ID */
     SYNC_EV_DONE,           /* terminó un mailsync_check: uid = 1 si salió
                                bien, text = el error si no */
+    SYNC_EV_FOLDER_FAILED,  /* no se pudo crear/borrar/renombrar/vaciar:
+                               folder = la carpeta, path = "crear",
+                               "borrar", "renombrar" o "vaciar", text = la
+                               respuesta del servidor */
     SYNC_EV_MOVE_FAILED     /* el servidor no movió/borró: folder = origen,
                                path = destino (NULL al borrar), uidset,
                                text = la respuesta; uid = cuota usada en
@@ -72,6 +76,13 @@ void      mailsync_sync_folders(const char *account_id);
 void      mailsync_sync_folder(const char *account_id, const char *folder);
 /* Igual, pero al terminar (bien o mal) avisa con SYNC_EV_DONE */
 void      mailsync_check(const char *account_id, const char *folder);
+/* Carpetas en el servidor (nombres crudos, ya en UTF-7 modificado). Al
+ * terminar se relee la lista (SYNC_EV_FOLDERS); si el servidor se niega,
+ * SYNC_EV_FOLDER_FAILED. Borrar y vaciar no tienen vuelta atrás. */
+void      mailsync_create_folder(const char *account_id, const char *raw);
+void      mailsync_delete_folder(const char *account_id, const char *raw);
+void      mailsync_rename_folder(const char *account_id, const char *from, const char *to);
+void      mailsync_empty_folder(const char *account_id, const char *raw);
 void      mailsync_fetch_body(const char *account_id, const char *folder, guint32 uid);
 void      mailsync_set_seen(const char *account_id, const char *folder, guint32 uid,
                             gboolean seen);
@@ -113,6 +124,7 @@ typedef struct {
     char     *special;    /* \Sent, \Trash... o NULL */
     gboolean  noselect;
     guint     unread;
+    char      delim;      /* separador de jerarquía del servidor */
 } SyncFolder;
 
 typedef struct {

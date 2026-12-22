@@ -582,6 +582,9 @@ progress_idle(gpointer data)
 
 static void refresh_view(MainWin *mw, gboolean keep_scroll);
 static char *folder_label_imap(const char *folder);
+static gboolean split_imap_key(const char *key, char **acc, char **folder);
+static void on_menu_new_folder(GtkWidget *w, MainWin *mw);
+static gboolean confirm(MainWin *mw, const char *primary, const char *secondary, const char *ok_label);
 static GHashTable *gone_begin(MainWin *mw);
 static gboolean gone_row(MainWin *mw, GHashTable *seen, const MsgRow *r);
 static void gone_end(MainWin *mw, GHashTable *seen);
@@ -1738,6 +1741,26 @@ on_sync_event(const SyncEvent *ev, gpointer data)
     case SYNC_EV_MOVE_FAILED:
         move_failed(mw, ev, a);
         break;
+    case SYNC_EV_FOLDER_FAILED: {
+        char      *name = folder_label_imap(ev->folder);
+        const char *op = ev->path ? ev->path : "";
+        char      *title = !strcmp(op, "crear")     ? g_strdup_printf(_("Could not create the folder «%s»"), name)
+                         : !strcmp(op, "renombrar") ? g_strdup_printf(_("Could not rename the folder «%s»"), name)
+                         : !strcmp(op, "vaciar")    ? g_strdup_printf(_("Could not empty «%s»"), name)
+                                                    : g_strdup_printf(_("Could not delete the folder «%s»"), name);
+        GtkWidget *dlg = gtk_message_dialog_new(GTK_WINDOW(mw->window), GTK_DIALOG_DESTROY_WITH_PARENT,
+                                                GTK_MESSAGE_WARNING, GTK_BUTTONS_CLOSE, "%s", title);
+        gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dlg), _("The server answered: %s"),
+                                                 ev->text);
+        gtk_window_set_title(GTK_WINDOW(dlg), a->name);
+        g_signal_connect(dlg, "response", G_CALLBACK(gtk_widget_destroy), NULL);
+        gtk_widget_show(dlg);
+        set_status(mw, "%s: %s", a->name, ev->text);
+        mailsync_sync_folders(a->id);   /* por si la lista estaba vieja */
+        g_free(title);
+        g_free(name);
+        break;
+    }
     case SYNC_EV_AUTH_ERROR:
         if (!mw->dialog_open) {
             gboolean remember = FALSE;
@@ -2138,6 +2161,333 @@ on_account_move(GtkWidget *item, MainWin *mw)
 }
 
 /* Clic derecho en una cuenta: subirla, bajarla o editar las cuentas */
+/* ---------- carpetas IMAP: crear, renombrar, borrar, vaciar ---------- */
+
+/* Datos de una carpeta de la caché (NULL si no está) */
+static SyncFolder *
+cached_folder(GPtrArray *fl, const char *raw)
+{
+    guint i;
+    for (i = 0; i < fl->len; i++)
+        if (!strcmp(((SyncFolder *) fl->pdata[i])->raw, raw))
+            return fl->pdata[i];
+    return NULL;
+}
+
+/* Separador de la cuenta y dónde van las carpetas de primer nivel: en
+ * servidores donde todo cuelga de la Entrada («INBOX.algo») se crean ahí */
+static char
+account_delim(GPtrArray *fl, char **root)
+{
+    char  d = fl->len ? ((SyncFolder *) fl->pdata[0])->delim : '/';
+    guint i, top = 0, under = 0;
+
+    for (i = 0; i < fl->len; i++) {
+        SyncFolder *f = fl->pdata[i];
+        if (!g_ascii_strcasecmp(f->raw, "INBOX"))
+            continue;
+        if (!f->parent)
+            top++;
+        else if (!g_ascii_strncasecmp(f->raw, "INBOX", 5) && f->raw[5] == f->delim)
+            under++;
+    }
+    *root = (!top && under) ? g_strdup_printf("INBOX%c", d) : g_strdup("");
+    return d;
+}
+
+static gboolean
+is_protected_folder(const char *raw, const SyncFolder *f)
+{
+    return !g_ascii_strcasecmp(raw, "INBOX") ||
+           (f && f->special && (!strcmp(f->special, "\\Trash") || !strcmp(f->special, "\\Sent") ||
+                                !strcmp(f->special, "\\Drafts")));
+}
+
+static gboolean
+is_trash_like(const char *raw, const SyncFolder *f)
+{
+    char *base;
+    gboolean r;
+    if (f && f->special)
+        return !strcmp(f->special, "\\Trash") || !strcmp(f->special, "\\Junk");
+    base = f ? g_utf8_casefold(f->name, -1) : g_ascii_strdown(raw, -1);
+    r = !strcmp(base, "trash") || !strcmp(base, "papelera") || !strcmp(base, "junk") ||
+        !strcmp(base, "spam") || !strcmp(base, "deleted items") || !strcmp(base, "junk e-mail");
+    g_free(base);
+    return r;
+}
+
+/* Pide un nombre; NULL si se canceló. Avisa si lleva el separador. */
+static char *
+ask_folder_name(MainWin *mw, const char *title, const char *text, const char *initial, char delim)
+{
+    GtkWidget *dlg = gtk_dialog_new_with_buttons(title, GTK_WINDOW(mw->window),
+                                                 GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+                                                 GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
+                                                 GTK_STOCK_OK, GTK_RESPONSE_OK, NULL);
+    GtkWidget *box = gtk_vbox_new(FALSE, 6), *lbl = gtk_label_new(text), *entry = gtk_entry_new();
+    char      *out = NULL;
+
+    gtk_container_set_border_width(GTK_CONTAINER(box), 10);
+    gtk_misc_set_alignment(GTK_MISC(lbl), 0, 0.5);
+    gtk_label_set_line_wrap(GTK_LABEL(lbl), TRUE);
+    gtk_box_pack_start(GTK_BOX(box), lbl, FALSE, FALSE, 0);
+    gtk_entry_set_text(GTK_ENTRY(entry), initial ? initial : "");
+    gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
+    gtk_widget_set_size_request(entry, 320, -1);
+    gtk_box_pack_start(GTK_BOX(box), entry, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dlg))), box, TRUE, TRUE, 0);
+    gtk_dialog_set_default_response(GTK_DIALOG(dlg), GTK_RESPONSE_OK);
+    gtk_widget_show_all(dlg);
+    while (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_OK) {
+        char *t = g_strstrip(g_strdup(gtk_entry_get_text(GTK_ENTRY(entry))));
+        if (!*t) {
+            g_free(t);
+            continue;
+        }
+        if (strchr(t, delim)) {
+            GtkWidget *m = gtk_message_dialog_new(GTK_WINDOW(dlg), GTK_DIALOG_MODAL,
+                                                  GTK_MESSAGE_WARNING, GTK_BUTTONS_CLOSE,
+                                                  _("The name cannot contain «%c»: the server "
+                                                    "uses it to separate folders."), delim);
+            gtk_dialog_run(GTK_DIALOG(m));
+            gtk_widget_destroy(m);
+            g_free(t);
+            continue;
+        }
+        out = t;
+        break;
+    }
+    gtk_widget_destroy(dlg);
+    return out;
+}
+
+/* La carpeta que se ve es esta o está adentro: pasar a la Entrada */
+static void
+leave_if_current(MainWin *mw, const char *acc, const char *raw, char delim)
+{
+    char *pre = g_strdup_printf("%s%c", raw, delim);
+    if (mw->imap_acc && !strcmp(mw->imap_acc, acc) && mw->imap_folder &&
+        (!strcmp(mw->imap_folder, raw) || g_str_has_prefix(mw->imap_folder, pre))) {
+        char *k = g_strconcat(IMAP_PREFIX, acc, "\nINBOX", NULL);
+        select_folder_key(mw, k);
+        g_free(k);
+    }
+    g_free(pre);
+}
+
+/* El menú guarda «cuenta» y «carpeta» (NULL = la cuenta) */
+static gboolean
+folder_op_ready(MainWin *mw, const char *acc, Account **out)
+{
+    Account *a = find_account(acc);
+    if (!a || !ensure_started(mw, a, TRUE)) {
+        set_status(mw, _("Offline: folders on the server cannot be changed"));
+        return FALSE;
+    }
+    *out = a;
+    return TRUE;
+}
+
+static void
+on_folder_new(GtkWidget *mi, MainWin *mw)
+{
+    const char *acc = g_object_get_data(G_OBJECT(mi), "cuenta");
+    const char *raw = g_object_get_data(G_OBJECT(mi), "carpeta");
+    GPtrArray  *fl = mailsync_cached_folders(acc);
+    char       *root = NULL, *name, *where, *text;
+    char        d = account_delim(fl, &root);
+    Account    *a;
+    SyncFolder *pf = raw ? cached_folder(fl, raw) : NULL;
+
+    if (pf && pf->delim)
+        d = pf->delim;
+    where = pf ? g_strdup(pf->name) : g_strdup(find_account(acc) ? find_account(acc)->name : acc);
+    text = g_strdup_printf(_("Name of the new folder inside «%s»:"), where);
+    name = ask_folder_name(mw, _("New Folder"), text, "", d);
+    if (name && folder_op_ready(mw, acc, &a)) {
+        char *enc = imap_utf8_to_mutf7(name);
+        char *nraw = raw ? g_strdup_printf("%s%c%s", raw, d, enc) : g_strconcat(root, enc, NULL);
+        if (cached_folder(fl, nraw)) {
+            set_status(mw, _("There is already a folder called «%s» there"), name);
+        } else {
+            mailsync_create_folder(acc, nraw);
+            set_status(mw, _("Creating the folder «%s»…"), name);
+        }
+        g_free(enc);
+        g_free(nraw);
+    }
+    g_free(name); g_free(text); g_free(where); g_free(root);
+    g_ptr_array_free(fl, TRUE);
+}
+
+static void
+on_folder_rename(GtkWidget *mi, MainWin *mw)
+{
+    const char *acc = g_object_get_data(G_OBJECT(mi), "cuenta");
+    const char *raw = g_object_get_data(G_OBJECT(mi), "carpeta");
+    GPtrArray  *fl = mailsync_cached_folders(acc);
+    SyncFolder *f = cached_folder(fl, raw);
+    char        d = f && f->delim ? f->delim : '/';
+    char       *name, *text;
+    Account    *a;
+
+    if (!f) {
+        g_ptr_array_free(fl, TRUE);
+        return;
+    }
+    text = g_strdup_printf(_("New name for «%s»:"), f->name);
+    name = ask_folder_name(mw, _("Rename Folder"), text, f->name, d);
+    if (name && strcmp(name, f->name) && folder_op_ready(mw, acc, &a)) {
+        const char *cut = strrchr(raw, d);
+        char *enc = imap_utf8_to_mutf7(name);
+        char *nraw = cut ? g_strdup_printf("%.*s%c%s", (int) (cut - raw), raw, d, enc)
+                         : g_strdup(enc);
+        if (cached_folder(fl, nraw)) {
+            set_status(mw, _("There is already a folder called «%s» there"), name);
+        } else {
+            leave_if_current(mw, acc, raw, d);
+            mailsync_rename_folder(acc, raw, nraw);
+            set_status(mw, _("Renaming «%s» to «%s»…"), f->name, name);
+        }
+        g_free(enc);
+        g_free(nraw);
+    }
+    g_free(name);
+    g_free(text);
+    g_ptr_array_free(fl, TRUE);
+}
+
+static void
+on_folder_delete(GtkWidget *mi, MainWin *mw)
+{
+    const char *acc = g_object_get_data(G_OBJECT(mi), "cuenta");
+    const char *raw = g_object_get_data(G_OBJECT(mi), "carpeta");
+    GPtrArray  *fl = mailsync_cached_folders(acc);
+    SyncFolder *f = cached_folder(fl, raw);
+    char       *pre, *primary;
+    guint       i, kids = 0;
+    Account    *a;
+
+    if (!f) {
+        g_ptr_array_free(fl, TRUE);
+        return;
+    }
+    pre = g_strdup_printf("%s%c", raw, f->delim ? f->delim : '/');
+    for (i = 0; i < fl->len; i++)
+        if (g_str_has_prefix(((SyncFolder *) fl->pdata[i])->raw, pre))
+            kids++;
+    primary = g_strdup_printf(_("Delete the folder «%s»?"), f->name);
+    if (confirm(mw, primary,
+                kids ? _("The folder, its subfolders and all their messages are deleted from "
+                         "the server. This cannot be undone.")
+                     : _("The folder and all its messages are deleted from the server. "
+                         "This cannot be undone."),
+                GTK_STOCK_DELETE) &&
+        folder_op_ready(mw, acc, &a)) {
+        leave_if_current(mw, acc, raw, f->delim ? f->delim : '/');
+        mailsync_delete_folder(acc, raw);
+        set_status(mw, _("Deleting the folder «%s»…"), f->name);
+    }
+    g_free(primary);
+    g_free(pre);
+    g_ptr_array_free(fl, TRUE);
+}
+
+static void
+on_folder_empty(GtkWidget *mi, MainWin *mw)
+{
+    const char *acc = g_object_get_data(G_OBJECT(mi), "cuenta");
+    const char *raw = g_object_get_data(G_OBJECT(mi), "carpeta");
+    GPtrArray  *fl = mailsync_cached_folders(acc);
+    SyncFolder *f = cached_folder(fl, raw);
+    char       *primary = g_strdup_printf(_("Empty «%s»?"), f ? f->name : raw);
+    Account    *a;
+
+    if (confirm(mw, primary, _("All the messages in this folder are deleted from the server "
+                               "for good. This cannot be undone."), _("_Empty")) &&
+        folder_op_ready(mw, acc, &a)) {
+        mailsync_empty_folder(acc, raw);
+        set_status(mw, _("Emptying «%s»…"), f ? f->name : raw);
+    }
+    g_free(primary);
+    g_ptr_array_free(fl, TRUE);
+}
+
+/* Archivo → Nueva carpeta: dentro de la carpeta (o la cuenta) elegida */
+static void
+on_menu_new_folder(GtkWidget *w, MainWin *mw)
+{
+    GtkWidget *tmp = gtk_menu_item_new();
+    char      *acc = NULL, *raw = NULL;
+
+    g_object_ref_sink(tmp);
+    if (mw->current_key && split_imap_key(mw->current_key, &acc, &raw)) {
+        g_object_set_data_full(G_OBJECT(tmp), "cuenta", acc, g_free);
+        g_object_set_data_full(G_OBJECT(tmp), "carpeta", raw, g_free);
+    } else if (mw->current_key && g_str_has_prefix(mw->current_key, ACCOUNT_PREFIX)) {
+        g_object_set_data_full(G_OBJECT(tmp), "cuenta",
+                               g_strdup(mw->current_key + strlen(ACCOUNT_PREFIX)), g_free);
+    } else {
+        set_status(mw, _("Choose an account or a server folder in the folder list first"));
+        g_object_unref(tmp);
+        return;
+    }
+    on_folder_new(tmp, mw);
+    g_object_unref(tmp);
+}
+
+static GtkWidget *
+folder_menu_item(GtkWidget *menu, const char *stock, const char *label, GCallback cb,
+                 MainWin *mw, const char *acc, const char *raw, gboolean sensitive)
+{
+    GtkWidget *mi = gtk_image_menu_item_new_with_mnemonic(label);
+    gtk_image_menu_item_set_image(GTK_IMAGE_MENU_ITEM(mi),
+                                  gtk_image_new_from_stock(stock, GTK_ICON_SIZE_MENU));
+    g_object_set_data_full(G_OBJECT(mi), "cuenta", g_strdup(acc), g_free);
+    g_object_set_data_full(G_OBJECT(mi), "carpeta", g_strdup(raw), g_free);
+    gtk_widget_set_sensitive(mi, sensitive);
+    g_signal_connect(mi, "activate", cb, mw);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), mi);
+    return mi;
+}
+
+/* Menú de una carpeta IMAP */
+static gboolean
+folder_popup(MainWin *mw, const char *key, GdkEventButton *ev)
+{
+    char       *acc = NULL, *raw = NULL;
+    GPtrArray  *fl;
+    SyncFolder *f;
+    GtkWidget  *menu;
+    gboolean    prot, online;
+
+    if (!split_imap_key(key, &acc, &raw))
+        return FALSE;
+    fl = mailsync_cached_folders(acc);
+    f = cached_folder(fl, raw);
+    prot = is_protected_folder(raw, f);
+    online = !mw->offline;
+    menu = gtk_menu_new();
+    folder_menu_item(menu, GTK_STOCK_NEW, _("_New Folder…"), G_CALLBACK(on_folder_new),
+                     mw, acc, raw, online && !(f && f->noselect && FALSE));
+    folder_menu_item(menu, GTK_STOCK_EDIT, _("_Rename…"), G_CALLBACK(on_folder_rename),
+                     mw, acc, raw, online && !prot);
+    folder_menu_item(menu, GTK_STOCK_DELETE, _("_Delete Folder…"), G_CALLBACK(on_folder_delete),
+                     mw, acc, raw, online && !prot);
+    if (is_trash_like(raw, f)) {
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+        folder_menu_item(menu, GTK_STOCK_CLEAR, _("_Empty…"), G_CALLBACK(on_folder_empty),
+                         mw, acc, raw, online);
+    }
+    gtk_widget_show_all(menu);
+    gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL, ev->button, ev->time);
+    g_ptr_array_free(fl, TRUE);
+    g_free(acc);
+    g_free(raw);
+    return TRUE;
+}
+
 static gboolean
 on_folder_press(GtkWidget *tv, GdkEventButton *ev, MainWin *mw)
 {
@@ -2155,12 +2505,22 @@ on_folder_press(GtkWidget *tv, GdkEventButton *ev, MainWin *mw)
     if (gtk_tree_model_get_iter(GTK_TREE_MODEL(mw->folders), &it, p))
         gtk_tree_model_get(GTK_TREE_MODEL(mw->folders), &it, F_PATH, &key, -1);
     gtk_tree_path_free(p);
+    if (key && g_str_has_prefix(key, IMAP_PREFIX)) {
+        gboolean r = folder_popup(mw, key, ev);
+        g_free(key);
+        return r;
+    }
     if (!key || !g_str_has_prefix(key, ACCOUNT_PREFIX) ||
         !(a = find_account(key + strlen(ACCOUNT_PREFIX)))) {
         g_free(key);
         return FALSE;
     }
     menu = gtk_menu_new();
+    if (a->in_proto == PROTO_IMAP) {
+        folder_menu_item(menu, GTK_STOCK_NEW, _("_New Folder…"), G_CALLBACK(on_folder_new),
+                         mw, a->id, NULL, !mw->offline);
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+    }
     for (d = -1; d <= 1; d += 2) {
         mi = gtk_image_menu_item_new_with_mnemonic(d < 0 ? _("Move Account _Up")
                                                          : _("Move Account _Down"));
@@ -4372,6 +4732,9 @@ build_menubar(MainWin *mw, GtkAccelGroup *accel)
                   GDK_CONTROL_MASK | GDK_SHIFT_MASK, G_CALLBACK(on_open_folder), mw);
     add_menu_item(m, GTK_STOCK_OPEN, _("Open _Message…"), accel, GDK_KEY_o,
                   GDK_CONTROL_MASK, G_CALLBACK(on_open_message), mw);
+    gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
+    add_menu_item(m, GTK_STOCK_NEW, _("New Fol_der…"), accel, 0, 0,
+                  G_CALLBACK(on_menu_new_folder), mw);
     gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
     add_menu_item(m, GTK_STOCK_QUIT, _("_Quit"), accel, GDK_KEY_q,
                   GDK_CONTROL_MASK, G_CALLBACK(on_quit), mw);
