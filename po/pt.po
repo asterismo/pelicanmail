@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pelicanmail\n"
 "Report-Msgid-Bugs-To: https://github.com/asterismo/pelicanmail/issues\n"
-"POT-Creation-Date: 2026-12-22 10:52-0300\n"
+"POT-Creation-Date: 2026-12-23 16:26-0300\n"
 "PO-Revision-Date: 2026-12-07 20:00-0300\n"
 "Last-Translator: Santiago Roland Alvarez (@asterismo)\n"
 "Language-Team: Portuguese\n"
@@ -16,7 +16,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/main.c:86
+#: src/main.c:89
 #, c-format
 msgid ""
 "Usage: %s [FOLDER | MESSAGE.eml ...]\n"
@@ -165,91 +165,91 @@ msgstr "A frase-senha não está correta."
 msgid "Could not decrypt: %s"
 msgstr "Não foi possível descriptografar: %s"
 
-#: src/mainwin.c:276 src/mainwin.c:4930
+#: src/mainwin.c:281 src/mainwin.c:5071
 msgid "All Inboxes"
 msgstr "Todas as caixas de entrada"
 
-#: src/mainwin.c:290
+#: src/mainwin.c:295
 msgid "disabled"
 msgstr "desativada"
 
-#: src/mainwin.c:574
+#: src/mainwin.c:579
 #, c-format
 msgid "Filtering… %u of %u (%u match)"
 msgstr "Filtrando… %u de %u (%u coincidem)"
 
-#: src/mainwin.c:576
+#: src/mainwin.c:581
 #, c-format
 msgid "Reading messages… %u of %u"
 msgstr "Lendo mensagens… %u de %u"
 
-#: src/mainwin.c:776 src/addrbook.c:1371
+#: src/mainwin.c:784 src/addrbook.c:1371
 msgid "To"
 msgstr "Para"
 
-#: src/mainwin.c:776 src/mainwin.c:5201
+#: src/mainwin.c:784 src/mainwin.c:5342
 msgid "From"
 msgstr "De"
 
-#: src/mainwin.c:801
+#: src/mainwin.c:809
 #, c-format
 msgid "%u of %u message matches the filter"
 msgid_plural "%u of %u messages match the filter"
 msgstr[0] "%u de %u mensagem coincide com o filtro"
 msgstr[1] "%u de %u mensagens coincidem com o filtro"
 
-#: src/mainwin.c:805
+#: src/mainwin.c:813
 #, c-format
 msgid "%d message"
 msgid_plural "%d messages"
 msgstr[0] "%d mensagem"
 msgstr[1] "%d mensagens"
 
-#: src/mainwin.c:805
+#: src/mainwin.c:813
 msgid "Empty folder"
 msgstr "Pasta vazia"
 
-#: src/mainwin.c:1016 src/mainwin.c:1892
+#: src/mainwin.c:1024 src/mainwin.c:1900
 msgid "Reading messages…"
 msgstr "Lendo mensagens…"
 
-#: src/mainwin.c:1070
+#: src/mainwin.c:1078
 msgid "Password"
 msgstr "Senha"
 
-#: src/mainwin.c:1077
+#: src/mainwin.c:1085
 #, c-format
 msgid "%s%s<b>Password for %s</b> (%s on %s):"
 msgstr "%s%s<b>Senha de %s</b> (%s em %s):"
 
-#: src/mainwin.c:1090 src/accountdlg.c:436
+#: src/mainwin.c:1098 src/accountdlg.c:436
 msgid "_Remember the password"
 msgstr "_Lembrar a senha"
 
-#: src/mainwin.c:1238 src/mainwin.c:3663 src/mainwin.c:3672 src/mailsync.c:622
+#: src/mainwin.c:1246 src/mainwin.c:3699 src/mainwin.c:3708 src/mailsync.c:622
 #: src/mailsync.c:1768
 msgid "Inbox"
 msgstr "Caixa de entrada"
 
-#: src/mainwin.c:1239
+#: src/mainwin.c:1247
 #, c-format
 msgid "Updating %s…"
 msgstr "Atualizando %s…"
 
-#: src/mainwin.c:1243
+#: src/mainwin.c:1251
 msgid "Offline: showing the local copy"
 msgstr "Sem conexão: mostrando a cópia local"
 
-#: src/mainwin.c:1338 src/mainwin.c:3965
+#: src/mainwin.c:1346 src/mainwin.c:4001
 msgid "Downloading the message…"
 msgstr "Baixando a mensagem…"
 
-#: src/mainwin.c:1364 src/imap.c:531 src/compose.c:940
+#: src/mainwin.c:1372 src/imap.c:531 src/compose.c:940
 #, c-format
 msgid "The certificate of %s is not trusted"
 msgstr "O certificado de %s não é confiável"
 
-#: src/mainwin.c:1366 src/compose.c:943
+#: src/mainwin.c:1374 src/compose.c:943
 #, c-format
 msgid ""
 "%s\n"
@@ -264,23 +264,23 @@ msgstr ""
 "\n"
 "Se alguém interceptou a conexão, poderia ler sua senha e seus e-mails. Confie só se souber que o servidor usa este certificado (por exemplo, um autoassinado do seu provedor ou da sua instituição) e se comparou a impressão digital."
 
-#: src/mainwin.c:1372 src/compose.c:949
+#: src/mainwin.c:1380 src/compose.c:949
 msgid "_Trust this certificate"
 msgstr "_Confiar neste certificado"
 
-#: src/mainwin.c:1389
+#: src/mainwin.c:1397
 #, c-format
 msgid "%s: connection cancelled (untrusted certificate)"
 msgstr "%s: conexão cancelada (certificado não confiável)"
 
-#: src/mainwin.c:1430
+#: src/mainwin.c:1438
 #, c-format
 msgid "%u account with errors"
 msgid_plural "%u accounts with errors"
 msgstr[0] "%u conta com erros"
 msgstr[1] "%u contas com erros"
 
-#: src/mainwin.c:1433
+#: src/mainwin.c:1441
 #, c-format
 msgid "Mail checked: %u of %u account. See View → Connection Log."
 msgid_plural "Mail checked: %u of %u accounts. See View → Connection Log."
@@ -289,50 +289,50 @@ msgstr[0] ""
 msgstr[1] ""
 "Correio verificado: %u de %u contas. Veja Ver → Registro de conexões."
 
-#: src/mainwin.c:1438 src/accountdlg.c:963
+#: src/mainwin.c:1446 src/accountdlg.c:963
 msgid "Done"
 msgstr "Pronto"
 
-#: src/mainwin.c:1439
+#: src/mainwin.c:1447
 #, c-format
 msgid "Mail checked in %u account"
 msgid_plural "Mail checked in %u accounts"
 msgstr[0] "Correio verificado em %u conta"
 msgstr[1] "Correio verificado em %u contas"
 
-#: src/mainwin.c:1444
+#: src/mainwin.c:1452
 #, c-format
 msgid "Get Mail finished: %u of %u accounts without errors"
 msgstr "Recebimento concluído: %u de %u contas sem erros"
 
-#: src/mainwin.c:1502
+#: src/mainwin.c:1510
 msgid "Working offline: click the cable icon to connect"
 msgstr "Trabalhando offline: clique no ícone do cabo para conectar"
 
-#: src/mainwin.c:1527
+#: src/mainwin.c:1535
 msgid "There are no enabled IMAP accounts to check"
 msgstr "Não há contas IMAP habilitadas para verificar"
 
-#: src/mainwin.c:1535
+#: src/mainwin.c:1543
 #, c-format
 msgid "Get Mail: %u account"
 msgid_plural "Get Mail: %u accounts"
 msgstr[0] "Receber: %u conta"
 msgstr[1] "Receber: %u contas"
 
-#: src/mainwin.c:1606 src/mainwin.c:1753
+#: src/mainwin.c:1614 src/mainwin.c:1761
 #, c-format
 msgid "The server answered: %s"
 msgstr "O servidor respondeu: %s"
 
-#: src/mainwin.c:1608
+#: src/mainwin.c:1616
 #, c-format
 msgid "The message is still in «%s»."
 msgid_plural "The messages are still in «%s»."
 msgstr[0] "A mensagem continua em «%s»."
 msgstr[1] "As mensagens continuam em «%s»."
 
-#: src/mainwin.c:1612
+#: src/mainwin.c:1620
 #, c-format
 msgid ""
 "The mailbox is almost full: it uses %.1f%% of its quota. With the quota full"
@@ -343,13 +343,13 @@ msgstr ""
 "não aceita cópias; esvazie a Lixeira ou apague mensagens grandes e tente de "
 "novo."
 
-#: src/mainwin.c:1617
+#: src/mainwin.c:1625
 #, c-format
 msgid ""
 "The mailbox uses %.1f%% of its quota. See View → Connection Log for details."
 msgstr "A caixa usa %.1f%% da cota. Veja Ver → Registro de conexões."
 
-#: src/mainwin.c:1620
+#: src/mainwin.c:1628
 msgid ""
 "A common cause is a full mailbox (quota): the server then refuses copies. "
 "See View → Connection Log for details."
@@ -357,59 +357,59 @@ msgstr ""
 "Uma causa comum é a caixa ter atingido a cota: o servidor então recusa "
 "cópias. Veja Ver → Registro de conexões."
 
-#: src/mainwin.c:1629
+#: src/mainwin.c:1637
 #, c-format
 msgid "Could not move %u message to «%s»"
 msgid_plural "Could not move %u messages to «%s»"
 msgstr[0] "Não foi possível mover %u mensagem para «%s»"
 msgstr[1] "Não foi possível mover %u mensagens para «%s»"
 
-#: src/mainwin.c:1632
+#: src/mainwin.c:1640
 #, c-format
 msgid "Could not delete %u message"
 msgid_plural "Could not delete %u messages"
 msgstr[0] "Não foi possível apagar %u mensagem"
 msgstr[1] "Não foi possível apagar %u mensagens"
 
-#: src/mainwin.c:1664
+#: src/mainwin.c:1672
 #, c-format
 msgid "Your reply was not found in %s"
 msgstr "Sua resposta não foi encontrada em %s"
 
-#: src/mainwin.c:1696 src/mainwin.c:1703
+#: src/mainwin.c:1704 src/mainwin.c:1711
 msgid "Message downloaded"
 msgstr "Mensagem baixada"
 
-#: src/mainwin.c:1700 src/mainwin.c:2638 src/mainwin.c:3165
+#: src/mainwin.c:1708 src/mainwin.c:2646 src/mainwin.c:3196
 #, c-format
 msgid "Error: %s"
 msgstr "Erro: %s"
 
-#: src/mainwin.c:1714 src/mainwin.c:1721
+#: src/mainwin.c:1722 src/mainwin.c:1729
 msgid "connected"
 msgstr "conectada"
 
-#: src/mainwin.c:1747
+#: src/mainwin.c:1755
 #, c-format
 msgid "Could not create the folder «%s»"
 msgstr "Não foi possível criar a pasta «%s»"
 
-#: src/mainwin.c:1748
+#: src/mainwin.c:1756
 #, c-format
 msgid "Could not rename the folder «%s»"
 msgstr "Não foi possível renomear a pasta «%s»"
 
-#: src/mainwin.c:1749
+#: src/mainwin.c:1757
 #, c-format
 msgid "Could not empty «%s»"
 msgstr "Não foi possível esvaziar «%s»"
 
-#: src/mainwin.c:1750
+#: src/mainwin.c:1758
 #, c-format
 msgid "Could not delete the folder «%s»"
 msgstr "Não foi possível apagar a pasta «%s»"
 
-#: src/mainwin.c:1767
+#: src/mainwin.c:1775
 #, c-format
 msgid ""
 "The server rejected the login:\n"
@@ -418,12 +418,12 @@ msgstr ""
 "O servidor recusou o login:\n"
 "%s"
 
-#: src/mainwin.c:1784
+#: src/mainwin.c:1792
 #, c-format
 msgid "%s: offline (password rejected)"
 msgstr "%s: sem conexão (senha recusada)"
 
-#: src/mainwin.c:1806
+#: src/mainwin.c:1814
 #, c-format
 msgid ""
 "%s: port %d uses STARTTLS; fix the account settings (it is still an "
@@ -432,68 +432,68 @@ msgstr ""
 "%s: a porta %d usa STARTTLS; corrija a configuração da conta (continua sendo"
 " uma conexão criptografada)"
 
-#: src/mainwin.c:1900
+#: src/mainwin.c:1908
 #, c-format
 msgid "%s — POP3 is not supported yet; it comes in an upcoming stage."
 msgstr "%s — O POP3 ainda não é suportado; chega numa próxima etapa."
 
-#: src/mainwin.c:1902
+#: src/mainwin.c:1910
 #, c-format
 msgid "%s — looking for folders on %s…"
 msgstr "%s — procurando pastas em %s…"
 
-#: src/mainwin.c:1935
+#: src/mainwin.c:1943
 msgid "Plain Text Font"
 msgstr "Fonte do texto simples"
 
-#: src/mainwin.c:2251
+#: src/mainwin.c:2259
 #, c-format
 msgid "The name cannot contain «%c»: the server uses it to separate folders."
 msgstr "O nome não pode conter «%c»: o servidor o usa para separar pastas."
 
-#: src/mainwin.c:2285
+#: src/mainwin.c:2293
 msgid "Offline: folders on the server cannot be changed"
 msgstr "Offline: não é possível alterar as pastas do servidor"
 
-#: src/mainwin.c:2306
+#: src/mainwin.c:2314
 #, c-format
 msgid "Name of the new folder inside «%s»:"
 msgstr "Nome da nova pasta dentro de «%s»:"
 
-#: src/mainwin.c:2307
+#: src/mainwin.c:2315
 msgid "New Folder"
 msgstr "Nova pasta"
 
-#: src/mainwin.c:2312 src/mainwin.c:2347
+#: src/mainwin.c:2320 src/mainwin.c:2355
 #, c-format
 msgid "There is already a folder called «%s» there"
 msgstr "Já existe uma pasta «%s» aí"
 
-#: src/mainwin.c:2315
+#: src/mainwin.c:2323
 #, c-format
 msgid "Creating the folder «%s»…"
 msgstr "Criando a pasta «%s»…"
 
-#: src/mainwin.c:2339
+#: src/mainwin.c:2347
 #, c-format
 msgid "New name for «%s»:"
 msgstr "Novo nome para «%s»:"
 
-#: src/mainwin.c:2340
+#: src/mainwin.c:2348
 msgid "Rename Folder"
 msgstr "Renomear pasta"
 
-#: src/mainwin.c:2351
+#: src/mainwin.c:2359
 #, c-format
 msgid "Renaming «%s» to «%s»…"
 msgstr "Renomeando «%s» para «%s»…"
 
-#: src/mainwin.c:2380
+#: src/mainwin.c:2388
 #, c-format
 msgid "Delete the folder «%s»?"
 msgstr "Apagar a pasta «%s»?"
 
-#: src/mainwin.c:2382
+#: src/mainwin.c:2390
 msgid ""
 "The folder, its subfolders and all their messages are deleted from the "
 "server. This cannot be undone."
@@ -501,7 +501,7 @@ msgstr ""
 "A pasta, suas subpastas e todas as mensagens são apagadas do servidor. Não é"
 " possível desfazer."
 
-#: src/mainwin.c:2384
+#: src/mainwin.c:2392
 msgid ""
 "The folder and all its messages are deleted from the server. This cannot be "
 "undone."
@@ -509,17 +509,17 @@ msgstr ""
 "A pasta e todas as mensagens são apagadas do servidor. Não é possível "
 "desfazer."
 
-#: src/mainwin.c:2390
+#: src/mainwin.c:2398
 #, c-format
 msgid "Deleting the folder «%s»…"
 msgstr "Apagando a pasta «%s»…"
 
-#: src/mainwin.c:2404
+#: src/mainwin.c:2412
 #, c-format
 msgid "Empty «%s»?"
 msgstr "Esvaziar «%s»?"
 
-#: src/mainwin.c:2407
+#: src/mainwin.c:2415
 msgid ""
 "All the messages in this folder are deleted from the server for good. This "
 "cannot be undone."
@@ -527,251 +527,257 @@ msgstr ""
 "Todas as mensagens desta pasta são apagadas do servidor para sempre. Não é "
 "possível desfazer."
 
-#: src/mainwin.c:2408
+#: src/mainwin.c:2416
 msgid "_Empty"
 msgstr "_Esvaziar"
 
-#: src/mainwin.c:2411
+#: src/mainwin.c:2419
 #, c-format
 msgid "Emptying «%s»…"
 msgstr "Esvaziando «%s»…"
 
-#: src/mainwin.c:2432
+#: src/mainwin.c:2440
 msgid "Choose an account or a server folder in the folder list first"
 msgstr "Escolha antes uma conta ou uma pasta do servidor na lista de pastas"
 
-#: src/mainwin.c:2472 src/mainwin.c:2520
+#: src/mainwin.c:2480 src/mainwin.c:2528
 msgid "_New Folder…"
 msgstr "_Nova pasta…"
 
-#: src/mainwin.c:2474
+#: src/mainwin.c:2482
 msgid "_Rename…"
 msgstr "_Renomear…"
 
-#: src/mainwin.c:2476
+#: src/mainwin.c:2484
 msgid "_Delete Folder…"
 msgstr "_Apagar pasta…"
 
-#: src/mainwin.c:2480
+#: src/mainwin.c:2488
 msgid "_Empty…"
 msgstr "_Esvaziar…"
 
-#: src/mainwin.c:2525
+#: src/mainwin.c:2533
 msgid "Move Account _Up"
 msgstr "_Subir a conta"
 
-#: src/mainwin.c:2526
+#: src/mainwin.c:2534
 msgid "Move Account _Down"
 msgstr "_Descer a conta"
 
-#: src/mainwin.c:2539
+#: src/mainwin.c:2547
 msgid "Accounts…"
 msgstr "Contas…"
 
-#: src/mainwin.c:2626
+#: src/mainwin.c:2634
 #, c-format
 msgid "%d message selected"
 msgid_plural "%d messages selected"
 msgstr[0] "%d mensagem selecionada"
 msgstr[1] "%d mensagens selecionadas"
 
-#: src/mainwin.c:2653
+#: src/mainwin.c:2661
 msgid "Open Mail Folder"
 msgstr "Abrir pasta de e-mail"
 
-#: src/mainwin.c:2669
+#: src/mainwin.c:2677
 msgid "Open Message"
 msgstr "Abrir mensagem"
 
-#: src/mainwin.c:2676
+#: src/mainwin.c:2684
 msgid "Email messages (*.eml)"
 msgstr "Mensagens de e-mail (*.eml)"
 
-#: src/mainwin.c:2681
+#: src/mainwin.c:2689
 msgid "All files"
 msgstr "Todos os arquivos"
 
-#: src/mainwin.c:2728
+#: src/mainwin.c:2736
 msgid "License: GNU GPL version 3 or later"
 msgstr "Licença: GNU GPL versão 3 ou posterior"
 
-#: src/mainwin.c:2736
+#: src/mainwin.c:2744
 msgid "Lightweight GTK2 email client"
 msgstr "Cliente de e-mail leve em GTK2"
 
-#: src/mainwin.c:3107 src/mainwin.c:4909
+#: src/mainwin.c:3138 src/mainwin.c:5050
 msgid "Reply"
 msgstr "Responder"
 
-#: src/mainwin.c:3109 src/mainwin.c:4911
+#: src/mainwin.c:3140 src/mainwin.c:5052
 msgid "Reply All"
 msgstr "Resp. a todos"
 
-#: src/mainwin.c:3111 src/mainwin.c:4914
+#: src/mainwin.c:3142 src/mainwin.c:5055
 msgid "Forward"
 msgstr "Encaminhar"
 
-#: src/mainwin.c:3114 src/mainwin.c:4917 src/addrbook.c:1368
+#: src/mainwin.c:3145 src/mainwin.c:5058 src/addrbook.c:1368
 msgid "Delete"
 msgstr "Apagar"
 
-#: src/mainwin.c:3218
+#: src/mainwin.c:3249
 msgid "Welcome to PelicanMail!"
 msgstr "Bem-vindo ao PelicanMail!"
 
-#: src/mainwin.c:3220
+#: src/mainwin.c:3251
 msgid ""
-"You have not set up any email account yet. Do you want to do it now? You can"
-" always do it later from the Accounts button."
+"You have not set up any email account yet. Do you want to do it now? You can always do it later from the Accounts button.\n"
+"\n"
+"Coming from another computer? Import the backup made there with File → Export Everything."
 msgstr ""
-"Você ainda não configurou nenhuma conta de e-mail. Quer fazer isso agora? "
-"Você sempre pode fazer depois pelo botão Contas."
+"Você ainda não configurou nenhuma conta de e-mail. Quer fazer isso agora? Sempre pode fazer depois pelo botão Contas.\n"
+"\n"
+"Vindo de outro computador? Importe o backup feito lá com Arquivo → Exportar tudo."
 
-#: src/mainwin.c:3222
+#: src/mainwin.c:3255
 msgid "_Not now"
 msgstr "A_gora não"
 
-#: src/mainwin.c:3223
+#: src/mainwin.c:3256
+msgid "_Import a Backup…"
+msgstr "_Importar um backup…"
+
+#: src/mainwin.c:3257
 msgid "_Set Up an Account"
 msgstr "_Configurar uma conta"
 
-#: src/mainwin.c:3541
+#: src/mainwin.c:3577
 msgid "Offline: the mark will be lost when reconnecting"
 msgstr "Sem conexão: a marca se perde ao reconectar"
 
-#: src/mainwin.c:3728 src/mainwin.c:3750
+#: src/mainwin.c:3764 src/mainwin.c:3786
 msgid "Offline: cannot copy or move messages on the server"
 msgstr "Sem conexão: não é possível copiar nem mover mensagens no servidor"
 
-#: src/mainwin.c:3795
+#: src/mainwin.c:3831
 #, c-format
 msgid "Moving %u message to %s…"
 msgid_plural "Moving %u messages to %s…"
 msgstr[0] "Movendo %u mensagem para %s…"
 msgstr[1] "Movendo %u mensagens para %s…"
 
-#: src/mainwin.c:3797
+#: src/mainwin.c:3833
 #, c-format
 msgid "Copying %u message to %s…"
 msgid_plural "Copying %u messages to %s…"
 msgstr[0] "Copiando %u mensagem para %s…"
 msgstr[1] "Copiando %u mensagens para %s…"
 
-#: src/mainwin.c:3800
+#: src/mainwin.c:3836
 #, c-format
 msgid "%u message moved to %s"
 msgid_plural "%u messages moved to %s"
 msgstr[0] "%u mensagem movida para %s"
 msgstr[1] "%u mensagens movidas para %s"
 
-#: src/mainwin.c:3802
+#: src/mainwin.c:3838
 #, c-format
 msgid "%u message copied to %s"
 msgid_plural "%u messages copied to %s"
 msgstr[0] "%u mensagem copiada para %s"
 msgstr[1] "%u mensagens copiadas para %s"
 
-#: src/mainwin.c:3806
+#: src/mainwin.c:3842
 #, c-format
 msgid "%u of %u messages could not be copied (write error)"
 msgstr "Não foi possível copiar %u de %u mensagens (erro de escrita)"
 
-#: src/mainwin.c:3869 src/mainwin.c:3886
+#: src/mainwin.c:3905 src/mainwin.c:3922
 #, c-format
 msgid "Delete %u message forever?"
 msgid_plural "Delete %u messages forever?"
 msgstr[0] "Apagar %u mensagem para sempre?"
 msgstr[1] "Apagar %u mensagens para sempre?"
 
-#: src/mainwin.c:3871
+#: src/mainwin.c:3907
 msgid "This account has no Trash folder."
 msgstr "Esta conta não tem pasta Lixeira."
 
-#: src/mainwin.c:3872 src/mainwin.c:3888
+#: src/mainwin.c:3908 src/mainwin.c:3924
 msgid "_Delete Forever"
 msgstr "_Apagar para sempre"
 
-#: src/mainwin.c:3959
+#: src/mainwin.c:3995
 msgid "Select a message first"
 msgstr "Primeiro escolha uma mensagem"
 
-#: src/mainwin.c:4087 src/mainwin.c:4768
+#: src/mainwin.c:4123 src/mainwin.c:4909
 msgid "_Reply"
 msgstr "_Responder"
 
-#: src/mainwin.c:4089 src/mainwin.c:4770
+#: src/mainwin.c:4125 src/mainwin.c:4911
 msgid "Reply to _All"
 msgstr "Responder a _todos"
 
-#: src/mainwin.c:4091 src/mainwin.c:4772
+#: src/mainwin.c:4127 src/mainwin.c:4913
 msgid "_Forward"
 msgstr "_Encaminhar"
 
-#: src/mainwin.c:4094
+#: src/mainwin.c:4130
 msgid "Remove _Important Mark"
 msgstr "Remover marca de _importante"
 
-#: src/mainwin.c:4094 src/mainwin.c:4775
+#: src/mainwin.c:4130 src/mainwin.c:4916
 msgid "Mark as _Important"
 msgstr "Marcar como _importante"
 
-#: src/mainwin.c:4097
+#: src/mainwin.c:4133
 msgid "Mark as R_ead"
 msgstr "Marcar como _lida"
 
-#: src/mainwin.c:4097 src/mainwin.c:4777
+#: src/mainwin.c:4133 src/mainwin.c:4918
 msgid "Mark as _Unread"
 msgstr "Marcar como _não lida"
 
-#: src/mainwin.c:4099
+#: src/mainwin.c:4135
 msgid "_Move To"
 msgstr "_Mover para"
 
-#: src/mainwin.c:4103
+#: src/mainwin.c:4139
 msgid "_Copy To"
 msgstr "_Copiar para"
 
-#: src/mainwin.c:4108 src/accountdlg.c:1301
+#: src/mainwin.c:4144 src/accountdlg.c:1301
 msgid "_Delete"
 msgstr "_Excluir"
 
-#: src/mainwin.c:4209
+#: src/mainwin.c:4245
 msgid "This message has no Message-ID: its reply cannot be found"
 msgstr "Esta mensagem não tem Message-ID: não é possível procurar a resposta"
 
-#: src/mainwin.c:4216
+#: src/mainwin.c:4252
 msgid "This account has no Sent folder"
 msgstr "Esta conta não tem pasta de enviados"
 
-#: src/mainwin.c:4219
+#: src/mainwin.c:4255
 #, c-format
 msgid "Looking for your reply in %s…"
 msgstr "Procurando sua resposta em %s…"
 
-#: src/mainwin.c:4227
+#: src/mainwin.c:4263
 msgid "Your reply was not found in the Sent folder"
 msgstr "Sua resposta não foi encontrada na pasta de enviados"
 
-#: src/mainwin.c:4437
+#: src/mainwin.c:4573
 #, c-format
 msgid "%u message → %s"
 msgid_plural "%u messages → %s"
 msgstr[0] "%u mensagem → %s"
 msgstr[1] "%u mensagens → %s"
 
-#: src/mainwin.c:4442
+#: src/mainwin.c:4578
 msgid "_Move Here"
 msgstr "_Mover para cá"
 
-#: src/mainwin.c:4447
+#: src/mainwin.c:4583
 msgid "_Copy Here"
 msgstr "_Copiar para cá"
 
-#: src/mainwin.c:4534
+#: src/mainwin.c:4670
 msgid "Searching the message contents on the server…"
 msgstr "Buscando no conteúdo das mensagens, no servidor…"
 
-#: src/mainwin.c:4536
+#: src/mainwin.c:4672
 msgid ""
 "Offline: the contents cannot be searched, only subject, sender and "
 "recipients"
@@ -779,39 +785,39 @@ msgstr ""
 "Sem conexão: não é possível buscar no conteúdo, só no assunto, remetente e "
 "destinatários"
 
-#: src/mainwin.c:4670
+#: src/mainwin.c:4806
 msgid "Clear the filter (Esc)"
 msgstr "Limpar o filtro (Esc)"
 
-#: src/mainwin.c:4672
+#: src/mainwin.c:4808
 msgid "Show only the messages that contain this text (Ctrl+F)"
 msgstr "Mostrar só as mensagens que contenham este texto (Ctrl+F)"
 
-#: src/mainwin.c:4677
+#: src/mainwin.c:4813
 msgid "_Filter:"
 msgstr "_Filtrar:"
 
-#: src/mainwin.c:4684 src/mainwin.c:5200
+#: src/mainwin.c:4820 src/mainwin.c:5341
 msgid "Subject"
 msgstr "Assunto"
 
-#: src/mainwin.c:4685
+#: src/mainwin.c:4821
 msgid "Sender"
 msgstr "Remetente"
 
-#: src/mainwin.c:4686
+#: src/mainwin.c:4822
 msgid "Recipients"
 msgstr "Destinatários"
 
-#: src/mainwin.c:4686
+#: src/mainwin.c:4822
 msgid "To and Cc"
 msgstr "Para e Cc"
 
-#: src/mainwin.c:4687
+#: src/mainwin.c:4823
 msgid "Contents"
 msgstr "Conteúdo"
 
-#: src/mainwin.c:4688
+#: src/mainwin.c:4824
 msgid ""
 "On IMAP accounts the server searches. On local folders every message is "
 "read, which is slower in big folders."
@@ -819,92 +825,100 @@ msgstr ""
 "Nas contas IMAP o servidor faz a busca. Nas pastas locais cada mensagem é "
 "lida, o que é mais lento em pastas grandes."
 
-#: src/mainwin.c:4731
+#: src/mainwin.c:4867
 msgid "Open _Folder…"
 msgstr "Abrir _pasta…"
 
-#: src/mainwin.c:4733
+#: src/mainwin.c:4869
 msgid "Open _Message…"
 msgstr "Abrir _mensagem…"
 
-#: src/mainwin.c:4736
+#: src/mainwin.c:4872
 msgid "New Fol_der…"
 msgstr "Nova _pasta…"
 
-#: src/mainwin.c:4739
+#: src/mainwin.c:4875
+msgid "_Export Everything…"
+msgstr "_Exportar tudo…"
+
+#: src/mainwin.c:4877
+msgid "_Import…"
+msgstr "_Importar…"
+
+#: src/mainwin.c:4880
 msgid "_Quit"
 msgstr "_Sair"
 
-#: src/mainwin.c:4741
+#: src/mainwin.c:4882
 msgid "_File"
 msgstr "_Arquivo"
 
-#: src/mainwin.c:4746
+#: src/mainwin.c:4887
 msgid "_Accounts…"
 msgstr "_Contas…"
 
-#: src/mainwin.c:4748
+#: src/mainwin.c:4889
 msgid "_New Account…"
 msgstr "_Nova conta…"
 
-#: src/mainwin.c:4751
+#: src/mainwin.c:4892
 msgid "_Filter Messages"
 msgstr "_Filtrar mensagens"
 
-#: src/mainwin.c:4754
+#: src/mainwin.c:4895
 msgid "Address _Book"
 msgstr "_Catálogo de endereços"
 
-#: src/mainwin.c:4760
+#: src/mainwin.c:4901
 msgid "_Edit"
 msgstr "_Editar"
 
-#: src/mainwin.c:4765
+#: src/mainwin.c:4906
 msgid "_Write a Message"
 msgstr "_Escrever uma mensagem"
 
-#: src/mainwin.c:4781
+#: src/mainwin.c:4922
 msgid "_Delete (Del)"
 msgstr "_Apagar (Del)"
 
-#: src/mainwin.c:4783
+#: src/mainwin.c:4924
 msgid "_Message"
 msgstr "_Mensagem"
 
-#: src/mainwin.c:4788
+#: src/mainwin.c:4929
 msgid "Message _Preview"
 msgstr "_Prévia da mensagem"
 
-#: src/mainwin.c:4792
+#: src/mainwin.c:4933
 msgid "_Thumbnails of Attached Images"
 msgstr "_Miniaturas das imagens anexadas"
 
-#: src/mainwin.c:4798
+#: src/mainwin.c:4939
 msgid "_Classic Layout (list on top, message below)"
 msgstr "Layout _clássico (lista em cima, mensagem embaixo)"
 
-#: src/mainwin.c:4799
+#: src/mainwin.c:4940
 msgid "_3-Column Layout"
 msgstr "Layout em _3 colunas"
 
-#: src/mainwin.c:4811
+#: src/mainwin.c:4952
 msgid "_Plain Text in Monospace Font"
 msgstr "_Texto simples em fonte monoespaçada"
 
-#: src/mainwin.c:4813
+#: src/mainwin.c:4954
 msgid "Read and write messages as plain text, with the font chosen below"
 msgstr ""
 "Ler e escrever as mensagens em texto simples, com a fonte escolhida abaixo"
 
-#: src/mainwin.c:4819
+#: src/mainwin.c:4960
 msgid "Plain Text _Font…"
 msgstr "_Fonte do texto simples…"
 
-#: src/mainwin.c:4823
+#: src/mainwin.c:4964
 msgid "Show _HTML When the Message Has It"
 msgstr "Mostrar _HTML quando a mensagem tiver"
 
-#: src/mainwin.c:4825
+#: src/mainwin.c:4966
 msgid ""
 "Otherwise the plain text is shown, and the HTML button over the message "
 "switches"
@@ -912,11 +926,11 @@ msgstr ""
 "Caso contrário, mostra-se o texto simples, e o botão HTML sobre a mensagem "
 "alterna"
 
-#: src/mainwin.c:4831
+#: src/mainwin.c:4972
 msgid "All _Inboxes Together"
 msgstr "Todas as _caixas de entrada juntas"
 
-#: src/mainwin.c:4835
+#: src/mainwin.c:4976
 msgid ""
 "Show the Inboxes of all accounts in one list, with the account of each "
 "message"
@@ -924,152 +938,152 @@ msgstr ""
 "Mostra as caixas de entrada de todas as contas numa só lista, com a conta de"
 " cada mensagem"
 
-#: src/mainwin.c:4841
+#: src/mainwin.c:4982
 msgid "_Normal"
 msgstr "_Normal"
 
-#: src/mainwin.c:4841
+#: src/mainwin.c:4982
 msgid "_Compact"
 msgstr "_Compacta"
 
-#: src/mainwin.c:4841
+#: src/mainwin.c:4982
 msgid "_Very Compact"
 msgstr "_Muito compacta"
 
-#: src/mainwin.c:4851
+#: src/mainwin.c:4992
 msgid "Folder Tree _Density"
 msgstr "_Densidade da árvore de pastas"
 
-#: src/mainwin.c:4857
+#: src/mainwin.c:4998
 msgid "_Reload Folder"
 msgstr "_Recarregar pasta"
 
-#: src/mainwin.c:4859
+#: src/mainwin.c:5000
 msgid "_Get Mail from All Accounts"
 msgstr "_Receber de todas as contas"
 
-#: src/mainwin.c:4862
+#: src/mainwin.c:5003
 msgid "Connection _Log"
 msgstr "_Registro de conexões"
 
-#: src/mainwin.c:4864
+#: src/mainwin.c:5005
 msgid "_View"
 msgstr "_Ver"
 
-#: src/mainwin.c:4869
+#: src/mainwin.c:5010
 msgid "_About"
 msgstr "_Sobre"
 
-#: src/mainwin.c:4871
+#: src/mainwin.c:5012
 msgid "_Help"
 msgstr "Aj_uda"
 
-#: src/mainwin.c:4903
+#: src/mainwin.c:5044
 msgid "Get Mail"
 msgstr "Receber"
 
-#: src/mainwin.c:4904
+#: src/mainwin.c:5045
 msgid "Check for new mail in all accounts (Ctrl+Shift+L)"
 msgstr "Verificar novas mensagens em todas as contas (Ctrl+Shift+L)"
 
-#: src/mainwin.c:4906 src/addrbook.c:1378
+#: src/mainwin.c:5047 src/addrbook.c:1378
 msgid "Write"
 msgstr "Escrever"
 
-#: src/mainwin.c:4907
+#: src/mainwin.c:5048
 msgid "Write a new message (Ctrl+N)"
 msgstr "Escrever uma mensagem nova (Ctrl+N)"
 
-#: src/mainwin.c:4910
+#: src/mainwin.c:5051
 msgid "Reply to the sender (Ctrl+R)"
 msgstr "Responder ao remetente (Ctrl+R)"
 
-#: src/mainwin.c:4912
+#: src/mainwin.c:5053
 msgid "Reply to the sender and all recipients (Ctrl+Shift+R)"
 msgstr "Responder ao remetente e a todos os destinatários (Ctrl+Shift+R)"
 
-#: src/mainwin.c:4915
+#: src/mainwin.c:5056
 msgid "Forward the message (Ctrl+L)"
 msgstr "Encaminhar a mensagem (Ctrl+L)"
 
-#: src/mainwin.c:4918
+#: src/mainwin.c:5059
 msgid "Move to the Trash (Del)"
 msgstr "Mover para a Lixeira (Del)"
 
-#: src/mainwin.c:4921 src/compose.c:1312
+#: src/mainwin.c:5062 src/compose.c:1312
 msgid "Contacts"
 msgstr "Contatos"
 
-#: src/mainwin.c:4922
+#: src/mainwin.c:5063
 msgid "Address book: contacts and groups (Ctrl+Shift+B)"
 msgstr "Catálogo de endereços: contatos e grupos (Ctrl+Shift+B)"
 
-#: src/mainwin.c:4936
+#: src/mainwin.c:5077
 msgid "Inboxes of all accounts together, with the account of each message"
 msgstr ""
 "As caixas de entrada de todas as contas juntas, com a conta de cada mensagem"
 
-#: src/mainwin.c:4943 src/accountdlg.c:1251
+#: src/mainwin.c:5084 src/accountdlg.c:1251
 msgid "Accounts"
 msgstr "Contas"
 
-#: src/mainwin.c:4944
+#: src/mainwin.c:5085
 msgid "Add, edit or delete email accounts"
 msgstr "Adicionar, editar ou excluir contas de e-mail"
 
-#: src/mainwin.c:4959
+#: src/mainwin.c:5100
 msgid "Folders"
 msgstr "Pastas"
 
-#: src/mainwin.c:5161
+#: src/mainwin.c:5302
 msgid "Important: click a row to mark it"
 msgstr "Importante: clique numa linha para marcá-la"
 
-#: src/mainwin.c:5174
+#: src/mainwin.c:5315
 msgid "Replied: click the arrow of a message to open your reply"
 msgstr "Respondida: clique na seta de uma mensagem para abrir sua resposta"
 
-#: src/mainwin.c:5185
+#: src/mainwin.c:5326
 msgid "Sort by attachments"
 msgstr "Ordenar por anexos"
 
-#: src/mainwin.c:5196
+#: src/mainwin.c:5337
 msgid "Sort by signature/encryption"
 msgstr "Ordenar por assinatura/criptografia"
 
-#: src/mainwin.c:5202
+#: src/mainwin.c:5343
 msgid "Date"
 msgstr "Data"
 
-#: src/mainwin.c:5203
+#: src/mainwin.c:5344
 msgid "Size"
 msgstr "Tamanho"
 
-#: src/mainwin.c:5206 src/accountdlg.c:1276
+#: src/mainwin.c:5347 src/accountdlg.c:1276
 msgid "Account"
 msgstr "Conta"
 
-#: src/mainwin.c:5216
+#: src/mainwin.c:5357
 msgid "Messages"
 msgstr "Mensagens"
 
-#: src/mainwin.c:5280
+#: src/mainwin.c:5421
 msgid "Working offline: click to connect"
 msgstr "Sem conexão: clique para conectar"
 
-#: src/mainwin.c:5281
+#: src/mainwin.c:5422
 msgid "Working online: click to work offline"
 msgstr "Conectado: clique para trabalhar sem conexão"
 
-#: src/mainwin.c:5296
+#: src/mainwin.c:5437
 msgid "Working offline: you can read what is already downloaded"
 msgstr "Sem conexão: você pode ler o que já foi baixado"
 
-#: src/mainwin.c:5298
+#: src/mainwin.c:5439
 msgid "Connecting…"
 msgstr "Conectando…"
 
-#: src/mainwin.c:5404
+#: src/mainwin.c:5545
 msgid "Ready. Open a mail folder (Maildir or .eml) with File → Open Folder."
 msgstr ""
 "Pronto. Abra uma pasta de e-mail (Maildir ou .eml) com Arquivo → Abrir "
@@ -2586,3 +2600,190 @@ msgstr "_Seguir o final"
 #: src/logwin.c:230
 msgid "Only _errors"
 msgstr "Só _erros"
+
+#: src/backup.c:110
+#, c-format
+msgid "%s written"
+msgstr "%s gravados"
+
+#: src/backup.c:306
+#, c-format
+msgid "Include the local copy of the messages (%s)"
+msgstr "Incluir a cópia local das mensagens (%s)"
+
+#: src/backup.c:344 src/backup.c:524
+msgid "Export Everything"
+msgstr "Exportar tudo"
+
+#: src/backup.c:347
+msgid "_Export…"
+msgstr "_Exportar…"
+
+#: src/backup.c:353
+msgid ""
+"Saves everything PelicanMail keeps in one file: accounts, preferences, "
+"accepted certificates, the address book and the local copy of the messages. "
+"On the new computer, open it with File → Import…"
+msgstr ""
+"Guarda num único arquivo tudo o que o PelicanMail tem: contas, preferências,"
+" certificados aceitos, o catálogo de endereços e a cópia local das "
+"mensagens. No computador novo, abra com Arquivo → Importar…"
+
+#: src/backup.c:362
+msgid "Include the local copy of the messages (calculating…)"
+msgstr "Incluir a cópia local das mensagens (calculando…)"
+
+#: src/backup.c:364
+msgid ""
+"Without it the new computer downloads the messages from the server again"
+msgstr "Sem ela, o computador novo baixa as mensagens do servidor de novo"
+
+#: src/backup.c:370
+msgid "Without passwords: the new computer asks for them when connecting"
+msgstr "Sem senhas: o computador novo pede ao conectar"
+
+#: src/backup.c:373
+msgid "With the passwords (the file is always encrypted)"
+msgstr "Com as senhas (o arquivo vai sempre cifrado)"
+
+#: src/backup.c:379
+msgid "Encrypt the backup with a passphrase"
+msgstr "Cifrar o backup com uma frase-senha"
+
+#: src/backup.c:390
+msgid "_Passphrase:"
+msgstr "_Frase-senha:"
+
+#: src/backup.c:395
+msgid "_Repeat:"
+msgstr "_Repetir:"
+
+#: src/backup.c:405
+msgid ""
+"<small>Encrypted with GnuPG (AES-256). Without the passphrase it cannot be "
+"opened: there is no way to recover it. By hand: <tt>gpg -d FILE | tar "
+"xz</tt></small>"
+msgstr ""
+"<small>Cifrado com GnuPG (AES-256). Sem a frase não abre: não há como "
+"recuperá-la. À mão: <tt>gpg -d ARQUIVO | tar xz</tt></small>"
+
+#: src/backup.c:408
+msgid ""
+"<small>GnuPG is not installed: the backup cannot be encrypted, so it does "
+"not include the passwords.</small>"
+msgstr ""
+"<small>O GnuPG não está instalado: o backup não pode ser cifrado, então não "
+"leva as senhas.</small>"
+
+#: src/backup.c:437
+msgid "The passphrases are not the same"
+msgstr "As frases não coincidem"
+
+#: src/backup.c:441
+msgid "The passphrase is too short"
+msgstr "A frase é curta demais"
+
+#: src/backup.c:442
+msgid "Use at least 8 characters; several words are better."
+msgstr "Use pelo menos 8 caracteres; melhor várias palavras."
+
+#: src/backup.c:453
+msgid "Save the Backup"
+msgstr "Salvar o backup"
+
+#: src/backup.c:524
+msgid "Saving the backup…"
+msgstr "Salvando o backup…"
+
+#: src/backup.c:541
+#, c-format
+msgid "Backup saved (%s)"
+msgstr "Backup salvo (%s)"
+
+#: src/backup.c:543
+msgid "Keep the passphrase: without it the backup cannot be opened."
+msgstr "Guarde a frase: sem ela o backup não abre."
+
+#: src/backup.c:544
+msgid ""
+"The file is not encrypted: it has your messages, keep it in a safe place."
+msgstr ""
+"O arquivo não está cifrado: tem suas mensagens, guarde-o em lugar seguro."
+
+#: src/backup.c:549
+msgid "Could not save the backup"
+msgstr "Não foi possível salvar o backup"
+
+#: src/backup.c:582
+msgid "Encrypted Backup"
+msgstr "Backup cifrado"
+
+#: src/backup.c:587
+#, c-format
+msgid "Passphrase of %s:"
+msgstr "Frase-senha de %s:"
+
+#: src/backup.c:639 src/backup.c:698
+msgid "Import a Backup"
+msgstr "Importar um backup"
+
+#: src/backup.c:649
+msgid "PelicanMail backups"
+msgstr "Backups do PelicanMail"
+
+#: src/backup.c:666
+msgid "The backup is encrypted, but GnuPG is not installed"
+msgstr "O backup está cifrado, mas o GnuPG não está instalado"
+
+#: src/backup.c:667
+msgid "Install gnupg2 and try again."
+msgstr "Instale o gnupg2 e tente de novo."
+
+#: src/backup.c:682 src/backup.c:710
+msgid "Could not import the backup"
+msgstr "Não foi possível importar o backup"
+
+#: src/backup.c:698
+msgid "Opening the backup…"
+msgstr "Abrindo o backup…"
+
+#: src/backup.c:705
+msgid "The file is not a PelicanMail backup."
+msgstr "O arquivo não é um backup do PelicanMail."
+
+#: src/backup.c:711
+msgid "Wrong passphrase, or the file is damaged."
+msgstr "Frase incorreta, ou o arquivo está danificado."
+
+#: src/backup.c:720
+#, c-format
+msgid "Import %u account?"
+msgid_plural "Import %u accounts?"
+msgstr[0] "Importar %u conta?"
+msgstr[1] "Importar %u contas?"
+
+#: src/backup.c:725
+#, c-format
+msgid ""
+"%s\n"
+"They replace the accounts, preferences and messages of this computer. What is here now is kept aside, next to %s, with «.antes-» and the date in the name.\n"
+"\n"
+"PelicanMail restarts to use them."
+msgstr ""
+"%s\n"
+"Substituem as contas, preferências e mensagens deste computador. O que há agora fica guardado ao lado de %s, com «.antes-» e a data no nome.\n"
+"\n"
+"O PelicanMail reinicia para usá-las."
+
+#: src/backup.c:730
+#, c-format
+msgid ""
+"%s\n"
+"PelicanMail restarts to use them."
+msgstr ""
+"%s\n"
+"O PelicanMail reinicia para usá-las."
+
+#: src/backup.c:733
+msgid "_Import and Restart"
+msgstr "_Importar e reiniciar"

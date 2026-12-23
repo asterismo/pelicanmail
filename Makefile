@@ -32,7 +32,7 @@ SRC = src/main.c src/tbstyle.c src/crypto.c src/mainwin.c src/msgview.c src/mess
       src/account.c src/accountdlg.c src/probe.c \
       src/imap.c src/mailsync.c src/icons.c src/smtp.c src/compose.c src/addrbook.c src/localstore.c \
       src/summary.c src/msglist.c src/single.c \
-      src/prefs.c src/bodyview.c src/netlog.c src/logwin.c
+      src/prefs.c src/bodyview.c src/netlog.c src/logwin.c src/backup.c
 OBJ = $(SRC:.c=.o)
 
 ICON_SIZES = 16 22 24 32 48 64 128 256

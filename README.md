@@ -91,6 +91,20 @@ igual.
   **Nunca registra contraseñas** (`AUTHENTICATE PLAIN ********`) ni el
   contenido de los mensajes (de un APPEND o un DATA queda solo el tamaño).
   Guarda las últimas 5000 líneas, solo en memoria.
+- **Mudarse de PC**: *Archivo → Exportar todo…* guarda en un solo archivo
+  las cuentas, preferencias, certificados aceptados, la libreta y (si se
+  quiere) la copia local de los mensajes, para no volver a bajarlos.
+  - Las **contraseñas** van solo si se pide, y entonces el archivo va
+    siempre **cifrado** con una frase (GnuPG, AES-256). Sin contraseñas
+    también se puede cifrar; la PC nueva las pide al conectar.
+  - En la PC nueva: *Archivo → Importar…* (o el botón del mensaje de
+    bienvenida). Lo que hubiera se guarda aparte (`~/.config/pelicanmail.antes-FECHA`)
+    y PelicanMail se reinicia con los datos importados.
+  - A mano, sin PelicanMail: `gpg -d respaldo.tar.gz.gpg | tar xz`
+    (adentro hay `config/` y `datos/`, y un `LEEME.txt`).
+  - tar y gpg corren aparte: una caché de varios GB no pasa por la
+    memoria del programa. La frase va por un descriptor, nunca en la
+    línea de comandos.
 - **Una sola ventana**: si se abre PelicanMail otra vez (desde el menú o
   con un `.eml`), se trae al frente la que ya estaba abierta.
 - Lee carpetas **Maildir** (`cur/`, `new/`), carpetas **MH** como las de
@@ -422,8 +436,8 @@ programa y se carga solo para él: no hace falta instalar nada. Si tenés
 3. ~~IMAP: TLS/STARTTLS, carpetas, caché Maildir, leído/no leído~~ ✔
 4. ~~Redactar y enviar (SMTP), firmar y cifrar, borradores, corrector;
    importantes, mover y borrar; sin conexión~~ ✔
-5. Respaldo completo de una cuenta en `.tar.gz` (carpetas, mensajes y
-   configuración) y restaurarlo; panel de cuentas
+5. ~~Respaldo completo en `.tar.gz` (cuentas, configuración y mensajes) y
+   restaurarlo~~ ✔; panel de cuentas
 6. ~~Carpetas grandes (40–50 mil mensajes): índice por carpeta y menos
    memoria~~ ✔
 7. IDLE (correo instantáneo), POP3
@@ -462,6 +476,7 @@ src/bodyview.c  cuerpo del mensaje: enlaces, citas y la vista HTML
 src/prefs.c     preferencias de lectura (texto plano, fuente, HTML)
 src/netlog.c    registro de conexiones en memoria (sin contraseñas)
 src/logwin.c    ventana del registro de conexiones
+src/backup.c    exportar e importar todo (tar + gpg simétrico)
 src/compose.c   ventana de redacción: responder, reenviar, adjuntos,
                 firmar y cifrar, borradores, corrector, direcciones
 src/icons.c     íconos chicos en pixel art (clip, candado, sello, cable,

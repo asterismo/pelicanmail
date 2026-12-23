@@ -19,6 +19,9 @@
 #include "attach.h"
 #include "account.h"
 #include "single.h"
+#include "backup.h"
+#include <unistd.h>
+#include <errno.h>
 #include "i18n.h"
 
 #ifndef DATADIR
@@ -157,5 +160,14 @@ main(int argc, char **argv)
     mainwin_start_sync(mw);         /* conectar las cuentas IMAP */
     gtk_main();
     g_mime_shutdown();
+    if (backup_finish()) {
+        /* se importó un respaldo: volver a arrancar con los datos nuevos */
+        /* la ruta real (no /proc/self/exe: el proceso se llamaría «exe») */
+        char *self = g_file_read_link("/proc/self/exe", NULL);
+        if (self)
+            execv(self, argv);
+        execvp(argv[0], argv);
+        g_printerr("PelicanMail: no se pudo volver a arrancar: %s\n", g_strerror(errno));
+    }
     return 0;
 }
