@@ -27,6 +27,7 @@
 #include "bodyview.h"
 #include "netlog.h"
 #include "logwin.h"
+#include "backup.h"
 #ifdef __GLIBC__
 #include <malloc.h>
 #endif
@@ -586,6 +587,8 @@ progress_idle(gpointer data)
 
 static void refresh_view(MainWin *mw, gboolean keep_scroll);
 static void drag_stop_timers(MainWin *mw);
+static void on_export_all(GtkWidget *w, MainWin *mw);
+static void on_import(GtkWidget *w, MainWin *mw);
 static char *folder_label_imap(const char *folder);
 static gboolean split_imap_key(const char *key, char **acc, char **folder);
 static void on_menu_new_folder(GtkWidget *w, MainWin *mw);
@@ -2770,6 +2773,28 @@ on_quit(GtkWidget *w, MainWin *mw)
     gtk_main_quit();
 }
 
+/* ---------- exportar e importar todo ---------- */
+
+static void
+on_export_all(GtkWidget *w, MainWin *mw)
+{
+    addrbook_flush();   /* que la libreta del respaldo esté al día */
+    save_split(mw);
+    backup_export(GTK_WINDOW(mw->window));
+}
+
+static void
+import_quit(gpointer data)
+{
+    on_quit(NULL, data);
+}
+
+static void
+on_import(GtkWidget *w, MainWin *mw)
+{
+    backup_import(GTK_WINDOW(mw->window), import_quit, mw);
+}
+
 /* ---------- orden de la lista (se recuerda entre sesiones) ---------- */
 
 static char *
@@ -3224,8 +3249,11 @@ mainwin_first_run(MainWin *mw)
                                _("Welcome to PelicanMail!"));
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),
         _("You have not set up any email account yet. Do you want to do it "
-          "now? You can always do it later from the Accounts button."));
+          "now? You can always do it later from the Accounts button.\n\n"
+          "Coming from another computer? Import the backup made there with "
+          "File → Export Everything."));
     gtk_dialog_add_buttons(GTK_DIALOG(d), _("_Not now"), GTK_RESPONSE_CANCEL,
+                           _("_Import a Backup…"), GTK_RESPONSE_APPLY,
                            _("_Set Up an Account"), GTK_RESPONSE_ACCEPT, NULL);
     gtk_dialog_set_default_response(GTK_DIALOG(d), GTK_RESPONSE_ACCEPT);
     r = gtk_dialog_run(GTK_DIALOG(d));
@@ -3241,6 +3269,8 @@ mainwin_first_run(MainWin *mw)
 
     if (r == GTK_RESPONSE_ACCEPT)
         on_new_account(NULL, mw);
+    else if (r == GTK_RESPONSE_APPLY)
+        on_import(NULL, mw);
 out:
     g_key_file_free(kf);
     g_free(path);
@@ -4841,6 +4871,11 @@ build_menubar(MainWin *mw, GtkAccelGroup *accel)
     gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
     add_menu_item(m, GTK_STOCK_NEW, _("New Fol_der…"), accel, 0, 0,
                   G_CALLBACK(on_menu_new_folder), mw);
+    gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
+    add_menu_item(m, GTK_STOCK_SAVE_AS, _("_Export Everything…"), accel, 0, 0,
+                  G_CALLBACK(on_export_all), mw);
+    add_menu_item(m, GTK_STOCK_OPEN, _("_Import…"), accel, 0, 0,
+                  G_CALLBACK(on_import), mw);
     gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
     add_menu_item(m, GTK_STOCK_QUIT, _("_Quit"), accel, GDK_KEY_q,
                   GDK_CONTROL_MASK, G_CALLBACK(on_quit), mw);
