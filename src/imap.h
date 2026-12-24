@@ -70,6 +70,11 @@ GPtrArray *imap_list(ImapConn *c, GError **err);                 /* ImapFolder* 
 gboolean   imap_select(ImapConn *c, const char *raw, gboolean readonly,
                        ImapSelect *out, GError **err);
 GPtrArray *imap_fetch_infos(ImapConn *c, GError **err);          /* ImapMsgInfo* */
+/* Tamaño y cantidad de adjuntos (por BODYSTRUCTURE) sin bajar nada más;
+ * -1 si el servidor no lo dio */
+typedef void (*ImapInfoFunc)(guint32 uid, gint64 size, gint attachments, gpointer user);
+gboolean   imap_fetch_infos_struct(ImapConn *c, const guint32 *uids, guint n, ImapInfoFunc each,
+                                   gpointer user, GError **err);
 /* Descarga encabezados (headers_only) o el mensaje entero de un UID */
 GBytes    *imap_fetch_uid(ImapConn *c, guint32 uid, gboolean headers_only, GError **err);
 /* Descarga varios UIDs en tandas; llama a 'each' por cada mensaje */

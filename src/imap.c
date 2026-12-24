@@ -1143,6 +1143,160 @@ imap_fetch_uid(ImapConn *c, guint32 uid, gboolean headers_only, GError **err)
 
 #define FETCH_BATCH 50
 
+/* ---------- BODYSTRUCTURE: cuántos adjuntos tiene ---------- */
+
+static const char *
+istr(Item *it)
+{
+    return it && (it->type == IT_ATOM || it->type == IT_STRING) ? it->str : NULL;
+}
+
+/* ¿la lista de parámetros («("name" "x.pdf" ...)») tiene un nombre? */
+static gboolean
+params_have_name(Item *params)
+{
+    guint i;
+    if (!params || params->type != IT_LIST)
+        return FALSE;
+    for (i = 0; i + 1 < params->list->len; i += 2) {
+        const char *k = istr(params->list->pdata[i]);
+        if (k && (!g_ascii_strcasecmp(k, "name") || !g_ascii_strcasecmp(k, "filename") ||
+                  !g_ascii_strncasecmp(k, "name*", 5) || !g_ascii_strncasecmp(k, "filename*", 9)))
+            return TRUE;
+    }
+    return FALSE;
+}
+
+/* Mismo criterio que msg_attachments(): partes con disposición
+ * «attachment», con nombre de archivo, o que no son texto; no cuenta el
+ * primer texto (el cuerpo), la versión HTML de una alternativa ni las
+ * firmas/cifrado de PGP/MIME. */
+static void
+count_parts(Item *b, const char *parent_sub, gboolean *body_seen, guint *n)
+{
+    const char *type, *sub;
+    guint       disp_at;
+    Item       *disp;
+    gboolean    named;
+
+    if (!b || b->type != IT_LIST || !b->list->len)
+        return;
+    if (((Item *) b->list->pdata[0])->type == IT_LIST) {
+        /* multiparte: partes… subtipo [extensiones] */
+        guint i;
+        const char *ms = NULL;
+        for (i = 0; i < b->list->len && ((Item *) b->list->pdata[i])->type == IT_LIST; i++)
+            ;
+        ms = i < b->list->len ? istr(b->list->pdata[i]) : NULL;
+        if (ms && (!g_ascii_strcasecmp(ms, "signed") || !g_ascii_strcasecmp(ms, "encrypted"))) {
+            /* lo de adentro es la firma o el mensaje cifrado */
+            count_parts(b->list->pdata[0], ms, body_seen, n);
+            return;
+        }
+        for (i = 0; i < b->list->len && ((Item *) b->list->pdata[i])->type == IT_LIST; i++)
+            count_parts(b->list->pdata[i], ms, body_seen, n);
+        return;
+    }
+    if (b->list->len < 7)
+        return;
+    type = istr(b->list->pdata[0]);
+    sub = istr(b->list->pdata[1]);
+    if (!type)
+        return;
+    /* dónde está la disposición según el tipo */
+    if (!g_ascii_strcasecmp(type, "text"))
+        disp_at = 9;
+    else if (!g_ascii_strcasecmp(type, "message") && sub && !g_ascii_strcasecmp(sub, "rfc822"))
+        disp_at = 11;
+    else
+        disp_at = 8;
+    disp = disp_at < b->list->len ? b->list->pdata[disp_at] : NULL;
+    named = params_have_name(b->list->pdata[2]);
+    if (disp && disp->type == IT_LIST && disp->list->len >= 1) {
+        const char *d = istr(disp->list->pdata[0]);
+        if (d && !g_ascii_strcasecmp(d, "attachment")) {
+            (*n)++;
+            return;
+        }
+        if (disp->list->len >= 2 && params_have_name(disp->list->pdata[1]))
+            named = TRUE;
+    }
+    if (!g_ascii_strcasecmp(type, "application") && sub &&
+        (!g_ascii_strcasecmp(sub, "pgp-signature") || !g_ascii_strcasecmp(sub, "pgp-encrypted") ||
+         !g_ascii_strcasecmp(sub, "pkcs7-signature")))
+        return;
+    if (!g_ascii_strcasecmp(type, "text") && !named) {
+        if (!*body_seen) {
+            *body_seen = TRUE;   /* el cuerpo */
+            return;
+        }
+        if (parent_sub && !g_ascii_strcasecmp(parent_sub, "alternative"))
+            return;              /* la versión HTML */
+    }
+    if (named || g_ascii_strcasecmp(type, "text"))
+        (*n)++;
+}
+
+static guint
+bodystructure_attachments(Item *bs)
+{
+    gboolean body_seen = FALSE;
+    guint    n = 0;
+    count_parts(bs, NULL, &body_seen, &n);
+    return n;
+}
+
+/* Encabezados con dos líneas propias al principio, para que la lista
+ * muestre el tamaño real y el clip sin tener el mensaje entero */
+static GBytes *
+header_with_info(Item *hdr, Item *size, Item *bs)
+{
+    GString *g = g_string_sized_new(hdr->len + 96);
+    if (size && size->str)
+        g_string_append_printf(g, "X-PelicanMail-Size: %s\r\n", size->str);
+    if (bs)
+        g_string_append_printf(g, "X-PelicanMail-Adjuntos: %u\r\n", bodystructure_attachments(bs));
+    g_string_append_len(g, hdr->str, hdr->len);
+    return g_string_free_to_bytes(g);
+}
+
+gboolean
+imap_fetch_infos_struct(ImapConn *c, const guint32 *uids, guint n, ImapInfoFunc each,
+                        gpointer user, GError **err)
+{
+    guint start;
+
+    for (start = 0; start < n; start += 500) {
+        GString   *set = g_string_new(NULL);
+        GPtrArray *u = NULL;
+        guint      i, end = MIN(n, start + 500);
+
+        for (i = start; i < end; i++)
+            g_string_append_printf(set, i > start ? ",%u" : "%u", uids[i]);
+        if (!command(c, &u, err, "UID FETCH %s (UID RFC822.SIZE BODYSTRUCTURE)", set->str)) {
+            g_string_free(set, TRUE);
+            return FALSE;
+        }
+        g_string_free(set, TRUE);
+        for (i = 0; i < u->len; i++) {
+            Response   *r = u->pdata[i];
+            const char *w = item_str(r->items, 2);
+            Item       *uidv, *sz, *bs;
+            if (!w || g_ascii_strcasecmp(w, "FETCH") || r->items->len < 4)
+                continue;
+            uidv = fetch_value(r->items->pdata[3], "UID");
+            sz = fetch_value(r->items->pdata[3], "RFC822.SIZE");
+            bs = fetch_value(r->items->pdata[3], "BODYSTRUCTURE");
+            if (uidv && uidv->str)
+                each(strtoul(uidv->str, NULL, 10),
+                     sz && sz->str ? g_ascii_strtoll(sz->str, NULL, 10) : -1,
+                     bs ? (gint) bodystructure_attachments(bs) : -1, user);
+        }
+        g_ptr_array_free(u, TRUE);
+    }
+    return TRUE;
+}
+
 gboolean
 imap_fetch_many(ImapConn *c, const guint32 *uids, guint n, gboolean headers_only,
                 ImapEachFunc each, gpointer user, GError **err)
@@ -1157,8 +1311,9 @@ imap_fetch_many(ImapConn *c, const guint32 *uids, guint n, gboolean headers_only
 
         for (i = start; i < end; i++)
             g_string_append_printf(set, i > start ? ",%u" : "%u", uids[i]);
-        if (!command(c, &u, err, "UID FETCH %s (UID BODY.PEEK[%s])", set->str,
-                     headers_only ? "HEADER" : "")) {
+        if (!command(c, &u, err, headers_only
+                         ? "UID FETCH %s (UID RFC822.SIZE BODYSTRUCTURE BODY.PEEK[HEADER])"
+                         : "UID FETCH %s (UID BODY.PEEK[])", set->str)) {
             g_string_free(set, TRUE);
             return FALSE;
         }
@@ -1172,7 +1327,10 @@ imap_fetch_many(ImapConn *c, const guint32 *uids, guint n, gboolean headers_only
             uidv = fetch_value(r->items->pdata[3], "UID");
             v = fetch_value(r->items->pdata[3], key);
             if (uidv && uidv->str && v && v->str) {
-                GBytes *b = g_bytes_new(v->str, v->len);
+                GBytes *b = headers_only
+                    ? header_with_info(v, fetch_value(r->items->pdata[3], "RFC822.SIZE"),
+                                       fetch_value(r->items->pdata[3], "BODYSTRUCTURE"))
+                    : g_bytes_new(v->str, v->len);
                 each(strtoul(uidv->str, NULL, 10), b, user);
                 g_bytes_unref(b);
             }

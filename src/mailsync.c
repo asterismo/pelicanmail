@@ -495,6 +495,79 @@ save_full(guint32 uid, GBytes *data, gpointer user)
     }
 }
 
+/* Copias de solo encabezados de versiones anteriores: no traían el tamaño
+ * ni los adjuntos del mensaje entero (la lista mostraba unos cientos de
+ * bytes y sin clip). Se piden al servidor (RFC822.SIZE y BODYSTRUCTURE,
+ * que es poco) y se anotan al principio. Una sola vez por carpeta. */
+typedef struct {
+    const char *dir;
+    GHashTable *hdrs;
+    guint       done;
+} Annotate;
+
+static void
+annotate_one(guint32 uid, gint64 size, gint natt, gpointer user)
+{
+    Annotate   *a = user;
+    const char *name = g_hash_table_lookup(a->hdrs, GUINT_TO_POINTER(uid));
+    char       *p, *data = NULL;
+    gsize       len;
+
+    if (!name || size < 0)
+        return;
+    p = g_build_filename(a->dir, ".encabezados", name, NULL);
+    if (g_file_get_contents(p, &data, &len, NULL) && !g_str_has_prefix(data, "X-PelicanMail-Size:")) {
+        GString *g = g_string_sized_new(len + 80);
+        GBytes  *b;
+        g_string_append_printf(g, "X-PelicanMail-Size: %" G_GINT64_FORMAT "\r\n", size);
+        if (natt >= 0)
+            g_string_append_printf(g, "X-PelicanMail-Adjuntos: %d\r\n", natt);
+        g_string_append_len(g, data, len);
+        b = g_string_free_to_bytes(g);
+        g_free(write_atomic(a->dir, ".encabezados", name, b));
+        g_bytes_unref(b);
+        a->done++;
+    }
+    g_free(data);
+    g_free(p);
+}
+
+static void
+annotate_old_headers(Worker *w, const char *dir, const char *estado, GHashTable *hdrs,
+                     GArray *fresh)
+{
+    GKeyFile      *kf = load_kf(estado);
+    GHashTable    *skip = g_hash_table_new(g_direct_hash, g_direct_equal);
+    GArray        *uids = g_array_new(FALSE, FALSE, sizeof(guint32));
+    GHashTableIter it;
+    gpointer       k;
+    Annotate       a = { dir, hdrs, 0 };
+    guint          i;
+
+    if (g_key_file_get_integer(kf, "estado", "encabezados_v", NULL) >= 2) {
+        g_key_file_free(kf);
+        g_hash_table_destroy(skip);
+        g_array_free(uids, TRUE);
+        return;
+    }
+    for (i = 0; i < fresh->len; i++)   /* recién bajados: ya vienen anotados */
+        g_hash_table_add(skip, GUINT_TO_POINTER(g_array_index(fresh, guint32, i)));
+    g_hash_table_iter_init(&it, hdrs);
+    while (g_hash_table_iter_next(&it, &k, NULL))
+        if (!g_hash_table_contains(skip, k)) {
+            guint32 u = GPOINTER_TO_UINT(k);
+            g_array_append_val(uids, u);
+        }
+    if (!uids->len ||
+        imap_fetch_infos_struct(w->conn, (guint32 *) uids->data, uids->len, annotate_one, &a, NULL)) {
+        g_key_file_set_integer(kf, "estado", "encabezados_v", 2);
+        save_kf(kf, estado);
+    }
+    g_key_file_free(kf);
+    g_hash_table_destroy(skip);
+    g_array_free(uids, TRUE);
+}
+
 static void
 save_hdr(guint32 uid, GBytes *data, gpointer user)
 {
@@ -610,6 +683,8 @@ do_folder(Worker *w, const char *folder, GError **err)
                              save_hdr, &fc, err);
         emit(SYNC_EV_FOLDER, w->id, folder, 0, NULL, NULL);
     }
+    if (ok)
+        annotate_old_headers(w, dir, estado, hdrs, need_hdr);
     if (ok && need_full->len) {
         fc.done = 0; fc.total = need_full->len;
         ok = imap_fetch_many(w->conn, (guint32 *) need_full->data, need_full->len, FALSE,

@@ -258,6 +258,9 @@ igual.
   - **Caché local en Maildir**, en `~/.local/share/pelicanmail/<cuenta>/`:
     encabezados de todo y mensajes completos de los últimos 30 días; los
     más viejos se bajan al abrirlos. Sin conexión se ve la copia local.
+    De los que solo tienen encabezados, el servidor informa el tamaño real
+    y la estructura (`RFC822.SIZE` y `BODYSTRUCTURE`), así la lista muestra
+    el tamaño y el clip de adjuntos sin bajar el mensaje.
   - **Certificados**: se verifican con las autoridades del sistema. Si uno
     no es confiable (por ejemplo, autofirmado) se muestra su huella SHA-256
     y se puede confiar en ese certificado puntual.
