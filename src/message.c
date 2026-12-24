@@ -556,12 +556,21 @@ msg_summary_new(const char *path)
     dt = g_mime_message_get_date(msg);
     s->date = dt ? g_date_time_to_unix(dt) : 0;
     {
-        GStatBuf st;
-        s->size = (g_stat(path, &st) == 0) ? (gint64) st.st_size : 0;
+        /* copia de solo encabezados (mailsync): el tamaño y los adjuntos
+         * del mensaje entero vienen anotados por el servidor */
+        const char *xs = g_mime_object_get_header(GMIME_OBJECT(msg), "X-PelicanMail-Size");
+        const char *xa = g_mime_object_get_header(GMIME_OBJECT(msg), "X-PelicanMail-Adjuntos");
+        GStatBuf    st;
+        s->size = xs ? g_ascii_strtoll(xs, NULL, 10)
+                     : (g_stat(path, &st) == 0) ? (gint64) st.st_size : 0;
+        if (xa) {
+            s->n_attach = (guint) g_ascii_strtoull(xa, NULL, 10);
+        } else {
+            att = msg_attachments(msg);
+            s->n_attach = att->len;
+            g_ptr_array_free(att, TRUE);
+        }
     }
-    att = msg_attachments(msg);
-    s->n_attach = att->len;
-    g_ptr_array_free(att, TRUE);
     s->crypto = msg_crypto_kind(msg);
 
     g_object_unref(msg);
