@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pelicanmail\n"
 "Report-Msgid-Bugs-To: https://github.com/asterismo/pelicanmail/issues\n"
-"POT-Creation-Date: 2026-12-23 16:26-0300\n"
+"POT-Creation-Date: 2026-12-25 13:28-0300\n"
 "PO-Revision-Date: 2026-12-07 20:00-0300\n"
 "Last-Translator: Santiago Roland Alvarez (@asterismo)\n"
 "Language-Team: Portuguese\n"
@@ -226,8 +226,8 @@ msgstr "%s%s<b>Senha de %s</b> (%s em %s):"
 msgid "_Remember the password"
 msgstr "_Lembrar a senha"
 
-#: src/mainwin.c:1246 src/mainwin.c:3699 src/mainwin.c:3708 src/mailsync.c:622
-#: src/mailsync.c:1768
+#: src/mainwin.c:1246 src/mainwin.c:3699 src/mainwin.c:3708 src/mailsync.c:699
+#: src/mailsync.c:2004
 msgid "Inbox"
 msgstr "Caixa de entrada"
 
@@ -244,12 +244,12 @@ msgstr "Sem conexão: mostrando a cópia local"
 msgid "Downloading the message…"
 msgstr "Baixando a mensagem…"
 
-#: src/mainwin.c:1372 src/imap.c:531 src/compose.c:940
+#: src/mainwin.c:1372 src/imap.c:531 src/compose.c:938
 #, c-format
 msgid "The certificate of %s is not trusted"
 msgstr "O certificado de %s não é confiável"
 
-#: src/mainwin.c:1374 src/compose.c:943
+#: src/mainwin.c:1374 src/compose.c:941
 #, c-format
 msgid ""
 "%s\n"
@@ -264,7 +264,7 @@ msgstr ""
 "\n"
 "Se alguém interceptou a conexão, poderia ler sua senha e seus e-mails. Confie só se souber que o servidor usa este certificado (por exemplo, um autoassinado do seu provedor ou da sua instituição) e se comparou a impressão digital."
 
-#: src/mainwin.c:1380 src/compose.c:949
+#: src/mainwin.c:1380 src/compose.c:947
 msgid "_Trust this certificate"
 msgstr "_Confiar neste certificado"
 
@@ -1010,7 +1010,7 @@ msgstr "Encaminhar a mensagem (Ctrl+L)"
 msgid "Move to the Trash (Del)"
 msgstr "Mover para a Lixeira (Del)"
 
-#: src/mainwin.c:5062 src/compose.c:1312
+#: src/mainwin.c:5062 src/compose.c:1310
 msgid "Contacts"
 msgstr "Contatos"
 
@@ -1089,11 +1089,11 @@ msgstr ""
 "Pronto. Abra uma pasta de e-mail (Maildir ou .eml) com Arquivo → Abrir "
 "pasta."
 
-#: src/msgview.c:20 src/compose.c:1649
+#: src/msgview.c:20 src/compose.c:1647
 msgid "From:"
 msgstr "De:"
 
-#: src/msgview.c:20 src/msgview.c:726 src/msgview.c:743 src/compose.c:1653
+#: src/msgview.c:20 src/msgview.c:726 src/msgview.c:743 src/compose.c:1651
 msgid "To:"
 msgstr "Para:"
 
@@ -1101,7 +1101,7 @@ msgstr "Para:"
 msgid "Cc:"
 msgstr "Cc:"
 
-#: src/msgview.c:20 src/compose.c:1650
+#: src/msgview.c:20 src/compose.c:1648
 msgid "Date:"
 msgstr "Data:"
 
@@ -1951,80 +1951,85 @@ msgstr "Usuário ou senha incorretos (%s)"
 msgid "The server did not return message %u"
 msgstr "O servidor não devolveu a mensagem %u"
 
-#: src/mailsync.c:360
+#: src/mailsync.c:362
 #, c-format
 msgid "Connecting to %s…"
 msgstr "Conectando a %s…"
 
-#: src/mailsync.c:378 src/mailsync.c:380 src/mailsync.c:818
+#: src/mailsync.c:380 src/mailsync.c:382 src/mailsync.c:895
 msgid "Unknown error"
 msgstr "Erro desconhecido"
 
-#: src/mailsync.c:491
+#: src/mailsync.c:493
 #, c-format
 msgid "Downloading %u of %u…"
 msgstr "Baixando %u de %u…"
 
-#: src/mailsync.c:506
+#: src/mailsync.c:581
 #, c-format
 msgid "Downloading headers: %u of %u…"
 msgstr "Baixando cabeçalhos: %u de %u…"
 
-#: src/mailsync.c:623
+#: src/mailsync.c:700
 #, c-format
 msgid "%s up to date (%u unread)"
 msgstr "%s atualizada (%u não lidas)"
 
-#: src/mailsync.c:821
+#: src/mailsync.c:898
 #, c-format
 msgid "Quota: %llu of %llu KiB used"
 msgstr "Cota: %llu de %llu KiB usados"
 
-#: src/mailsync.c:927
+#: src/mailsync.c:1004 src/mailsync.c:1396
 #, c-format
 msgid "Folder created: %s"
 msgstr "Pasta criada: %s"
 
-#: src/mailsync.c:930
+#: src/mailsync.c:1007
 #, c-format
 msgid "Folder «%s» created"
 msgstr "Pasta «%s» criada"
 
-#: src/mailsync.c:964
+#: src/mailsync.c:1041
 #, c-format
 msgid "Folder «%s» deleted"
 msgstr "Pasta «%s» apagada"
 
-#: src/mailsync.c:996
+#: src/mailsync.c:1073
 #, c-format
 msgid "Folder renamed to «%s»"
 msgstr "Pasta renomeada para «%s»"
 
-#: src/mailsync.c:1020
+#: src/mailsync.c:1097
 #, c-format
 msgid "«%s» emptied"
 msgstr "«%s» esvaziada"
 
-#: src/mailsync.c:1115
+#: src/mailsync.c:1192
 msgid "The destination account is not connected: nothing was copied"
 msgstr "A conta de destino não está conectada: nada foi copiado"
 
-#: src/mailsync.c:1144
+#: src/mailsync.c:1221
 #, c-format
 msgid "Downloading %u messages to copy…"
 msgstr "Baixando %u mensagens para copiar…"
 
-#: src/mailsync.c:1183
+#: src/mailsync.c:1260
 #, c-format
 msgid "%u messages moved"
 msgstr "%u mensagens movidas"
 
-#: src/mailsync.c:1183
+#: src/mailsync.c:1260
 #, c-format
 msgid "%u messages copied"
 msgstr "%u mensagens copiadas"
 
-#: src/mailsync.c:1372
+#: src/mailsync.c:1481
+#, c-format
+msgid "%u local copies moved to the server"
+msgstr "%u cópias locais enviadas ao servidor"
+
+#: src/mailsync.c:1590
 msgid "Could not connect"
 msgstr "Não foi possível conectar"
 
@@ -2210,144 +2215,144 @@ msgstr "Nenhum dicionário instalado (hunspell-pt, hunspell-en…)"
 msgid "Message sent"
 msgstr "Mensagem enviada"
 
-#: src/compose.c:977
+#: src/compose.c:975
 msgid "Not sent: untrusted certificate"
 msgstr "Não enviado: certificado não confiável"
 
-#: src/compose.c:979
+#: src/compose.c:977
 msgid "The server rejected the password"
 msgstr "O servidor recusou a senha"
 
-#: src/compose.c:982 src/compose.c:984
+#: src/compose.c:980 src/compose.c:982
 msgid "The draft could not be saved"
 msgstr "Não foi possível salvar o rascunho"
 
-#: src/compose.c:983 src/compose.c:985
+#: src/compose.c:981 src/compose.c:983
 msgid "The message could not be sent"
 msgstr "Não foi possível enviar a mensagem"
 
-#: src/compose.c:1000
+#: src/compose.c:998
 msgid "Draft saved"
 msgstr "Rascunho salvo"
 
-#: src/compose.c:1050
+#: src/compose.c:1048
 msgid "There is no account to send from"
 msgstr "Não há nenhuma conta para enviar"
 
-#: src/compose.c:1051
+#: src/compose.c:1049
 msgid "Set up an account first (Edit → New Account)."
 msgstr "Primeiro configure uma conta (Editar → Nova conta)."
 
-#: src/compose.c:1065
+#: src/compose.c:1063
 #, c-format
 msgid "«%s» is not a valid email address."
 msgstr "«%s» não é um endereço de e-mail válido."
 
-#: src/compose.c:1067
+#: src/compose.c:1065
 msgid "Check the recipients"
 msgstr "Verifique os destinatários"
 
-#: src/compose.c:1074
+#: src/compose.c:1072
 msgid "The message has no recipients"
 msgstr "A mensagem não tem destinatários"
 
-#: src/compose.c:1075
+#: src/compose.c:1073
 msgid "Write at least one address in To, Cc or Bcc."
 msgstr "Escreva pelo menos um endereço em Para, Cc ou Cco."
 
-#: src/compose.c:1082
+#: src/compose.c:1080
 msgid "Send the message without a subject?"
 msgstr "Enviar a mensagem sem assunto?"
 
-#: src/compose.c:1083
+#: src/compose.c:1081
 msgid "_Add a Subject"
 msgstr "_Colocar um assunto"
 
-#: src/compose.c:1084
+#: src/compose.c:1082
 msgid "_Send Anyway"
 msgstr "_Enviar assim mesmo"
 
-#: src/compose.c:1109
+#: src/compose.c:1107
 msgid "Not sent: no password"
 msgstr "Não enviado: falta a senha"
 
-#: src/compose.c:1115
+#: src/compose.c:1113
 msgid "Saving draft…"
 msgstr "Salvando rascunho…"
 
-#: src/compose.c:1116
+#: src/compose.c:1114
 msgid "Encrypting and sending…"
 msgstr "Criptografando e enviando…"
 
-#: src/compose.c:1117
+#: src/compose.c:1115
 msgid "Signing and sending…"
 msgstr "Assinando e enviando…"
 
-#: src/compose.c:1117
+#: src/compose.c:1115
 msgid "Sending…"
 msgstr "Enviando…"
 
-#: src/compose.c:1170
+#: src/compose.c:1168
 msgid "Save the message as a draft?"
 msgstr "Salvar a mensagem como rascunho?"
 
-#: src/compose.c:1172
+#: src/compose.c:1170
 msgid "If you close without saving, the changes are lost."
 msgstr "Se fechar sem salvar, as alterações se perdem."
 
-#: src/compose.c:1173
+#: src/compose.c:1171
 msgid "Close _Without Saving"
 msgstr "Fechar _sem salvar"
 
-#: src/compose.c:1175
+#: src/compose.c:1173
 msgid "_Save Draft"
 msgstr "_Salvar rascunho"
 
-#: src/compose.c:1283
+#: src/compose.c:1281
 msgid "Write a Message"
 msgstr "Escrever uma mensagem"
 
-#: src/compose.c:1296
+#: src/compose.c:1294
 msgid "Send"
 msgstr "Enviar"
 
-#: src/compose.c:1296
+#: src/compose.c:1294
 msgid "Send now (Ctrl+Enter)"
 msgstr "Enviar agora (Ctrl+Enter)"
 
-#: src/compose.c:1301
+#: src/compose.c:1299
 msgid "Save Draft"
 msgstr "Salvar rascunho"
 
-#: src/compose.c:1302
+#: src/compose.c:1300
 msgid "Save in Drafts to finish later (Ctrl+S)"
 msgstr "Salvar em Rascunhos para terminar depois (Ctrl+S)"
 
-#: src/compose.c:1308
+#: src/compose.c:1306
 msgid "Attach"
 msgstr "Anexar"
 
-#: src/compose.c:1309
+#: src/compose.c:1307
 msgid "Attach files (you can also drag them onto the window)"
 msgstr "Anexar arquivos (também pode arrastá-los para a janela)"
 
-#: src/compose.c:1313
+#: src/compose.c:1311
 msgid "Choose recipients from the address book"
 msgstr "Escolher destinatários do catálogo"
 
-#: src/compose.c:1319
+#: src/compose.c:1317
 msgid "Sign"
 msgstr "Assinar"
 
-#: src/compose.c:1320
+#: src/compose.c:1318
 msgid "Sign with your GnuPG key (PGP/MIME)"
 msgstr "Assinar com sua chave GnuPG (PGP/MIME)"
 
-#: src/compose.c:1321
+#: src/compose.c:1319
 msgid "Encrypt"
 msgstr "Criptografar"
 
-#: src/compose.c:1322
+#: src/compose.c:1320
 msgid ""
 "Encrypt with the recipients' GnuPG keys (PGP/MIME). A copy is also encrypted"
 " to you."
@@ -2355,80 +2360,80 @@ msgstr ""
 "Criptografar com as chaves GnuPG dos destinatários (PGP/MIME). Uma cópia "
 "também é criptografada para você."
 
-#: src/compose.c:1331
+#: src/compose.c:1329
 msgid "Spelling"
 msgstr "Ortografia"
 
-#: src/compose.c:1331
+#: src/compose.c:1329
 msgid "Underline spelling mistakes"
 msgstr "Sublinhar os erros de ortografia"
 
-#: src/compose.c:1334
+#: src/compose.c:1332
 msgid "Language"
 msgstr "Idioma"
 
-#: src/compose.c:1334
+#: src/compose.c:1332
 msgid "Dictionary language"
 msgstr "Idioma do dicionário"
 
-#: src/compose.c:1343
+#: src/compose.c:1341
 msgid "Close"
 msgstr "Fechar"
 
-#: src/compose.c:1366
+#: src/compose.c:1364
 msgid "_From:"
 msgstr "_De:"
 
-#: src/compose.c:1373 src/addrbook.c:1375
+#: src/compose.c:1371 src/addrbook.c:1375
 msgid "Bcc"
 msgstr "Cco"
 
-#: src/compose.c:1374
+#: src/compose.c:1372
 msgid ""
 "Show the blind copy field: those recipients are not visible to the others"
 msgstr ""
 "Mostrar o campo de cópia oculta: esses destinatários não são vistos pelos "
 "outros"
 
-#: src/compose.c:1380
+#: src/compose.c:1378
 msgid "_To:"
 msgstr "_Para:"
 
-#: src/compose.c:1386
+#: src/compose.c:1384
 msgid "_Cc:"
 msgstr "_Cc:"
 
-#: src/compose.c:1387
+#: src/compose.c:1385
 msgid "_Bcc:"
 msgstr "C_co:"
 
-#: src/compose.c:1391
+#: src/compose.c:1389
 msgid "_Subject:"
 msgstr "_Assunto:"
 
-#: src/compose.c:1435
+#: src/compose.c:1433
 msgid "<b>Attachments</b>"
 msgstr "<b>Anexos</b>"
 
-#: src/compose.c:1445
+#: src/compose.c:1443
 msgid "Remove the selected attachment (Del)"
 msgstr "Remover o anexo selecionado (Del)"
 
-#: src/compose.c:1577
+#: src/compose.c:1575
 #, c-format
 msgid "Cannot read the original message: %s"
 msgstr "Não é possível ler a mensagem original: %s"
 
-#: src/compose.c:1631
+#: src/compose.c:1629
 #, c-format
 msgid "On %s, %s wrote:"
 msgstr "Em %s, %s escreveu:"
 
-#: src/compose.c:1648
+#: src/compose.c:1646
 msgid "Forwarded Message"
 msgstr "Mensagem encaminhada"
 
-#: src/compose.c:1651
+#: src/compose.c:1649
 msgid "Subject:"
 msgstr "Assunto:"
 

@@ -246,7 +246,7 @@ set_folder_unread(const char *acc, const char *folder, guint unread)
 typedef enum { JOB_FOLDERS, JOB_FOLDER, JOB_BODY, JOB_SEEN, JOB_FLAG, JOB_MOVE,
                JOB_DELETE, JOB_APPEND, JOB_DELETE_HDR, JOB_COPY, JOB_TRANSFER,
                JOB_SEARCH, JOB_FIND_REPLY, JOB_MKDIR, JOB_RMDIR, JOB_RENAME,
-               JOB_EMPTY, JOB_QUIT } JobType;
+               JOB_EMPTY, JOB_APPEND_SPECIAL, JOB_LOCAL_COPIES, JOB_QUIT } JobType;
 
 typedef struct {
     JobType  type;
@@ -275,6 +275,8 @@ typedef struct {
     GMutex          lock;          /* protege los datos de conexión */
     char           *host, *user, *pass, *tls_fpr;
     char           *label;         /* nombre de la cuenta para el registro */
+    char           *email;         /* dirección de la cuenta */
+    gboolean        local_checked; /* ya se buscaron copias locales varadas */
     int             port;
     AccountSecurity sec;
     /* solo los usa el hilo */
@@ -1348,6 +1350,140 @@ after_delete_idle(gpointer data)
     return FALSE;
 }
 
+static gboolean do_folders(Worker *w, GError **err);
+
+/* Carpeta de uso especial (\Sent o \Drafts); si el servidor no tiene, se
+ * crea («Sent», «Drafts», dentro de la Entrada en servidores donde todo
+ * cuelga de ella), así las copias quedan en el servidor y se ven en el
+ * árbol */
+static char *
+ensure_special(Worker *w, const char *special, GError **err)
+{
+    char      *raw;
+    GPtrArray *fl;
+    char       delim = '/';
+    gboolean   under_inbox = FALSE, top = FALSE;
+    guint      i;
+    char      *name;
+    GError    *e2 = NULL;
+
+    /* la lista guardada puede estar vieja (o no existir todavía): se
+     * relee antes (un LIST, poco) */
+    do_folders(w, &e2);
+    g_clear_error(&e2);
+    if ((raw = mailsync_special_folder(w->id, special)))
+        return raw;
+    fl = mailsync_cached_folders(w->id);
+    for (i = 0; i < fl->len; i++) {
+        SyncFolder *f = fl->pdata[i];
+        if (f->delim)
+            delim = f->delim;
+        if (!g_ascii_strcasecmp(f->raw, "INBOX"))
+            continue;
+        if (!f->parent)
+            top = TRUE;
+        else if (!g_ascii_strncasecmp(f->raw, "INBOX", 5) && f->raw[5] == f->delim)
+            under_inbox = TRUE;
+    }
+    g_ptr_array_free(fl, TRUE);
+    name = !strcmp(special, "\\Sent") ? "Sent" : !strcmp(special, "\\Drafts") ? "Drafts" : "Trash";
+    raw = (!top && under_inbox) ? g_strdup_printf("INBOX%c%s", delim, name) : g_strdup(name);
+    if (!imap_create(w->conn, raw, &e2)) {
+        /* puede que ya exista y la lista estuviera vieja: se usa igual */
+        netlog(NETLOG_INFO, "IMAP", "%s", e2 ? e2->message : "");
+        g_clear_error(&e2);
+    } else {
+        netlog(NETLOG_INFO, "IMAP", _("Folder created: %s"), raw);
+    }
+    do_folders(w, &e2);
+    g_clear_error(&e2);
+    return raw;
+}
+
+/* Copias de mensajes enviados o borradores que quedaron en la PC porque la
+ * cuenta no tenía Enviados/Borradores en el servidor (versiones
+ * anteriores): se suben a la carpeta del servidor y se borran de acá. Solo
+ * las que son de esta cuenta (por el remitente). */
+static gboolean
+do_local_copies(Worker *w, GError **err)
+{
+    static const char *sub[] = { "Enviados", "Borradores" };
+    static const char *special[] = { "\\Sent", "\\Drafts" };
+    guint moved = 0;
+    int   s;
+
+    if (!w->email || !*w->email)
+        return TRUE;
+    for (s = 0; s < 2; s++) {
+        char       *dir = g_build_filename(g_get_user_data_dir(), "pelicanmail", "local", sub[s],
+                                           "cur", NULL);
+        GDir       *d = g_dir_open(dir, 0, NULL);
+        const char *n;
+        char       *folder = NULL;
+
+        while (d && (n = g_dir_read_name(d))) {
+            char  *p = g_build_filename(dir, n, NULL);
+            char  *data = NULL;
+            gsize  len;
+            if (g_file_get_contents(p, &data, &len, NULL)) {
+                /* el remitente está en los encabezados: alcanza con mirar ahí */
+                char *end = g_strstr_len(data, len, "\r\n\r\n");
+                char *end2 = g_strstr_len(data, len, "\n\n");
+                gsize hl = end ? (gsize) (end - data) : end2 ? (gsize) (end2 - data) : len;
+                char *hdr = g_ascii_strdown(data, hl);
+                char *mail = g_ascii_strdown(w->email, -1);
+                char *from = g_str_has_prefix(hdr, "from:") ? hdr : strstr(hdr, "\nfrom:");
+                char *eol;
+                gboolean mine = FALSE;
+                if (from) {
+                    if (*from == '\n')
+                        from++;
+                    eol = strchr(from, '\n');
+                    if (eol)
+                        *eol = '\0';
+                    mine = strstr(from, mail) != NULL;
+                }
+                if (mine) {
+                    GBytes *b = g_bytes_new_take(data, len);
+                    const char *fl = strstr(n, ":2,");
+                    char flags[32] = "";
+                    data = NULL;
+                    if (fl && strchr(fl, 'S'))
+                        g_strlcat(flags, "\\Seen ", sizeof flags);
+                    if (fl && strchr(fl, 'D'))
+                        g_strlcat(flags, "\\Draft", sizeof flags);
+                    g_strchomp(flags);
+                    if (!folder)
+                        folder = ensure_special(w, special[s], err);
+                    if (folder && imap_append(w->conn, folder, flags, b, NULL)) {
+                        g_unlink(p);
+                        moved++;
+                    }
+                    g_bytes_unref(b);
+                }
+                g_free(mail);
+                g_free(hdr);
+            }
+            g_free(data);
+            g_free(p);
+        }
+        if (d)
+            g_dir_close(d);
+        if (folder) {
+            GError *e2 = NULL;
+            do_folder(w, folder, &e2);
+            g_clear_error(&e2);
+        }
+        g_free(folder);
+        g_free(dir);
+    }
+    if (moved) {
+        netlog(NETLOG_INFO, "IMAP", _("%u local copies moved to the server"), moved);
+        emit(SYNC_EV_FOLDERS, w->id, NULL, 0, NULL, NULL);
+    }
+    return TRUE;
+}
+
 static gboolean
 do_append(Worker *w, const char *folder, const char *flags, GBytes *data,
           const char *delete_after, Job *j, GError **err)
@@ -1421,6 +1557,13 @@ worker_main(gpointer data)
             case JOB_RMDIR:   ok = do_rmdir(w, j->folder, &err); break;
             case JOB_RENAME:  ok = do_rename(w, j->folder, j->dest, &err); break;
             case JOB_EMPTY:   ok = do_empty(w, j->folder, &err); break;
+            case JOB_APPEND_SPECIAL: {
+                char *f = ensure_special(w, j->folder, &err);
+                ok = f && do_append(w, f, j->flags, j->data, NULL, j, &err);
+                g_free(f);
+                break;
+            }
+            case JOB_LOCAL_COPIES: ok = do_local_copies(w, &err); break;
             default: break;
             }
             if (ok || (err && err->domain == IMAP_ERROR &&
@@ -1467,6 +1610,7 @@ worker_free(Worker *w)
     g_mutex_clear(&w->lock);
     if (w->pass) memset(w->pass, 0, strlen(w->pass));
     g_free(w->label);
+    g_free(w->email);
     g_free(w->id); g_free(w->host); g_free(w->user); g_free(w->pass); g_free(w->tls_fpr);
     g_free(w->selected);
     g_free(w);
@@ -1516,8 +1660,14 @@ mailsync_start(const Account *a, const char *password)
     w->tls_fpr = g_strdup(a->tls_fpr);
     g_free(w->label);
     w->label = g_strdup(a->name && *a->name ? a->name : a->email);
+    g_free(w->email);
+    w->email = g_strdup(a->email);
     w->failed = FALSE;   /* datos nuevos: se puede volver a intentar */
     g_mutex_unlock(&w->lock);
+    if (!w->local_checked) {
+        w->local_checked = TRUE;
+        push(a->id, JOB_LOCAL_COPIES, NULL, 0, FALSE);
+    }
 }
 
 void
@@ -1582,6 +1732,17 @@ mailsync_move(const char *acc, const char *folder, const char *uidset, const cha
     j->folder = g_strdup(folder);
     j->uidset = g_strdup(uidset);
     j->dest = g_strdup(dest);
+    push_job(acc, j);
+}
+
+void
+mailsync_append_special(const char *acc, const char *special, const char *flags, GBytes *data)
+{
+    Job *j = g_new0(Job, 1);
+    j->type = JOB_APPEND_SPECIAL;
+    j->folder = g_strdup(special);
+    j->flags = g_strdup(flags);
+    j->data = g_bytes_ref(data);
     push_job(acc, j);
 }
 

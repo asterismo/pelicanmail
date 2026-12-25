@@ -76,6 +76,10 @@ void      mailsync_sync_folders(const char *account_id);
 void      mailsync_sync_folder(const char *account_id, const char *folder);
 /* Igual, pero al terminar (bien o mal) avisa con SYNC_EV_DONE */
 void      mailsync_check(const char *account_id, const char *folder);
+/* Guarda una copia en Enviados/Borradores (special = "\\Sent", "\\Drafts");
+ * si el servidor no tiene esa carpeta, la crea */
+void      mailsync_append_special(const char *account_id, const char *special,
+                                  const char *flags, GBytes *data);
 /* Carpetas en el servidor (nombres crudos, ya en UTF-7 modificado). Al
  * terminar se relee la lista (SYNC_EV_FOLDERS); si el servidor se niega,
  * SYNC_EV_FOLDER_FAILED. Borrar y vaciar no tienen vuelta atrás. */
