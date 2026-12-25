@@ -2458,6 +2458,20 @@ on_menu_new_folder(GtkWidget *w, MainWin *mw)
     g_object_unref(tmp);
 }
 
+/* Volver a pedir al servidor la lista de carpetas (las creadas desde otro
+ * programa o el webmail aparecen) y los contadores */
+static void
+on_refresh_folders(GtkWidget *mi, MainWin *mw)
+{
+    const char *acc = g_object_get_data(G_OBJECT(mi), "cuenta");
+    Account    *a;
+
+    if (folder_op_ready(mw, acc, &a)) {
+        mailsync_sync_folders(acc);
+        set_status(mw, _("%s: refreshing the folder list…"), a->name);
+    }
+}
+
 /* «Entrada/Sent» -> «Sent» */
 static void
 on_folder_to_top(GtkWidget *mi, MainWin *mw)
@@ -2608,6 +2622,9 @@ on_folder_press(GtkWidget *tv, GdkEventButton *ev, MainWin *mw)
     }
     menu = gtk_menu_new();
     if (a->in_proto == PROTO_IMAP) {
+        folder_menu_item(menu, GTK_STOCK_REFRESH, _("_Refresh Folder List"),
+                         G_CALLBACK(on_refresh_folders), mw, a->id, NULL,
+                         !mw->offline && a->enabled);
         folder_menu_item(menu, GTK_STOCK_NEW, _("_New Folder…"), G_CALLBACK(on_folder_new),
                          mw, a->id, NULL, !mw->offline);
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());

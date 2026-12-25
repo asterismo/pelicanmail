@@ -457,6 +457,8 @@ do_folders(Worker *w, GError **err)
     g_key_file_free(kf);
     g_key_file_free(old);
     g_free(f);
+    emit_status(w->id, ngettext("Folder list up to date (%u folder)",
+                                "Folder list up to date (%u folders)", list->len), list->len);
     g_ptr_array_free(list, TRUE);
     emit(SYNC_EV_FOLDERS, w->id, NULL, 0, NULL, NULL);
     return TRUE;

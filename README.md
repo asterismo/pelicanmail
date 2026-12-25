@@ -172,7 +172,9 @@ igual.
   - Marcar como leído o no leído (Ctrl+U).
 - **Carpetas del servidor**: clic derecho en una carpeta IMAP → *Carpeta
   nueva…*, *Renombrar…* y *Borrar carpeta…* (con sus subcarpetas, pide
-  confirmación); en la Papelera y en Spam, *Vaciar…*. En la cuenta, *Carpeta
+  confirmación); en la Papelera y en Spam, *Vaciar…*. En la cuenta,
+  *Actualizar la lista de carpetas* trae las creadas desde otro programa
+  o el webmail. En la cuenta, *Carpeta
   nueva…* crea una de primer nivel (o dentro de la Entrada, en servidores
   donde todo cuelga de ella). También *Archivo → Nueva carpeta…*. Los
   nombres con tildes o «&» se guardan en el formato de IMAP (UTF-7
