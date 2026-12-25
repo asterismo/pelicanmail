@@ -87,6 +87,8 @@ void      mailsync_create_folder(const char *account_id, const char *raw);
 void      mailsync_delete_folder(const char *account_id, const char *raw);
 void      mailsync_rename_folder(const char *account_id, const char *from, const char *to);
 void      mailsync_empty_folder(const char *account_id, const char *raw);
+/* Pasa todos los mensajes de 'from' a 'to' y borra 'from' */
+void      mailsync_merge_folder(const char *account_id, const char *from, const char *to);
 void      mailsync_fetch_body(const char *account_id, const char *folder, guint32 uid);
 void      mailsync_set_seen(const char *account_id, const char *folder, guint32 uid,
                             gboolean seen);
