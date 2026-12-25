@@ -246,7 +246,7 @@ set_folder_unread(const char *acc, const char *folder, guint unread)
 typedef enum { JOB_FOLDERS, JOB_FOLDER, JOB_BODY, JOB_SEEN, JOB_FLAG, JOB_MOVE,
                JOB_DELETE, JOB_APPEND, JOB_DELETE_HDR, JOB_COPY, JOB_TRANSFER,
                JOB_SEARCH, JOB_FIND_REPLY, JOB_MKDIR, JOB_RMDIR, JOB_RENAME,
-               JOB_EMPTY, JOB_APPEND_SPECIAL, JOB_LOCAL_COPIES, JOB_QUIT } JobType;
+               JOB_EMPTY, JOB_APPEND_SPECIAL, JOB_LOCAL_COPIES, JOB_MERGE, JOB_QUIT } JobType;
 
 typedef struct {
     JobType  type;
@@ -457,6 +457,8 @@ do_folders(Worker *w, GError **err)
     g_key_file_free(kf);
     g_key_file_free(old);
     g_free(f);
+    emit_status(w->id, ngettext("Folder list up to date (%u folder)",
+                                "Folder list up to date (%u folders)", list->len), list->len);
     g_ptr_array_free(list, TRUE);
     emit(SYNC_EV_FOLDERS, w->id, NULL, 0, NULL, NULL);
     return TRUE;
@@ -1076,6 +1078,35 @@ do_rename(Worker *w, const char *from, const char *to, GError **err)
     return TRUE;
 }
 
+/* Pasa todos los mensajes de 'from' a 'to' y borra 'from' (para unir
+ * una «Entrada/Sent» con la «Sent» de primer nivel) */
+static gboolean
+do_merge(Worker *w, const char *from, const char *to, GError **err)
+{
+    ImapSelect sel;
+    GError    *e2 = NULL;
+    char      *dir, *n;
+
+    if (!leave_folder(w, from, err) || !select_folder(w, from, &sel, err))
+        return FALSE;
+    if (sel.exists && !imap_move(w->conn, "1:*", to, err))
+        return FALSE;
+    if (!select_folder(w, "INBOX", NULL, err) || !imap_delete_mailbox(w->conn, from, err))
+        return FALSE;
+    dir = mailsync_cache_dir(w->id, from);
+    remove_tree(dir);
+    g_free(dir);
+    do_folders(w, &e2);
+    g_clear_error(&e2);
+    do_folder(w, to, &e2);
+    g_clear_error(&e2);
+    n = imap_mutf7_to_utf8(to);
+    emit_status(w->id, ngettext("%u message moved to «%s»", "%u messages moved to «%s»",
+                                sel.exists), sel.exists, n);
+    g_free(n);
+    return TRUE;
+}
+
 static gboolean
 do_empty(Worker *w, const char *raw, GError **err)
 {
@@ -1387,13 +1418,25 @@ ensure_special(Worker *w, const char *special, GError **err)
     }
     g_ptr_array_free(fl, TRUE);
     name = !strcmp(special, "\\Sent") ? "Sent" : !strcmp(special, "\\Drafts") ? "Drafts" : "Trash";
-    raw = (!top && under_inbox) ? g_strdup_printf("INBOX%c%s", delim, name) : g_strdup(name);
-    if (!imap_create(w->conn, raw, &e2)) {
-        /* puede que ya exista y la lista estuviera vieja: se usa igual */
+    /* de primer nivel, como las de uso especial del servidor; si el
+     * servidor no deja (todo cuelga de la Entrada), adentro de la Entrada */
+    raw = g_strdup(name);
+    if (imap_create(w->conn, raw, &e2)) {
+        netlog(NETLOG_INFO, "IMAP", _("Folder created: %s"), raw);
+    } else {
         netlog(NETLOG_INFO, "IMAP", "%s", e2 ? e2->message : "");
         g_clear_error(&e2);
-    } else {
-        netlog(NETLOG_INFO, "IMAP", _("Folder created: %s"), raw);
+        if (!top && under_inbox) {
+            char *alt = g_strdup_printf("INBOX%c%s", delim, name);
+            if (imap_create(w->conn, alt, &e2)) {
+                g_free(raw);
+                raw = alt;
+                netlog(NETLOG_INFO, "IMAP", _("Folder created: %s"), raw);
+            } else {
+                g_free(alt);
+                g_clear_error(&e2);
+            }
+        }
     }
     do_folders(w, &e2);
     g_clear_error(&e2);
@@ -1564,6 +1607,7 @@ worker_main(gpointer data)
                 break;
             }
             case JOB_LOCAL_COPIES: ok = do_local_copies(w, &err); break;
+            case JOB_MERGE:   ok = do_merge(w, j->folder, j->dest, &err); break;
             default: break;
             }
             if (ok || (err && err->domain == IMAP_ERROR &&
@@ -1576,10 +1620,11 @@ worker_main(gpointer data)
         if (!ok && err) {
             netlog(NETLOG_ERROR, "IMAP", "%s", err->message);
             if (j->type == JOB_MKDIR || j->type == JOB_RMDIR || j->type == JOB_RENAME ||
-                j->type == JOB_EMPTY) {
+                j->type == JOB_EMPTY || j->type == JOB_MERGE) {
                 /* la ventana lo muestra en un aviso: lo pidió el usuario */
                 static const char *op[] = { [JOB_MKDIR] = "crear", [JOB_RMDIR] = "borrar",
-                                            [JOB_RENAME] = "renombrar", [JOB_EMPTY] = "vaciar" };
+                                            [JOB_RENAME] = "renombrar", [JOB_EMPTY] = "vaciar",
+                                            [JOB_MERGE] = "unir" };
                 emit(SYNC_EV_FOLDER_FAILED, w->id, j->folder, 0, op[j->type], err->message);
             } else {
                 emit(SYNC_EV_ERROR, w->id, j->folder, j->uid, NULL, err->message);
@@ -1688,6 +1733,16 @@ void mailsync_sync_folder(const char *acc, const char *f) { push(acc, JOB_FOLDER
 void mailsync_create_folder(const char *acc, const char *raw) { push(acc, JOB_MKDIR, raw, 0, FALSE); }
 void mailsync_delete_folder(const char *acc, const char *raw) { push(acc, JOB_RMDIR, raw, 0, FALSE); }
 void mailsync_empty_folder(const char *acc, const char *raw) { push(acc, JOB_EMPTY, raw, 0, FALSE); }
+
+void
+mailsync_merge_folder(const char *acc, const char *from, const char *to)
+{
+    Job *j = g_new0(Job, 1);
+    j->type = JOB_MERGE;
+    j->folder = g_strdup(from);
+    j->dest = g_strdup(to);
+    push_job(acc, j);
+}
 
 void
 mailsync_rename_folder(const char *acc, const char *from, const char *to)
@@ -1849,12 +1904,20 @@ mailsync_special_folder(const char *acc, const char *special)
         if (f->special && !strcmp(f->special, special))
             found = g_strdup(f->raw);
     }
-    for (k = 0; names[k] && !found; k++)
-        for (i = 0; i < fl->len && !found; i++) {
-            SyncFolder *f = fl->pdata[i];
-            if (!g_ascii_strcasecmp(f->raw, names[k]) || !g_ascii_strcasecmp(f->name, names[k]))
-                found = g_strdup(f->raw);
-        }
+    /* por nombre: primero las de primer nivel, después las de adentro */
+    {
+        int pass;
+        for (pass = 0; pass < 2 && !found; pass++)
+            for (k = 0; names[k] && !found; k++)
+                for (i = 0; i < fl->len && !found; i++) {
+                    SyncFolder *f = fl->pdata[i];
+                    if ((pass == 0) != (f->parent == NULL))
+                        continue;
+                    if (!g_ascii_strcasecmp(f->raw, names[k]) ||
+                        !g_ascii_strcasecmp(f->name, names[k]))
+                        found = g_strdup(f->raw);
+                }
+    }
     g_ptr_array_free(fl, TRUE);
     return found;
 }

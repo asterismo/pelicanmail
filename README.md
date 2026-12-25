@@ -172,11 +172,18 @@ igual.
   - Marcar como leído o no leído (Ctrl+U).
 - **Carpetas del servidor**: clic derecho en una carpeta IMAP → *Carpeta
   nueva…*, *Renombrar…* y *Borrar carpeta…* (con sus subcarpetas, pide
-  confirmación); en la Papelera y en Spam, *Vaciar…*. En la cuenta, *Carpeta
+  confirmación); en la Papelera y en Spam, *Vaciar…*. En la cuenta,
+  *Actualizar la lista de carpetas* trae las creadas desde otro programa
+  o el webmail. En la cuenta, *Carpeta
   nueva…* crea una de primer nivel (o dentro de la Entrada, en servidores
   donde todo cuelga de ella). También *Archivo → Nueva carpeta…*. Los
   nombres con tildes o «&» se guardan en el formato de IMAP (UTF-7
-  modificado); al renombrar, la caché local se renombra también para no
+  modificado). Las carpetas «Entrada/Sent», «Entrada/Trash», etc. (que
+  crean algunos programas dentro de la Entrada) se pueden *Sacar de la
+  Entrada* o, si ya hay una igual de primer nivel, *Unir con «Sent»*:
+  pasa los mensajes y borra la de adentro. La que PelicanMail usa para
+  Enviados, Borradores y Papelera lleva su ícono, esté donde esté, y si
+  la cuenta no tiene, se crea de primer nivel. Al renombrar, la caché local se renombra también para no
   bajar todo de nuevo. La Entrada, Enviados, Borradores y la Papelera no se
   pueden renombrar ni borrar. Si el servidor se niega, aparece un aviso con
   su respuesta.
