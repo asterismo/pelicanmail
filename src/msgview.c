@@ -55,6 +55,7 @@ struct _MsgView {
     GtkWidget     *html_bar, *html_label, *btn_text, *btn_html, *btn_browser;
     gboolean       html_bar_busy;
     guint          prefs_listener;
+    gboolean       headers_only;   /* copia sin cuerpo: está bajando */
 };
 
 static void render_body(MsgView *mv);
@@ -1063,6 +1064,14 @@ render_body(MsgView *mv)
     if (mv->show_html && mv->html) {
         gtk_widget_modify_font(mv->text, NULL);   /* el HTML trae su formato */
         remote = body_show_html(mv->text, mv->html, body_root(mv));
+    } else if (!mv->plain && !mv->html && mv->headers_only) {
+        /* copia de solo encabezados: el cuerpo está bajando */
+        GtkTextBuffer *b = gtk_text_view_get_buffer(GTK_TEXT_VIEW(mv->text));
+        GtkTextIter    end;
+        gtk_text_buffer_set_text(b, "", -1);
+        gtk_text_buffer_get_end_iter(b, &end);
+        gtk_text_buffer_insert_with_tags_by_name(b, &end, _("Downloading the message from the server…"),
+                                                 -1, "gris", NULL);
     } else {
         char *t = mv->plain ? g_strdup(mv->plain)
                 : mv->html ? msg_html_to_text(mv->html) : g_strdup("");
@@ -1168,6 +1177,7 @@ build_html_bar(MsgView *mv)
 gboolean
 msgview_show_file(MsgView *mv, const char *path, GError **err)
 {
+    mv->headers_only = strstr(path, G_DIR_SEPARATOR_S ".encabezados" G_DIR_SEPARATOR_S) != NULL;
     GMimeMessage *msg = msg_load(path, err);
     char         *s, *m;
     GtkTextIter   start;

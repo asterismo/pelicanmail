@@ -39,6 +39,9 @@ typedef enum {
                                archivo (NULL si no está), text = Message-ID */
     SYNC_EV_DONE,           /* terminó un mailsync_check: uid = 1 si salió
                                bien, text = el error si no */
+    SYNC_EV_PROGRESS,       /* sincronizando una carpeta: folder, uid = hechos,
+                               total, text = la etapa ("encabezados",
+                               "mensajes", "datos") */
     SYNC_EV_FOLDER_FAILED,  /* no se pudo crear/borrar/renombrar/vaciar:
                                folder = la carpeta, path = "crear",
                                "borrar", "renombrar" o "vaciar", text = la
@@ -59,6 +62,7 @@ typedef struct {
     char         *cert_fpr;
     char         *cert_info;
     char         *uidset;    /* SYNC_EV_MOVE_FAILED */
+    guint         total;     /* SYNC_EV_PROGRESS */
 } SyncEvent;
 
 typedef void (*SyncEventFunc)(const SyncEvent *ev, gpointer data);
