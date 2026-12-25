@@ -34,6 +34,10 @@ struct _ImapConn {
     char             **caps;
     gboolean           hide;    /* autenticando: no registrar lo enviado */
     gboolean           literal; /* mensaje o texto buscado: solo el tamaño */
+    ImapProgressFunc   prog;    /* avisa cada tanto las líneas «* n FETCH» */
+    gpointer           prog_data;
+    char              *prog_label;
+    guint              prog_total, prog_count;
 };
 
 /* ====================================================================
@@ -252,6 +256,8 @@ read_response(ImapConn *c, GError **err)
         if (len && line[len - 1] == '\r')
             line[--len] = '\0';
         netlog_data(NETLOG_RECV, "IMAP", line, len);
+        if (c->prog && len > 2 && line[0] == '*' && ++c->prog_count % 500 == 0)
+            c->prog(c->prog_data, c->prog_label, c->prog_count, c->prog_total);
         g_byte_array_append(buf, (guint8 *) line, len);
         brace = (len && line[len - 1] == '}') ? strrchr(line, '{') : NULL;
         if (brace) {
@@ -575,6 +581,7 @@ conn_free(ImapConn *c)
         g_object_unref(c->cancel);
     g_strfreev(c->caps);
     g_free(c->host);
+    g_free(c->prog_label);
     g_free(c);
 }
 
@@ -1412,6 +1419,17 @@ imap_move(ImapConn *c, const char *uidset, const char *dest, GError **err)
     }
     g_free(q);
     return ok;
+}
+
+void
+imap_set_progress(ImapConn *c, ImapProgressFunc f, gpointer data, const char *label, guint total)
+{
+    c->prog = f;
+    c->prog_data = data;
+    g_free(c->prog_label);
+    c->prog_label = g_strdup(label);
+    c->prog_total = total;
+    c->prog_count = 0;
 }
 
 /* Cuota de la casilla (RFC 2087), en KiB. FALSE si el servidor no la

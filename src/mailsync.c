@@ -71,6 +71,7 @@ emit_status(const char *acc, const char *fmt, ...)
     g_free(t);
 }
 
+
 /* ====================================================================
  * Caché en disco
  * ==================================================================== */
@@ -246,7 +247,8 @@ set_folder_unread(const char *acc, const char *folder, guint unread)
 typedef enum { JOB_FOLDERS, JOB_FOLDER, JOB_BODY, JOB_SEEN, JOB_FLAG, JOB_MOVE,
                JOB_DELETE, JOB_APPEND, JOB_DELETE_HDR, JOB_COPY, JOB_TRANSFER,
                JOB_SEARCH, JOB_FIND_REPLY, JOB_MKDIR, JOB_RMDIR, JOB_RENAME,
-               JOB_EMPTY, JOB_APPEND_SPECIAL, JOB_LOCAL_COPIES, JOB_MERGE, JOB_QUIT } JobType;
+               JOB_EMPTY, JOB_APPEND_SPECIAL, JOB_LOCAL_COPIES, JOB_MERGE, JOB_NOP,
+               JOB_QUIT } JobType;
 
 typedef struct {
     JobType  type;
@@ -276,6 +278,7 @@ typedef struct {
     char           *host, *user, *pass, *tls_fpr;
     char           *label;         /* nombre de la cuenta para el registro */
     char           *email;         /* dirección de la cuenta */
+    GAsyncQueue    *urgent;        /* mensajes que el usuario abrió: van antes */
     gboolean        local_checked; /* ya se buscaron copias locales varadas */
     int             port;
     AccountSecurity sec;
@@ -284,6 +287,21 @@ typedef struct {
     char           *selected;
     gboolean        failed;        /* error de credenciales/certificado */
 } Worker;
+
+static gboolean dispatch(gpointer data);
+/* Avance de la sincronización de una carpeta (para la barra de abajo) */
+static void
+emit_progress(Worker *w, const char *folder, guint done, guint total, const char *phase)
+{
+    SyncEvent *ev = g_new0(SyncEvent, 1);
+    ev->type = SYNC_EV_PROGRESS;
+    ev->account = g_strdup(w->id);
+    ev->folder = g_strdup(folder);
+    ev->uid = done;
+    ev->total = total;
+    ev->text = g_strdup(phase);
+    g_idle_add(dispatch, ev);
+}
 
 static GHashTable *workers;   /* id -> Worker* (hilo principal) */
 
@@ -474,6 +492,14 @@ typedef struct {
     GHashTable *hdrs;      /* uid -> archivo en .encabezados */
     guint       done, total;
 } FetchCtx;
+static void
+list_progress(gpointer data, const char *folder, guint done, guint total)
+{
+    emit_progress(data, folder, done, total, "lista");
+}
+
+static gboolean fetch_chunked(Worker *w, const char *folder, GArray *uids, gboolean headers_only,
+                              ImapEachFunc cb, FetchCtx *fc, GError **err);
 
 static void
 save_full(guint32 uid, GBytes *data, gpointer user)
@@ -491,7 +517,9 @@ save_full(guint32 uid, GBytes *data, gpointer user)
     }
     g_free(path);
     g_free(name);
-    if (++fc->done % 20 == 0) {
+    if (++fc->done % 20 == 0 || fc->done == fc->total)
+        emit_progress(fc->w, fc->folder, fc->done, fc->total, "mensajes");
+    if (fc->done % 20 == 0) {
         char *t = g_strdup_printf(_("Downloading %u of %u…"), fc->done, fc->total);
         /* uid: avance en milésimos, para la barra de «Recibir» */
         emit(SYNC_EV_STATUS, fc->w->id, fc->folder, 500 + fc->done * 500 / fc->total, NULL, t);
@@ -536,9 +564,11 @@ annotate_one(guint32 uid, gint64 size, gint natt, gpointer user)
     g_free(p);
 }
 
+static gboolean service_urgent(Worker *w, const char *resume);
+
 static void
-annotate_old_headers(Worker *w, const char *dir, const char *estado, GHashTable *hdrs,
-                     GArray *fresh)
+annotate_old_headers(Worker *w, const char *folder, const char *dir, const char *estado,
+                     GHashTable *hdrs, GArray *fresh)
 {
     GKeyFile      *kf = load_kf(estado);
     GHashTable    *skip = g_hash_table_new(g_direct_hash, g_direct_equal);
@@ -562,10 +592,19 @@ annotate_old_headers(Worker *w, const char *dir, const char *estado, GHashTable 
             guint32 u = GPOINTER_TO_UINT(k);
             g_array_append_val(uids, u);
         }
-    if (!uids->len ||
-        imap_fetch_infos_struct(w->conn, (guint32 *) uids->data, uids->len, annotate_one, &a, NULL)) {
-        g_key_file_set_integer(kf, "estado", "encabezados_v", 2);
-        save_kf(kf, estado);
+    {
+        gboolean ok = TRUE;
+        for (i = 0; i < uids->len && ok; i += 500) {
+            guint n = MIN(500, uids->len - i);
+            ok = imap_fetch_infos_struct(w->conn, (guint32 *) uids->data + i, n, annotate_one,
+                                         &a, NULL);
+            emit_progress(w, folder, i + n, uids->len, "datos");
+            ok = ok && service_urgent(w, folder);
+        }
+        if (ok) {
+            g_key_file_set_integer(kf, "estado", "encabezados_v", 2);
+            save_kf(kf, estado);
+        }
     }
     g_key_file_free(kf);
     g_hash_table_destroy(skip);
@@ -579,11 +618,58 @@ save_hdr(guint32 uid, GBytes *data, gpointer user)
     char     *name = g_strdup_printf("%u", uid);
     g_free(write_atomic(fc->dir, ".encabezados", name, data));
     g_free(name);
-    if (++fc->done % 50 == 0) {
+    if (++fc->done % 20 == 0 || fc->done == fc->total)
+        emit_progress(fc->w, fc->folder, fc->done, fc->total, "encabezados");
+    if (fc->done % 50 == 0) {
         char *t = g_strdup_printf(_("Downloading headers: %u of %u…"), fc->done, fc->total);
         emit(SYNC_EV_STATUS, fc->w->id, fc->folder, fc->done * 500 / fc->total, NULL, t);
         g_free(t);
     }
+}
+
+static gboolean do_body(Worker *w, const char *folder, guint32 uid, GError **err);
+
+/* Atiende los mensajes que el usuario abrió mientras tanto. Si se cambió
+ * de carpeta, vuelve a 'resume' para seguir con lo que se estaba haciendo. */
+static gboolean
+service_urgent(Worker *w, const char *resume)
+{
+    Job     *j;
+    gboolean moved = FALSE;
+
+    while ((j = g_async_queue_try_pop(w->urgent))) {
+        GError *e = NULL;
+        if (!do_body(w, j->folder, j->uid, &e) && e)
+            emit(SYNC_EV_ERROR, w->id, j->folder, j->uid, NULL, e->message);
+        g_clear_error(&e);
+        if (resume && g_strcmp0(j->folder, resume))
+            moved = TRUE;
+        job_free(j);
+    }
+    if (moved && w->conn)
+        return select_folder(w, resume, NULL, NULL);
+    return TRUE;
+}
+
+/* imap_fetch_many en tandas, atendiendo entre tanda y tanda lo urgente */
+static gboolean
+fetch_chunked(Worker *w, const char *folder, GArray *uids, gboolean headers_only,
+              ImapEachFunc cb, FetchCtx *fc, GError **err)
+{
+    guint chunk = headers_only ? 200 : 25, i;
+
+    for (i = 0; i < uids->len; i += chunk) {
+        guint n = MIN(chunk, uids->len - i);
+        if (!imap_fetch_many(w->conn, (guint32 *) uids->data + i, n, headers_only, cb, fc, err))
+            return FALSE;
+        if (!service_urgent(w, folder))
+            return FALSE;
+        /* cada tanto, que la lista se ponga al día (las copias completas
+         * reemplazan a las de solo encabezados) */
+        if ((i / chunk) % (headers_only ? 10 : 80) == (headers_only ? 9u : 79u))
+            emit(SYNC_EV_FOLDER, w->id, folder, 0, NULL, NULL);
+    }
+    return TRUE;
 }
 
 static gboolean
@@ -615,8 +701,13 @@ do_folder(Worker *w, const char *folder, GError **err)
         g_key_file_remove_group(kf, "marcas", NULL);
     }
 
+    if (sel.exists > 2000)   /* la lista de una carpeta grande también tarda */
+        imap_set_progress(w->conn, list_progress, w, folder, sel.exists);
     infos = sel.exists ? imap_fetch_infos(w->conn, err)
                        : g_ptr_array_new_with_free_func((GDestroyNotify) imap_msginfo_free);
+    imap_set_progress(w->conn, NULL, NULL, NULL, 0);
+    if (infos && sel.exists > 2000)
+        emit_progress(w, folder, sel.exists, sel.exists, "lista");
     if (!infos) {
         g_key_file_free(kf);
         goto out0;
@@ -656,6 +747,16 @@ do_folder(Worker *w, const char *folder, GError **err)
         }
     }
 
+    /* muchos mensajes recientes sin bajar (una carpeta nueva): primero sus
+     * encabezados, así la lista aparece enseguida y se ve el avance; los
+     * mensajes enteros llegan después y reemplazan esas copias */
+    if (need_full->len > 100)
+        for (i = 0; i < need_full->len; i++) {
+            guint32 u = g_array_index(need_full, guint32, i);
+            if (!g_hash_table_contains(hdrs, GUINT_TO_POINTER(u)))
+                g_array_append_val(need_hdr, u);
+        }
+
     /* borrar de la caché lo que ya no está en el servidor */
     g_hash_table_iter_init(&it, full);
     while (g_hash_table_iter_next(&it, &k, &v))
@@ -683,16 +784,14 @@ do_folder(Worker *w, const char *folder, GError **err)
     ok = TRUE;
     if (need_hdr->len) {
         fc.done = 0; fc.total = need_hdr->len;
-        ok = imap_fetch_many(w->conn, (guint32 *) need_hdr->data, need_hdr->len, TRUE,
-                             save_hdr, &fc, err);
+        ok = fetch_chunked(w, folder, need_hdr, TRUE, save_hdr, &fc, err);
         emit(SYNC_EV_FOLDER, w->id, folder, 0, NULL, NULL);
     }
     if (ok)
-        annotate_old_headers(w, dir, estado, hdrs, need_hdr);
+        annotate_old_headers(w, folder, dir, estado, hdrs, need_hdr);
     if (ok && need_full->len) {
         fc.done = 0; fc.total = need_full->len;
-        ok = imap_fetch_many(w->conn, (guint32 *) need_full->data, need_full->len, FALSE,
-                             save_full, &fc, err);
+        ok = fetch_chunked(w, folder, need_full, FALSE, save_full, &fc, err);
     }
     emit(SYNC_EV_FOLDER, w->id, folder, 0, NULL, NULL);
     emit(SYNC_EV_FOLDERS, w->id, NULL, 0, NULL, NULL);   /* contadores */
@@ -1571,6 +1670,13 @@ worker_main(gpointer data)
         g_mutex_lock(&w->lock);
         netlog_set_who(w->label);
         g_mutex_unlock(&w->lock);
+        /* primero lo que el usuario abrió */
+        if (g_async_queue_length(w->urgent) > 0 && ensure_conn(w))
+            service_urgent(w, NULL);
+        if (j->type == JOB_NOP) {
+            job_free(j);
+            continue;
+        }
         /* un reintento si se cayó la conexión en el medio */
         for (attempt = 0; attempt < 2; attempt++) {
             if (!ensure_conn(w)) {
@@ -1652,6 +1758,7 @@ worker_free(Worker *w)
     g_async_queue_push(w->queue, q);
     g_thread_join(w->thread);
     g_async_queue_unref(w->queue);
+    g_async_queue_unref(w->urgent);
     g_mutex_clear(&w->lock);
     if (w->pass) memset(w->pass, 0, strlen(w->pass));
     g_free(w->label);
@@ -1689,6 +1796,7 @@ mailsync_start(const Account *a, const char *password)
         w = g_new0(Worker, 1);
         w->id = g_strdup(a->id);
         w->queue = g_async_queue_new_full((GDestroyNotify) job_free);
+        w->urgent = g_async_queue_new_full((GDestroyNotify) job_free);
         g_mutex_init(&w->lock);
         g_hash_table_insert(workers, w->id, w);
         w->thread = g_thread_new("pelicanmail-imap", worker_main, w);
@@ -1763,7 +1871,25 @@ mailsync_check(const char *acc, const char *folder)
     j->report = TRUE;
     push_job(acc, j);
 }
-void mailsync_fetch_body(const char *acc, const char *f, guint32 uid) { push(acc, JOB_BODY, f, uid, FALSE); }
+/* Un mensaje que el usuario abrió: no espera a que termine la
+ * sincronización de una carpeta grande; el hilo lo atiende entre tandas */
+void
+mailsync_fetch_body(const char *acc, const char *f, guint32 uid)
+{
+    Worker *w = workers ? g_hash_table_lookup(workers, acc) : NULL;
+    Job    *j, *nop;
+
+    if (!w)
+        return;
+    j = g_new0(Job, 1);
+    j->type = JOB_BODY;
+    j->folder = g_strdup(f);
+    j->uid = uid;
+    g_async_queue_push(w->urgent, j);
+    nop = g_new0(Job, 1);   /* por si el hilo está esperando trabajo */
+    nop->type = JOB_NOP;
+    g_async_queue_push_front(w->queue, nop);
+}
 void mailsync_set_seen(const char *acc, const char *f, guint32 uid, gboolean seen) { push(acc, JOB_SEEN, f, uid, seen); }
 
 void

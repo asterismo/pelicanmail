@@ -94,6 +94,11 @@ gboolean   imap_copy(ImapConn *c, const char *uidset, const char *dest, GError *
 /* Borra para siempre (\Deleted + EXPUNGE) */
 gboolean   imap_delete(ImapConn *c, const char *uidset, GError **err);
 gboolean   imap_quota(ImapConn *c, guint64 *used_kib, guint64 *limit_kib);
+/* Avance de una respuesta larga (la lista de una carpeta grande): f se
+ * llama cada 500 líneas «*» con lo leído y el total esperado. NULL lo saca. */
+typedef void (*ImapProgressFunc)(gpointer data, const char *label, guint done, guint total);
+void       imap_set_progress(ImapConn *c, ImapProgressFunc f, gpointer data, const char *label,
+                             guint total);
 /* Agrega un mensaje a una carpeta (Enviados, Borradores) */
 gboolean   imap_append(ImapConn *c, const char *mailbox, const char *flags,
                        GBytes *data, GError **err);

@@ -265,6 +265,11 @@ igual.
   - **Caché local en Maildir**, en `~/.local/share/pelicanmail/<cuenta>/`:
     encabezados de todo y mensajes completos de los últimos 30 días; los
     más viejos se bajan al abrirlos. Sin conexión se ve la copia local.
+    Al sincronizar una carpeta grande, la barra de abajo muestra la etapa
+    y el avance («Enviados: encabezados 234/1948 (12 %)»), la lista se
+    va llenando mientras tanto, y un mensaje que se abre se baja enseguida
+    (el hilo lo atiende entre tanda y tanda) en lugar de esperar a que
+    termine todo.
     Las copias de lo enviado y los borradores se guardan en el servidor;
     si la cuenta no tiene Enviados o Borradores, se crean («Sent»,
     «Drafts»). Las copias que versiones anteriores dejaron en la PC por

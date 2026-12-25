@@ -117,6 +117,7 @@ struct _MainWin {
     GHashTable   *check_left;     /* cuenta -> avance en milésimos (las que faltan) */
     guint         check_total, check_done, check_errors;
     guint         check_watchdog, check_hide;
+    guint         sync_hide;      /* oculta la barra al terminar una carpeta */
 };
 
 enum { LAYOUT_CLASSIC = 0, LAYOUT_COLUMNS = 1 };
@@ -1510,6 +1511,52 @@ check_kick_watchdog(MainWin *mw)
     mw->check_watchdog = g_timeout_add_seconds(120, check_watchdog_cb, mw);
 }
 
+/* ---------- avance al sincronizar una carpeta ---------- */
+
+static gboolean
+sync_hide_cb(gpointer data)
+{
+    MainWin *mw = data;
+    mw->sync_hide = 0;
+    if (!mw->check_left)
+        gtk_widget_hide(mw->prog);
+    return G_SOURCE_REMOVE;
+}
+
+/* «Cuenta · Enviados: encabezados 234/1948 (12 %)» en la barra de abajo.
+ * Mientras «Recibir» tiene la barra, ella manda. */
+static void
+sync_progress(MainWin *mw, const SyncEvent *ev, Account *a)
+{
+    const char *phase = !g_strcmp0(ev->text, "encabezados") ? _("headers")
+                      : !g_strcmp0(ev->text, "mensajes")    ? _("messages")
+                      : !g_strcmp0(ev->text, "lista")       ? _("message list")
+                                                            : _("sizes and attachments");
+    char       *folder, *t;
+    double      f;
+
+    if (mw->check_left || !ev->total)
+        return;
+    folder = folder_label_imap(ev->folder ? ev->folder : "INBOX");
+    f = MIN((double) ev->uid / ev->total, 1.0);
+    t = g_strdup_printf("%s · %s: %s %u/%u (%d %%)", a->name, folder, phase, ev->uid, ev->total,
+                        (int) (f * 100));
+    gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(mw->prog), f);
+    gtk_progress_bar_set_text(GTK_PROGRESS_BAR(mw->prog), t);
+    gtk_widget_set_tooltip_text(mw->prog, t);
+    gtk_widget_show(mw->prog);
+    if (mw->check_hide) {
+        g_source_remove(mw->check_hide);
+        mw->check_hide = 0;
+    }
+    if (mw->sync_hide)
+        g_source_remove(mw->sync_hide);
+    /* terminada la etapa, se va en un momento; si se cortó, a los 15 s */
+    mw->sync_hide = g_timeout_add_seconds(ev->uid >= ev->total ? 2 : 15, sync_hide_cb, mw);
+    g_free(t);
+    g_free(folder);
+}
+
 static void
 on_get_mail(GtkWidget *w, MainWin *mw)
 {
@@ -1741,6 +1788,9 @@ on_sync_event(const SyncEvent *ev, gpointer data)
                          ev->type == SYNC_EV_CONNECTED ? _("connected") : ev->text);
             check_kick_watchdog(mw);
         }
+        break;
+    case SYNC_EV_PROGRESS:
+        sync_progress(mw, ev, a);
         break;
     case SYNC_EV_DONE:
         if (mw->check_left && g_hash_table_remove(mw->check_left, ev->account)) {
@@ -2864,6 +2914,8 @@ on_quit(GtkWidget *w, MainWin *mw)
         g_source_remove(mw->check_watchdog);
     if (mw->check_hide)
         g_source_remove(mw->check_hide);
+    if (mw->sync_hide)
+        g_source_remove(mw->sync_hide);
     g_clear_pointer(&mw->check_left, g_hash_table_destroy);
     g_clear_pointer(&mw->gone, g_hash_table_destroy);
     drag_stop_timers(mw);
