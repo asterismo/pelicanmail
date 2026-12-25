@@ -258,6 +258,11 @@ igual.
   - **Caché local en Maildir**, en `~/.local/share/pelicanmail/<cuenta>/`:
     encabezados de todo y mensajes completos de los últimos 30 días; los
     más viejos se bajan al abrirlos. Sin conexión se ve la copia local.
+    Las copias de lo enviado y los borradores se guardan en el servidor;
+    si la cuenta no tiene Enviados o Borradores, se crean («Sent»,
+    «Drafts»). Las copias que versiones anteriores dejaron en la PC por
+    eso (`~/.local/share/pelicanmail/local/`) se suben solas a la cuenta
+    del remitente al conectar.
     De los que solo tienen encabezados, el servidor informa el tamaño real
     y la estructura (`RFC822.SIZE` y `BODYSTRUCTURE`), así la lista muestra
     el tamaño y el clip de adjuntos sin bajar el mensaje.

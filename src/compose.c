@@ -884,10 +884,9 @@ job_from_window(Compose *c, gboolean draft)
 static void
 store_copy(Compose *c, Account *a, const char *special, const char *flags, GBytes *data)
 {
-    char *folder = (a && a->in_proto == PROTO_IMAP && mailsync_running(a->id))
-                   ? mailsync_special_folder(a->id, special) : NULL;
-    if (folder) {
-        mailsync_append(a->id, folder, flags, data);
+    if (a && a->in_proto == PROTO_IMAP && mailsync_running(a->id)) {
+        /* en el servidor; si no tiene Enviados/Borradores, se crea */
+        mailsync_append_special(a->id, special, flags, data);
     } else {
         const char *sub = !strcmp(special, "\\Sent") ? "Enviados" : "Borradores";
         char       *dir = g_build_filename(g_get_user_data_dir(), "pelicanmail", "local", sub,
@@ -902,7 +901,6 @@ store_copy(Compose *c, Account *a, const char *special, const char *flags, GByte
         g_file_set_contents(path, buf, len, NULL);
         g_free(path); g_free(name); g_free(dir);
     }
-    g_free(folder);
 }
 
 /* Borra la versión anterior del borrador (la abierta, o la guardada antes) */
