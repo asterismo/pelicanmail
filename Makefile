@@ -45,7 +45,7 @@ MSGFMT    := $(shell command -v msgfmt 2>/dev/null)
 ifeq ($(filter clean dist icons uninstall pot,$(MAKECMDGOALS)),)
 MISSING := $(shell for p in $(PKGS); do pkg-config --exists $$p || printf '%s ' $$p; done)
 ifneq ($(strip $(MISSING)),)
-$(error Falta: $(MISSING)-- Slackware 15.0: viene en la serie l (gtk+2, gmime, glib2). Debian/Ubuntu: sudo apt install build-essential pkg-config gettext libgtk2.0-dev libgmime-3.0-dev glib-networking)
+$(error Falta: $(MISSING)-- Slackware 15.0: viene en la serie l (gtk+2, gmime, glib2). Debian/Ubuntu: ./install.sh --deps (o sudo apt install build-essential pkg-config gettext libgtk2.0-dev libgmime-3.0-dev libglib2.0-dev libfontconfig-dev glib-networking ca-certificates gnupg pinentry-gtk2))
 endif
 endif
 
