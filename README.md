@@ -332,8 +332,16 @@ Todo viene en la instalación completa de Slackware 15.0 (GMime 3.2.7).
 
 ```sh
 sudo apt install build-essential pkg-config gettext libgtk2.0-dev libgmime-3.0-dev \
-    glib-networking gnupg pinentry-gtk2 libgtkspell-dev hunspell-es
+    libglib2.0-dev libfontconfig-dev glib-networking ca-certificates gnupg \
+    pinentry-gtk2 tar
+# opcional, corrector ortográfico:
+sudo apt install libgtkspell-dev hunspell-es
 ```
+
+`glib-networking` y `ca-certificates` son imprescindibles aunque compile
+sin ellos: sin eso no hay TLS y no conecta a ningún servidor. `gnupg` y
+`pinentry-gtk2` se usan para OpenPGP y para el respaldo cifrado. Probado
+en Ubuntu 24.04; los mismos nombres existen en Debian 12 y 13.
 
 ## Instalar
 
@@ -345,10 +353,16 @@ La forma fácil, desde la carpeta del código:
 ./install.sh --prefix /usr    # en otro lugar
 ```
 
-`install.sh` detecta el sistema y revisa las dependencias. Si falta algo,
-dice qué instalar; con `--deps` lo instala solo: con `apt` en
-Debian/Ubuntu; en Slackware no hace falta, ya viene todo. Pide la contraseña de root (con `sudo` o
-`su`) solo para el paso de instalar.
+`install.sh` detecta el sistema y revisa las dependencias, también las que
+se usan al andar (como `glib-networking`). Si falta algo, dice qué
+instalar; con `--deps` lo instala solo: con `apt` en Debian/Ubuntu (los
+opcionales de a uno, y si alguno no existe en esa versión sigue sin él);
+en Slackware no hace falta, ya viene todo en la instalación completa.
+
+**Se corre sin `sudo`**, como usuario común: pide la contraseña de root
+(con `sudo` o `su`) solo para instalar paquetes y para copiar a `/usr/local`.
+Si igual se corre con `sudo ./install.sh`, compila como tu usuario (así
+la carpeta del código no queda con archivos de root) e instala como root.
 
 Queda en el menú, en *Internet* (y como programa para abrir archivos `.eml`), con su ícono en todos
 los tamaños.
