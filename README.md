@@ -311,6 +311,41 @@ igual.
   confianza en la clave. Los adjuntos de un mensaje cifrado aparecen ya
   descifrados en la barra lateral.
 
+## Instalación rápida
+
+Como usuario común (el instalador pide la contraseña de root solo cuando
+hace falta; no hay que correrlo con `sudo`).
+
+**Debian / Ubuntu**
+
+```sh
+sudo apt install git
+git clone https://github.com/asterismo/pelicanmail.git
+cd pelicanmail
+./install.sh --deps
+```
+
+**Slackware 15.0** (ya trae `git` y todas las dependencias)
+
+```sh
+git clone https://github.com/asterismo/pelicanmail.git
+cd pelicanmail
+./install.sh              # o ./install.sh --package para tenerlo como paquete
+```
+
+Queda en el menú, en *Internet*, o se abre con `pelicanmail`.
+
+**Actualizar**
+
+```sh
+cd pelicanmail
+git pull
+./install.sh
+```
+
+**Desinstalar**: `./uninstall.sh` (o `./uninstall.sh --purge` para borrar
+también la configuración y los mensajes guardados; pregunta antes).
+
 ## Dependencias
 
 **Slackware 15.0** (32 o 64 bits)
@@ -328,7 +363,7 @@ igual.
 
 Todo viene en la instalación completa de Slackware 15.0 (GMime 3.2.7).
 
-**Debian / Ubuntu**
+**Debian / Ubuntu** (`./install.sh --deps` las instala solo; a mano:)
 
 ```sh
 sudo apt install build-essential pkg-config gettext libgtk2.0-dev libgmime-3.0-dev \
