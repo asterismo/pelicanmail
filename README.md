@@ -214,6 +214,10 @@ igual.
     o desactivarlo y botón de **idioma** con los diccionarios instalados
     (por ejemplo «Español (Uruguay)»). Clic derecho sobre una palabra
     subrayada para ver sugerencias. Se recuerda la elección.
+  - **Deshacer** (Ctrl+Z) y **rehacer** (Ctrl+Mayús+Z o Ctrl+Y), en el
+    texto y en Para, Cc, Cco y Asunto; también con clic derecho. Lo escrito
+    se deshace de a palabras, y un borrado grande (por ejemplo seleccionar
+    todo y borrar) vuelve entero con un solo Ctrl+Z.
   - **Borradores** (Ctrl+S): se guardan en la carpeta Borradores del
     servidor; cada vez que guardás se reemplaza el anterior. En Borradores,
     doble clic sigue escribiendo el borrador. Al cerrar con cambios

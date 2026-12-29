@@ -15,6 +15,7 @@
 #include <gdk/gdkkeysyms.h>
 #include <gmime/gmime.h>
 #include "compose.h"
+#include "undo.h"
 #include "prefs.h"
 #include "netlog.h"
 #include "tbstyle.h"
@@ -1390,6 +1391,10 @@ build_window(Compose *c, GtkWindow *parent)
     addrbook_attach_completion(c->to);
     addrbook_attach_completion(c->cc);
     addrbook_attach_completion(c->bcc);
+    undo_attach(c->to);
+    undo_attach(c->cc);
+    undo_attach(c->bcc);
+    undo_attach(c->subject);
     gtk_box_pack_start(GTK_BOX(vbox), table, FALSE, FALSE, 0);
 
     /* cuerpo | adjuntos */
@@ -1399,6 +1404,7 @@ build_window(Compose *c, GtkWindow *parent)
     gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(c->text), GTK_WRAP_WORD_CHAR);
     gtk_text_view_set_left_margin(GTK_TEXT_VIEW(c->text), 4);
     gtk_text_view_set_right_margin(GTK_TEXT_VIEW(c->text), 4);
+    undo_attach(c->text);
     /* texto plano con la fuente elegida (Ver → Fuente del texto plano) */
     prefs_apply_font(c->text);
     c->prefs_listener = prefs_connect(on_compose_prefs, c);
@@ -1747,6 +1753,12 @@ compose_open(GtkWindow *parent, ComposeMode mode, const char *path, const char *
     g_signal_connect(c->bcc, "changed", G_CALLBACK(on_changed), c);
     g_signal_connect(c->subject, "changed", G_CALLBACK(on_changed), c);
     c->modified = FALSE;
+    /* lo que se cargó al abrir (cita, firma, borrador) no se deshace */
+    undo_reset(c->text);
+    undo_reset(c->to);
+    undo_reset(c->cc);
+    undo_reset(c->bcc);
+    undo_reset(c->subject);
 
     gtk_widget_show_all(c->window);
     update_attach_box(c);
@@ -1768,6 +1780,7 @@ compose_open_to(GtkWindow *parent, const char *account_id, const char *to)
         Compose *c = g_object_get_data(G_OBJECT(l->data), "compose");
         if (c && !g_list_find(before, l->data)) {
             gtk_entry_set_text(GTK_ENTRY(c->to), to);
+            undo_reset(c->to);
             gtk_widget_grab_focus(c->subject);
             c->modified = FALSE;
         }
