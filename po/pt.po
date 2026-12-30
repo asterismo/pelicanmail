@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pelicanmail\n"
 "Report-Msgid-Bugs-To: https://github.com/asterismo/pelicanmail/issues\n"
-"POT-Creation-Date: 2026-12-25 15:44-0300\n"
+"POT-Creation-Date: 2026-12-30 00:19-0300\n"
 "PO-Revision-Date: 2026-12-07 20:00-0300\n"
 "Last-Translator: Santiago Roland Alvarez (@asterismo)\n"
 "Language-Team: Portuguese\n"
@@ -183,7 +183,7 @@ msgstr "Filtrando… %u de %u (%u coincidem)"
 msgid "Reading messages… %u of %u"
 msgstr "Lendo mensagens… %u de %u"
 
-#: src/mainwin.c:797 src/addrbook.c:1371
+#: src/mainwin.c:797 src/addrbook.c:1481
 msgid "To"
 msgstr "Para"
 
@@ -244,12 +244,12 @@ msgstr "Sem conexão: mostrando a cópia local"
 msgid "Downloading the message…"
 msgstr "Baixando a mensagem…"
 
-#: src/mainwin.c:1385 src/imap.c:537 src/compose.c:938
+#: src/mainwin.c:1385 src/imap.c:537 src/compose.c:939
 #, c-format
 msgid "The certificate of %s is not trusted"
 msgstr "O certificado de %s não é confiável"
 
-#: src/mainwin.c:1387 src/compose.c:941
+#: src/mainwin.c:1387 src/compose.c:942
 #, c-format
 msgid ""
 "%s\n"
@@ -264,7 +264,7 @@ msgstr ""
 "\n"
 "Se alguém interceptou a conexão, poderia ler sua senha e seus e-mails. Confie só se souber que o servidor usa este certificado (por exemplo, um autoassinado do seu provedor ou da sua instituição) e se comparou a impressão digital."
 
-#: src/mainwin.c:1393 src/compose.c:947
+#: src/mainwin.c:1393 src/compose.c:948
 msgid "_Trust this certificate"
 msgstr "_Confiar neste certificado"
 
@@ -680,7 +680,7 @@ msgstr "Resp. a todos"
 msgid "Forward"
 msgstr "Encaminhar"
 
-#: src/mainwin.c:3297 src/mainwin.c:5210 src/addrbook.c:1368
+#: src/mainwin.c:3297 src/mainwin.c:5210 src/addrbook.c:1478
 msgid "Delete"
 msgstr "Apagar"
 
@@ -806,7 +806,7 @@ msgstr "_Mover para"
 msgid "_Copy To"
 msgstr "_Copiar para"
 
-#: src/mainwin.c:4296 src/accountdlg.c:1301
+#: src/mainwin.c:4296 src/accountdlg.c:1301 src/addrbook.c:1385
 msgid "_Delete"
 msgstr "_Excluir"
 
@@ -938,11 +938,11 @@ msgstr "_Filtrar mensagens"
 msgid "Address _Book"
 msgstr "_Catálogo de endereços"
 
-#: src/mainwin.c:5053
+#: src/mainwin.c:5053 src/addrbook.c:1384
 msgid "_Edit"
 msgstr "_Editar"
 
-#: src/mainwin.c:5058
+#: src/mainwin.c:5058 src/addrbook.c:1374
 msgid "_Write a Message"
 msgstr "_Escrever uma mensagem"
 
@@ -1055,7 +1055,7 @@ msgstr "Receber"
 msgid "Check for new mail in all accounts (Ctrl+Shift+L)"
 msgstr "Verificar novas mensagens em todas as contas (Ctrl+Shift+L)"
 
-#: src/mainwin.c:5199 src/addrbook.c:1378
+#: src/mainwin.c:5199 src/addrbook.c:1488
 msgid "Write"
 msgstr "Escrever"
 
@@ -1079,7 +1079,7 @@ msgstr "Encaminhar a mensagem (Ctrl+L)"
 msgid "Move to the Trash (Del)"
 msgstr "Mover para a Lixeira (Del)"
 
-#: src/mainwin.c:5214 src/compose.c:1310
+#: src/mainwin.c:5214 src/compose.c:1311
 msgid "Contacts"
 msgstr "Contatos"
 
@@ -1158,11 +1158,11 @@ msgstr ""
 "Pronto. Abra uma pasta de e-mail (Maildir ou .eml) com Arquivo → Abrir "
 "pasta."
 
-#: src/msgview.c:20 src/compose.c:1647
+#: src/msgview.c:20 src/compose.c:1653
 msgid "From:"
 msgstr "De:"
 
-#: src/msgview.c:20 src/msgview.c:727 src/msgview.c:744 src/compose.c:1651
+#: src/msgview.c:20 src/msgview.c:727 src/msgview.c:744 src/compose.c:1657
 msgid "To:"
 msgstr "Para:"
 
@@ -1170,7 +1170,7 @@ msgstr "Para:"
 msgid "Cc:"
 msgstr "Cc:"
 
-#: src/msgview.c:20 src/compose.c:1648
+#: src/msgview.c:20 src/compose.c:1654
 msgid "Date:"
 msgstr "Data:"
 
@@ -1559,7 +1559,7 @@ msgstr "Seu _nome:"
 msgid "The name recipients see, e.g. “Ana Pérez”"
 msgstr "O nome que os destinatários veem, p. ex. “Ana Pérez”"
 
-#: src/accountdlg.c:432 src/addrbook.c:568
+#: src/accountdlg.c:432 src/addrbook.c:574
 msgid "_Email:"
 msgstr "_E-mail:"
 
@@ -1857,7 +1857,7 @@ msgstr "Não foi possível salvar"
 msgid "On"
 msgstr "Ativa"
 
-#: src/accountdlg.c:1280 src/addrbook.c:799 src/addrbook.c:1319
+#: src/accountdlg.c:1280 src/addrbook.c:805 src/addrbook.c:1429
 msgid "Email"
 msgstr "E-mail"
 
@@ -2168,278 +2168,278 @@ msgstr "O servidor não aceitou a mensagem: %d %s"
 msgid "The server rejected the recipient %s: %s"
 msgstr "O servidor recusou o destinatário %s: %s"
 
-#: src/compose.c:241
+#: src/compose.c:242
 #, c-format
 msgid "Cannot attach %s: it is not a readable file"
 msgstr "Não é possível anexar %s: não é um arquivo legível"
 
-#: src/compose.c:284
+#: src/compose.c:285
 msgid "Attach Files"
 msgstr "Anexar arquivos"
 
-#: src/compose.c:287
+#: src/compose.c:288
 msgid "_Attach"
 msgstr "_Anexar"
 
-#: src/compose.c:450
+#: src/compose.c:451
 msgid "Spanish"
 msgstr "Espanhol"
 
-#: src/compose.c:450
+#: src/compose.c:451
 msgid "English"
 msgstr "Inglês"
 
-#: src/compose.c:450
+#: src/compose.c:451
 msgid "Portuguese"
 msgstr "Português"
 
-#: src/compose.c:451
+#: src/compose.c:452
 msgid "French"
 msgstr "Francês"
 
-#: src/compose.c:451
+#: src/compose.c:452
 msgid "German"
 msgstr "Alemão"
 
-#: src/compose.c:451
+#: src/compose.c:452
 msgid "Italian"
 msgstr "Italiano"
 
-#: src/compose.c:452
+#: src/compose.c:453
 msgid "Catalan"
 msgstr "Catalão"
 
-#: src/compose.c:452
+#: src/compose.c:453
 msgid "Galician"
 msgstr "Galego"
 
-#: src/compose.c:452
+#: src/compose.c:453
 msgid "Basque"
 msgstr "Basco"
 
-#: src/compose.c:453
+#: src/compose.c:454
 msgid "Dutch"
 msgstr "Holandês"
 
-#: src/compose.c:453
+#: src/compose.c:454
 msgid "Esperanto"
 msgstr "Esperanto"
 
-#: src/compose.c:453
+#: src/compose.c:454
 msgid "Latin"
 msgstr "Latim"
 
-#: src/compose.c:456
+#: src/compose.c:457
 msgid "Uruguay"
 msgstr "Uruguai"
 
-#: src/compose.c:456
+#: src/compose.c:457
 msgid "Argentina"
 msgstr "Argentina"
 
-#: src/compose.c:456
+#: src/compose.c:457
 msgid "Spain"
 msgstr "Espanha"
 
-#: src/compose.c:457
+#: src/compose.c:458
 msgid "Mexico"
 msgstr "México"
 
-#: src/compose.c:457
+#: src/compose.c:458
 msgid "Chile"
 msgstr "Chile"
 
-#: src/compose.c:457
+#: src/compose.c:458
 msgid "United States"
 msgstr "Estados Unidos"
 
-#: src/compose.c:458
+#: src/compose.c:459
 msgid "United Kingdom"
 msgstr "Reino Unido"
 
-#: src/compose.c:458
+#: src/compose.c:459
 msgid "Brazil"
 msgstr "Brasil"
 
-#: src/compose.c:458
+#: src/compose.c:459
 msgid "Portugal"
 msgstr "Portugal"
 
-#: src/compose.c:459
+#: src/compose.c:460
 msgid "France"
 msgstr "França"
 
-#: src/compose.c:459
+#: src/compose.c:460
 msgid "Germany"
 msgstr "Alemanha"
 
-#: src/compose.c:459
+#: src/compose.c:460
 msgid "Italy"
 msgstr "Itália"
 
-#: src/compose.c:460
+#: src/compose.c:461
 msgid "Paraguay"
 msgstr "Paraguai"
 
-#: src/compose.c:460
+#: src/compose.c:461
 msgid "Canada"
 msgstr "Canadá"
 
-#: src/compose.c:460
+#: src/compose.c:461
 msgid "Australia"
 msgstr "Austrália"
 
-#: src/compose.c:494 src/compose.c:498
+#: src/compose.c:495 src/compose.c:499
 #, c-format
 msgid "Spell checking: %s"
 msgstr "Corretor ortográfico: %s"
 
-#: src/compose.c:538
+#: src/compose.c:539
 msgid "No dictionaries installed (hunspell-es, hunspell-en…)"
 msgstr "Nenhum dicionário instalado (hunspell-pt, hunspell-en…)"
 
-#: src/compose.c:829
+#: src/compose.c:830
 msgid "Message sent"
 msgstr "Mensagem enviada"
 
-#: src/compose.c:975
+#: src/compose.c:976
 msgid "Not sent: untrusted certificate"
 msgstr "Não enviado: certificado não confiável"
 
-#: src/compose.c:977
+#: src/compose.c:978
 msgid "The server rejected the password"
 msgstr "O servidor recusou a senha"
 
-#: src/compose.c:980 src/compose.c:982
+#: src/compose.c:981 src/compose.c:983
 msgid "The draft could not be saved"
 msgstr "Não foi possível salvar o rascunho"
 
-#: src/compose.c:981 src/compose.c:983
+#: src/compose.c:982 src/compose.c:984
 msgid "The message could not be sent"
 msgstr "Não foi possível enviar a mensagem"
 
-#: src/compose.c:998
+#: src/compose.c:999
 msgid "Draft saved"
 msgstr "Rascunho salvo"
 
-#: src/compose.c:1048
+#: src/compose.c:1049
 msgid "There is no account to send from"
 msgstr "Não há nenhuma conta para enviar"
 
-#: src/compose.c:1049
+#: src/compose.c:1050
 msgid "Set up an account first (Edit → New Account)."
 msgstr "Primeiro configure uma conta (Editar → Nova conta)."
 
-#: src/compose.c:1063
+#: src/compose.c:1064
 #, c-format
 msgid "«%s» is not a valid email address."
 msgstr "«%s» não é um endereço de e-mail válido."
 
-#: src/compose.c:1065
+#: src/compose.c:1066
 msgid "Check the recipients"
 msgstr "Verifique os destinatários"
 
-#: src/compose.c:1072
+#: src/compose.c:1073
 msgid "The message has no recipients"
 msgstr "A mensagem não tem destinatários"
 
-#: src/compose.c:1073
+#: src/compose.c:1074
 msgid "Write at least one address in To, Cc or Bcc."
 msgstr "Escreva pelo menos um endereço em Para, Cc ou Cco."
 
-#: src/compose.c:1080
+#: src/compose.c:1081
 msgid "Send the message without a subject?"
 msgstr "Enviar a mensagem sem assunto?"
 
-#: src/compose.c:1081
+#: src/compose.c:1082
 msgid "_Add a Subject"
 msgstr "_Colocar um assunto"
 
-#: src/compose.c:1082
+#: src/compose.c:1083
 msgid "_Send Anyway"
 msgstr "_Enviar assim mesmo"
 
-#: src/compose.c:1107
+#: src/compose.c:1108
 msgid "Not sent: no password"
 msgstr "Não enviado: falta a senha"
 
-#: src/compose.c:1113
+#: src/compose.c:1114
 msgid "Saving draft…"
 msgstr "Salvando rascunho…"
 
-#: src/compose.c:1114
+#: src/compose.c:1115
 msgid "Encrypting and sending…"
 msgstr "Criptografando e enviando…"
 
-#: src/compose.c:1115
+#: src/compose.c:1116
 msgid "Signing and sending…"
 msgstr "Assinando e enviando…"
 
-#: src/compose.c:1115
+#: src/compose.c:1116
 msgid "Sending…"
 msgstr "Enviando…"
 
-#: src/compose.c:1168
+#: src/compose.c:1169
 msgid "Save the message as a draft?"
 msgstr "Salvar a mensagem como rascunho?"
 
-#: src/compose.c:1170
+#: src/compose.c:1171
 msgid "If you close without saving, the changes are lost."
 msgstr "Se fechar sem salvar, as alterações se perdem."
 
-#: src/compose.c:1171
+#: src/compose.c:1172
 msgid "Close _Without Saving"
 msgstr "Fechar _sem salvar"
 
-#: src/compose.c:1173
+#: src/compose.c:1174
 msgid "_Save Draft"
 msgstr "_Salvar rascunho"
 
-#: src/compose.c:1281
+#: src/compose.c:1282
 msgid "Write a Message"
 msgstr "Escrever uma mensagem"
 
-#: src/compose.c:1294
+#: src/compose.c:1295
 msgid "Send"
 msgstr "Enviar"
 
-#: src/compose.c:1294
+#: src/compose.c:1295
 msgid "Send now (Ctrl+Enter)"
 msgstr "Enviar agora (Ctrl+Enter)"
 
-#: src/compose.c:1299
+#: src/compose.c:1300
 msgid "Save Draft"
 msgstr "Salvar rascunho"
 
-#: src/compose.c:1300
+#: src/compose.c:1301
 msgid "Save in Drafts to finish later (Ctrl+S)"
 msgstr "Salvar em Rascunhos para terminar depois (Ctrl+S)"
 
-#: src/compose.c:1306
+#: src/compose.c:1307
 msgid "Attach"
 msgstr "Anexar"
 
-#: src/compose.c:1307
+#: src/compose.c:1308
 msgid "Attach files (you can also drag them onto the window)"
 msgstr "Anexar arquivos (também pode arrastá-los para a janela)"
 
-#: src/compose.c:1311
+#: src/compose.c:1312
 msgid "Choose recipients from the address book"
 msgstr "Escolher destinatários do catálogo"
 
-#: src/compose.c:1317
+#: src/compose.c:1318
 msgid "Sign"
 msgstr "Assinar"
 
-#: src/compose.c:1318
+#: src/compose.c:1319
 msgid "Sign with your GnuPG key (PGP/MIME)"
 msgstr "Assinar com sua chave GnuPG (PGP/MIME)"
 
-#: src/compose.c:1319
+#: src/compose.c:1320
 msgid "Encrypt"
 msgstr "Criptografar"
 
-#: src/compose.c:1320
+#: src/compose.c:1321
 msgid ""
 "Encrypt with the recipients' GnuPG keys (PGP/MIME). A copy is also encrypted"
 " to you."
@@ -2447,163 +2447,187 @@ msgstr ""
 "Criptografar com as chaves GnuPG dos destinatários (PGP/MIME). Uma cópia "
 "também é criptografada para você."
 
-#: src/compose.c:1329
+#: src/compose.c:1330
 msgid "Spelling"
 msgstr "Ortografia"
 
-#: src/compose.c:1329
+#: src/compose.c:1330
 msgid "Underline spelling mistakes"
 msgstr "Sublinhar os erros de ortografia"
 
-#: src/compose.c:1332
+#: src/compose.c:1333
 msgid "Language"
 msgstr "Idioma"
 
-#: src/compose.c:1332
+#: src/compose.c:1333
 msgid "Dictionary language"
 msgstr "Idioma do dicionário"
 
-#: src/compose.c:1341
+#: src/compose.c:1342
 msgid "Close"
 msgstr "Fechar"
 
-#: src/compose.c:1364
+#: src/compose.c:1365
 msgid "_From:"
 msgstr "_De:"
 
-#: src/compose.c:1371 src/addrbook.c:1375
+#: src/compose.c:1372 src/addrbook.c:1485
 msgid "Bcc"
 msgstr "Cco"
 
-#: src/compose.c:1372
+#: src/compose.c:1373
 msgid ""
 "Show the blind copy field: those recipients are not visible to the others"
 msgstr ""
 "Mostrar o campo de cópia oculta: esses destinatários não são vistos pelos "
 "outros"
 
-#: src/compose.c:1378
+#: src/compose.c:1379
 msgid "_To:"
 msgstr "_Para:"
 
-#: src/compose.c:1384
+#: src/compose.c:1385
 msgid "_Cc:"
 msgstr "_Cc:"
 
-#: src/compose.c:1385
+#: src/compose.c:1386
 msgid "_Bcc:"
 msgstr "C_co:"
 
-#: src/compose.c:1389
+#: src/compose.c:1390
 msgid "_Subject:"
 msgstr "_Assunto:"
 
-#: src/compose.c:1433
+#: src/compose.c:1439
 msgid "<b>Attachments</b>"
 msgstr "<b>Anexos</b>"
 
-#: src/compose.c:1443
+#: src/compose.c:1449
 msgid "Remove the selected attachment (Del)"
 msgstr "Remover o anexo selecionado (Del)"
 
-#: src/compose.c:1575
+#: src/compose.c:1581
 #, c-format
 msgid "Cannot read the original message: %s"
 msgstr "Não é possível ler a mensagem original: %s"
 
-#: src/compose.c:1629
+#: src/compose.c:1635
 #, c-format
 msgid "On %s, %s wrote:"
 msgstr "Em %s, %s escreveu:"
 
-#: src/compose.c:1646
+#: src/compose.c:1652
 msgid "Forwarded Message"
 msgstr "Mensagem encaminhada"
 
-#: src/compose.c:1649
+#: src/compose.c:1655
 msgid "Subject:"
 msgstr "Assunto:"
 
-#: src/addrbook.c:563
+#: src/addrbook.c:569
 msgid "_Name:"
 msgstr "_Nome:"
 
-#: src/addrbook.c:592
+#: src/addrbook.c:598
 msgid "Write a valid email address."
 msgstr "Escreva um endereço de e-mail válido."
 
-#: src/addrbook.c:612 src/addrbook.c:1218 src/addrbook.c:1363
+#: src/addrbook.c:618 src/addrbook.c:1231 src/addrbook.c:1473
 msgid "Add to Address Book"
 msgstr "Adicionar ao catálogo"
 
-#: src/addrbook.c:612 src/addrbook.c:1022 src/addrbook.c:1218
+#: src/addrbook.c:618 src/addrbook.c:1035 src/addrbook.c:1231
 msgid "_Add"
 msgstr "_Adicionar"
 
-#: src/addrbook.c:750
+#: src/addrbook.c:756
 msgid "Edit Group"
 msgstr "Editar grupo"
 
-#: src/addrbook.c:750 src/addrbook.c:1360
+#: src/addrbook.c:756 src/addrbook.c:1470
 msgid "New Group"
 msgstr "Novo grupo"
 
-#: src/addrbook.c:760
+#: src/addrbook.c:766
 msgid "Group _name:"
 msgstr "_Nome do grupo:"
 
-#: src/addrbook.c:767
+#: src/addrbook.c:773
 msgid "Check the contacts that belong to the group:"
 msgstr "Marque os contatos que formam o grupo:"
 
-#: src/addrbook.c:797 src/addrbook.c:1312
+#: src/addrbook.c:803 src/addrbook.c:1422
 msgid "Name"
 msgstr "Nome"
 
-#: src/addrbook.c:812
+#: src/addrbook.c:818
 msgid ""
 "Another address for the group (it does not need to be in the address book)"
 msgstr "Outro endereço para o grupo (não precisa estar no catálogo)"
 
-#: src/addrbook.c:894
+#: src/addrbook.c:900
 #, c-format
 msgid "%u member"
 msgid_plural "%u members"
 msgstr[0] "%u membro"
 msgstr[1] "%u membros"
 
-#: src/addrbook.c:921
+#: src/addrbook.c:927
 #, c-format
 msgid "All Known Addresses (%u)"
 msgstr "Todos os conhecidos (%u)"
 
-#: src/addrbook.c:1022 src/addrbook.c:1358
+#: src/addrbook.c:1035 src/addrbook.c:1468
 msgid "New Contact"
 msgstr "Novo contato"
 
-#: src/addrbook.c:1062
+#: src/addrbook.c:1075
 msgid "Edit Contact"
 msgstr "Editar contato"
 
-#: src/addrbook.c:1097
+#: src/addrbook.c:1110
 msgid "Delete the selected contacts and groups from the address book?"
 msgstr "Apagar do catálogo os contatos e grupos selecionados?"
 
-#: src/addrbook.c:1319
+#: src/addrbook.c:1369
+msgid "Add to _To"
+msgstr "Adicionar a _Para"
+
+#: src/addrbook.c:1370
+msgid "Add to _Cc"
+msgstr "Adicionar a _Cc"
+
+#: src/addrbook.c:1371
+msgid "Add to _Bcc"
+msgstr "Adicionar a C_co"
+
+#: src/addrbook.c:1376
+msgid "_Copy Address"
+msgstr "_Copiar o endereço"
+
+#: src/addrbook.c:1377
+msgid "Copy with _Name"
+msgstr "Copiar com o _nome"
+
+#: src/addrbook.c:1380
+msgid "_Add to Address Book"
+msgstr "_Adicionar ao catálogo"
+
+#: src/addrbook.c:1429
 msgid "Email / Members"
 msgstr "E-mail / membros"
 
-#: src/addrbook.c:1345
+#: src/addrbook.c:1455
 msgid "Address Book"
 msgstr "Catálogo de endereços"
 
-#: src/addrbook.c:1361
+#: src/addrbook.c:1471
 msgid "A group of contacts: writing its name in To fills in all its addresses"
 msgstr ""
 "Um grupo de contatos: ao escrever o nome em Para, todos os endereços são "
 "preenchidos"
 
-#: src/addrbook.c:1364
+#: src/addrbook.c:1474
 msgid ""
 "Add the selected known addresses to the address book (Ctrl or Shift to "
 "select several)"
@@ -2611,43 +2635,43 @@ msgstr ""
 "Adiciona ao catálogo os endereços conhecidos selecionados (Ctrl ou Shift "
 "para escolher vários)"
 
-#: src/addrbook.c:1367
+#: src/addrbook.c:1477
 msgid "Edit"
 msgstr "Editar"
 
-#: src/addrbook.c:1371
+#: src/addrbook.c:1481
 msgid "Add to the To field"
 msgstr "Adicionar ao campo Para"
 
-#: src/addrbook.c:1373
+#: src/addrbook.c:1483
 msgid "Cc"
 msgstr "Cc"
 
-#: src/addrbook.c:1373
+#: src/addrbook.c:1483
 msgid "Add to the Cc field"
 msgstr "Adicionar ao campo Cc"
 
-#: src/addrbook.c:1375
+#: src/addrbook.c:1485
 msgid "Add to the Bcc field"
 msgstr "Adicionar ao campo Cco"
 
-#: src/addrbook.c:1378
+#: src/addrbook.c:1488
 msgid "Write a message to the selected contacts and groups"
 msgstr "Escrever uma mensagem para os contatos e grupos selecionados"
 
-#: src/addrbook.c:1389
+#: src/addrbook.c:1499
 msgid "Search by name or address"
 msgstr "Buscar por nome ou endereço"
 
-#: src/addrbook.c:1391
+#: src/addrbook.c:1501
 msgid "_Search:"
 msgstr "_Buscar:"
 
-#: src/addrbook.c:1416
+#: src/addrbook.c:1527
 msgid "Contacts and Groups"
 msgstr "Contatos e grupos"
 
-#: src/addrbook.c:1427
+#: src/addrbook.c:1539
 msgid ""
 "Addresses collected from the messages you received and sent. The + adds one "
 "to the address book; select several with Ctrl or Shift and use «Add to "
@@ -2656,7 +2680,7 @@ msgstr ""
 "Endereços reunidos das mensagens que você recebeu e enviou. O + adiciona um "
 "ao catálogo; escolha vários com Ctrl ou Shift e use «Adicionar ao catálogo»."
 
-#: src/addrbook.c:1435
+#: src/addrbook.c:1547
 msgid ""
 "<small>Tip: the <b>+</b> button next to each address of a message adds it "
 "here.</small>"
