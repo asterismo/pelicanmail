@@ -320,7 +320,7 @@ search_text(const char *a, const char *b)
 }
 
 static char *
-group_addresses(Group *g)
+group_addresses_full(Group *g, gboolean names)
 {
     GString *s = g_string_new(NULL);
     guint    i;
@@ -328,12 +328,18 @@ group_addresses(Group *g)
         const char *e = g->members->pdata[i];
         char       *k = key_of(e);
         Addr       *c = g_hash_table_lookup(contacts, k);
-        char       *f = format_addr(c ? c->name : NULL, e);
+        char       *f = format_addr(names && c ? c->name : NULL, e);
         g_string_append_printf(s, "%s%s", s->len ? ", " : "", f);
         g_free(f);
         g_free(k);
     }
     return g_string_free(s, FALSE);
+}
+
+static char *
+group_addresses(Group *g)
+{
+    return group_addresses_full(g, TRUE);
 }
 
 static void
@@ -963,9 +969,10 @@ on_known_tab(AbWin *w)
     return gtk_notebook_get_current_page(GTK_NOTEBOOK(w->notebook)) == 1;
 }
 
-/* Direcciones de las filas seleccionadas, listas para un campo Para */
+/* Direcciones de las filas seleccionadas, listas para un campo Para;
+ * sin names, solo las direcciones de correo */
 static char *
-selected_addresses(AbWin *w)
+selected_addresses_full(AbWin *w, gboolean names)
 {
     GtkTreeView  *tv = GTK_TREE_VIEW(on_known_tab(w) ? w->known_view : w->book_view);
     GtkTreeModel *m;
@@ -981,7 +988,7 @@ selected_addresses(AbWin *w)
         if (on_known_tab(w)) {
             char *n, *e;
             gtk_tree_model_get(m, &it, N_NAME, &n, N_EMAIL, &e, -1);
-            part = format_addr(n, e);
+            part = format_addr(names ? n : NULL, e);
             g_free(n); g_free(e);
         } else {
             int   kind;
@@ -991,9 +998,9 @@ selected_addresses(AbWin *w)
                 guint i;
                 for (i = 0; i < groups->len; i++)
                     if (!g_strcmp0(((Group *) groups->pdata[i])->name, key))
-                        part = group_addresses(groups->pdata[i]);
+                        part = group_addresses_full(groups->pdata[i], names);
             } else {
-                part = format_addr(n, key);
+                part = format_addr(names ? n : NULL, key);
             }
             g_free(key); g_free(n);
         }
@@ -1003,6 +1010,12 @@ selected_addresses(AbWin *w)
     }
     g_list_free_full(rows, (GDestroyNotify) gtk_tree_path_free);
     return g_string_free(s, FALSE);
+}
+
+static char *
+selected_addresses(AbWin *w)
+{
+    return selected_addresses_full(w, TRUE);
 }
 
 static gboolean
@@ -1279,6 +1292,103 @@ on_known_press(GtkWidget *tv, GdkEventButton *ev, AbWin *w)
     return done;
 }
 
+/* ---------- menú del botón derecho ---------- */
+
+static void
+copy_selected(AbWin *w, gboolean names)
+{
+    char *addrs = selected_addresses_full(w, names);
+    if (*addrs) {
+        gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), addrs, -1);
+        gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_PRIMARY), addrs, -1);
+    }
+    g_free(addrs);
+}
+
+static void on_copy_addr(GtkWidget *mi, AbWin *w) { copy_selected(w, FALSE); }
+static void on_copy_full(GtkWidget *mi, AbWin *w) { copy_selected(w, TRUE); }
+
+static GtkWidget *
+menu_item(GtkWidget *menu, const char *stock, const char *label, GCallback cb, AbWin *w)
+{
+    GtkWidget *mi;
+    if (stock) {
+        mi = gtk_image_menu_item_new_with_mnemonic(label);
+        gtk_image_menu_item_set_image(GTK_IMAGE_MENU_ITEM(mi),
+                                      gtk_image_new_from_stock(stock, GTK_ICON_SIZE_MENU));
+    } else {
+        mi = gtk_menu_item_new_with_mnemonic(label);
+    }
+    g_signal_connect(mi, "activate", cb, w);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), mi);
+    return mi;
+}
+
+static void
+menu_sep(GtkWidget *menu)
+{
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+}
+
+static gboolean
+on_view_press(GtkWidget *tv, GdkEventButton *ev, AbWin *w)
+{
+    GtkTreeSelection *sel = gtk_tree_view_get_selection(GTK_TREE_VIEW(tv));
+    GtkTreePath      *p;
+    GtkWidget        *menu;
+    gboolean          known_tab = tv == w->known_view, can_add = FALSE;
+
+    if (ev->type != GDK_BUTTON_PRESS || ev->button != 3)
+        return FALSE;
+    if (!gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(tv), ev->x, ev->y, &p, NULL, NULL, NULL))
+        return TRUE;
+    /* clic sobre una fila no elegida: queda elegida solo esa */
+    if (!gtk_tree_selection_path_is_selected(sel, p)) {
+        gtk_tree_selection_unselect_all(sel);
+        gtk_tree_selection_select_path(sel, p);
+    }
+    gtk_tree_view_set_cursor(GTK_TREE_VIEW(tv), p, NULL, FALSE);
+    gtk_tree_path_free(p);
+    gtk_widget_grab_focus(tv);
+
+    if (known_tab) {   /* ¿alguna de las elegidas falta en la libreta? */
+        GtkTreeModel *m;
+        GList *rows = gtk_tree_selection_get_selected_rows(sel, &m), *l;
+        for (l = rows; l && !can_add; l = l->next) {
+            GtkTreeIter it;
+            gboolean    in = TRUE;
+            if (gtk_tree_model_get_iter(m, &it, l->data))
+                gtk_tree_model_get(m, &it, N_INBOOK, &in, -1);
+            can_add = !in;
+        }
+        g_list_free_full(rows, (GDestroyNotify) gtk_tree_path_free);
+    }
+
+    menu = gtk_menu_new();
+    if (w->pick) {
+        menu_item(menu, GTK_STOCK_GO_FORWARD, _("Add to _To"), G_CALLBACK(on_pick_to), w);
+        menu_item(menu, GTK_STOCK_GO_FORWARD, _("Add to _Cc"), G_CALLBACK(on_pick_cc), w);
+        menu_item(menu, GTK_STOCK_GO_FORWARD, _("Add to _Bcc"), G_CALLBACK(on_pick_bcc), w);
+    }
+    if (write_func)
+        menu_item(menu, GTK_STOCK_EDIT, _("_Write a Message"), G_CALLBACK(on_write), w);
+    menu_sep(menu);
+    menu_item(menu, GTK_STOCK_COPY, _("_Copy Address"), G_CALLBACK(on_copy_addr), w);
+    menu_item(menu, NULL, _("Copy with _Name"), G_CALLBACK(on_copy_full), w);
+    menu_sep(menu);
+    if (known_tab) {
+        GtkWidget *mi = menu_item(menu, GTK_STOCK_ADD, _("_Add to Address Book"),
+                                  G_CALLBACK(on_add_known), w);
+        gtk_widget_set_sensitive(mi, can_add);
+    } else {
+        menu_item(menu, GTK_STOCK_EDIT, _("_Edit"), G_CALLBACK(on_edit), w);
+        menu_item(menu, GTK_STOCK_DELETE, _("_Delete"), G_CALLBACK(on_delete), w);
+    }
+    gtk_widget_show_all(menu);
+    gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL, ev->button, ev->time);
+    return TRUE;
+}
+
 static void
 on_tab_switched(GtkNotebook *nb, gpointer page, guint num, AbWin *w)
 {
@@ -1410,6 +1520,7 @@ addrbook_window(GtkWindow *parent, AbPickFunc pick, gpointer pick_data)
     g_object_unref(w->book_filter);
     w->book_view = g_object_get_data(G_OBJECT(sw), "view");
     g_signal_connect(w->book_view, "row-activated", G_CALLBACK(on_row_activated), w);
+    g_signal_connect(w->book_view, "button-press-event", G_CALLBACK(on_view_press), w);
     hb = gtk_hbox_new(FALSE, 4);
     gtk_box_pack_start(GTK_BOX(hb), gtk_image_new_from_pixbuf(icon_get(ICON_CONTACT)),
                        FALSE, FALSE, 0);
@@ -1423,6 +1534,7 @@ addrbook_window(GtkWindow *parent, AbPickFunc pick, gpointer pick_data)
     w->plus_col = g_object_get_data(G_OBJECT(w->known_view), "plus-col");
     g_signal_connect(w->known_view, "row-activated", G_CALLBACK(on_row_activated), w);
     g_signal_connect(w->known_view, "button-press-event", G_CALLBACK(on_known_press), w);
+    g_signal_connect(w->known_view, "button-press-event", G_CALLBACK(on_view_press), w);
     gtk_widget_set_tooltip_text(w->known_view,
         _("Addresses collected from the messages you received and sent. The + adds one "
           "to the address book; select several with Ctrl or Shift and use «Add to "

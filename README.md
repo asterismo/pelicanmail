@@ -241,6 +241,11 @@ igual.
   - Contactos y **grupos** se crean, editan y borran desde la ventana de la
     libreta, que también busca por nombre o dirección y tiene *Redactar*
     para escribirles a los seleccionados.
+  - **Clic derecho** sobre un contacto, grupo o dirección conocida (también
+    después de buscar): *Escribir un mensaje*, *Copiar la dirección* (solo
+    el correo; de un grupo, el de todos), *Copiar con el nombre*
+    («Nombre <correo>»), y *Editar*/*Eliminar* o *Agregar a la libreta*.
+    Abierta desde la ventana de redacción, también *Agregar a Para/Cc/Cco*.
   - Se guarda en `~/.local/share/pelicanmail/libreta` (contactos y grupos)
     y `~/.local/share/pelicanmail/direcciones` (conocidas).
 - **Con conexión / sin conexión**: el cable de la barra de estado (abajo a
